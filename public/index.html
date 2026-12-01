@@ -32,31 +32,64 @@
   <symbol id="i-l" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path fill="currentColor" d="M6 9h12l-6 7z"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm4 4v2h4.6L7 15.6 8.4 17 15 10.4V15h2V7z"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></g></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol>
 </svg>
 
 <header>
   <div class="wrap nav" id="nav">
     <a class="logo" href="#/"><svg class="play"><use href="#i-play"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span><span class="sticker">privat</span></a>
-    <button class="ico-btn" id="searchBtn" title="Suchen (/)"><svg><use href="#i-search"/></svg></button>
-    <form class="searchbox" id="searchForm" autocomplete="off">
-      <svg><use href="#i-search"/></svg>
-      <input id="q" type="search" placeholder="Songs, Künstler, Alben …" enterkeyhint="search">
-      <button type="button" class="sb-x" id="searchClose" title="Schließen"><svg><use href="#i-x"/></svg></button>
-      <div class="suggest" id="suggest"></div>
-    </form>
-    <nav class="links" id="links">
-      <a href="#/" data-nav="home">Startseite</a>
-      <a href="#/browse/FEmusic_charts" data-nav="charts">Charts</a>
-      <a href="#/browse/FEmusic_new_releases" data-nav="new">Neuheiten</a>
-    </nav>
+    <!-- mittlere Gruppe: Suche, Navigation, Raster-Menü (zentriert zwischen Logo und rechter Seite) -->
+    <div class="navmid">
+      <button class="ico-btn" id="searchBtn" title="Suchen (/)"><svg><use href="#i-search"/></svg></button>
+      <form class="searchbox" id="searchForm" autocomplete="off">
+        <svg><use href="#i-search"/></svg>
+        <input id="q" type="search" placeholder="Songs, Künstler, Alben …" enterkeyhint="search">
+        <button type="button" class="sb-x" id="searchClose" title="Schließen"><svg><use href="#i-x"/></svg></button>
+        <div class="suggest" id="suggest"></div>
+      </form>
+      <nav class="links" id="links">
+        <a href="#/" data-nav="home">Startseite</a>
+        <a href="#/browse/FEmusic_charts" data-nav="charts">Charts</a>
+        <a href="#/browse/FEmusic_new_releases" data-nav="new">Neuheiten</a>
+        <div class="dd" id="appsMenu">
+          <button class="dd-btn" id="appsBtn" title="Weitere Seiten" aria-haspopup="true" aria-expanded="false"><svg><use href="#i-apps"/></svg></button>
+          <div class="dd-menu" role="menu">
+            <a href="http://186.2.175.5/" target="_blank" rel="noopener noreferrer" role="menuitem">TV-Serien</a>
+            <a href="http://45.10.243.23/" target="_blank" rel="noopener noreferrer" role="menuitem">Filme</a>
+            <a href="http://186.2.175.111/" target="_blank" rel="noopener noreferrer" role="menuitem">Animes</a>
+          </div>
+        </div>
+      </nav>
+    </div>
     <div class="right">
       <a class="lib" href="#/library" data-nav="library"><svg><use href="#i-heart"/></svg><span>Bibliothek</span></a>
+      <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
     </div>
   </div>
+  <nav class="mnav" id="mnav">
+    <a href="#/" data-nav="home">Startseite</a>
+    <a href="#/browse/FEmusic_charts" data-nav="charts">Charts</a>
+    <a href="#/browse/FEmusic_new_releases" data-nav="new">Neuheiten</a>
+    <a href="#/library" data-nav="library">Bibliothek</a>
+    <span class="mnav-sep"></span>
+    <a href="http://186.2.175.5/" target="_blank" rel="noopener noreferrer">TV-Serien</a>
+    <a href="http://45.10.243.23/" target="_blank" rel="noopener noreferrer">Filme</a>
+    <a href="http://186.2.175.111/" target="_blank" rel="noopener noreferrer">Animes</a>
+  </nav>
 </header>
 
 <main class="wrap" id="view"></main>
+
+<footer class="site-footer">
+  <div class="fcols">
+    <div><h5>Entdecken</h5><ul><li><a href="#/">Startseite</a></li><li><a href="#/browse/FEmusic_charts">Charts</a></li><li><a href="#/browse/FEmusic_new_releases">Neuheiten</a></li></ul></div>
+    <div><h5>Bibliothek</h5><ul><li><a href="#/library/songs">Lieblingssongs</a></li><li><a href="#/library/saved">Alben &amp; Playlists</a></li><li><a href="#/library/artists">Künstler</a></li><li><a href="#/library/history">Verlauf</a></li></ul></div>
+    <div><h5>Über</h5><ul><li>Privates Projekt</li><li>Keine Accounts</li><li>Keine Werbung</li></ul></div>
+  </div>
+  <p class="fnote">© 2026 MuzicStream · Daten von YouTube Music</p>
+</footer>
 
 <aside class="queue" id="queue" aria-hidden="true">
   <div class="q-head">

@@ -224,7 +224,9 @@ async function serveStatic(req, res, url) {
   res.writeHead(200, {
     "Content-Type": type,
     "Content-Length": info.size,
-    "Cache-Control": type.startsWith("text/html") ? "no-cache" : "public, max-age=3600",
+    // HTML/CSS/JS immer neu prüfen lassen, damit Updates sofort ankommen
+    "Cache-Control": /^text\/(html|css|javascript)/.test(type) ? "no-cache" : "public, max-age=3600",
+    "Last-Modified": info.mtime.toUTCString(),
     "X-Content-Type-Options": "nosniff",
   });
   if (req.method === "HEAD") return res.end();

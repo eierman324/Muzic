@@ -130,28 +130,29 @@ function sectionHead(title, more, strap) {
   return `<div class="sh"><h2>${strap ? `<span class="strap">${esc(strap)}</span>` : ""}${esc(title)}</h2>${moreLink}</div>`;
 }
 
-function card(item) {
+// Cover-Karte. sm = Cover-Reihe (--cover-w), sonst „Weiterhören“-Größe (--cont-w)
+function card(item, sm = true) {
   const r = reg(item);
   const round = item.type === "artist";
   const wide = item.type === "song" && item.thumb?.includes("i.ytimg.com");
-  return `<div class="card ${round ? "round" : ""} ${wide ? "wide" : ""}" data-r="${r}" tabindex="0">
+  return `<div class="card ${sm ? "sm" : ""} ${round ? "round" : ""} ${wide ? "wide" : ""}" data-r="${r}" tabindex="0">
     <div class="cv">${img(item.thumb, "", item.title)}${item.type === "song" || item.type === "album" || item.type === "playlist" ? `<div class="pl"><i>${icon("play")}</i></div>` : ""}</div>
     <b class="ell">${item.explicit ? '<span class="ex">E</span>' : ""}${esc(item.title)}</b>
     <span class="ell">${esc([item.label && item.type !== "song" ? item.label : "", item.subtitle].filter(Boolean).join(" • "))}</span>
   </div>`;
 }
 
-function carousel(section) {
+function carousel(section, sm = true) {
   if (!section.items.length) return "";
   return `${sectionHead(section.title, section.more, section.strapline)}
-  <div class="crow"><div class="scroller">${section.items.map(card).join("")}</div>
+  <div class="crow"><div class="scroller">${section.items.map((it) => card(it, sm)).join("")}</div>
   <div class="vbtns"><button data-scroll="1" title="Weiter">${icon("r")}</button><button data-scroll="-1" title="Zurück">${icon("l")}</button></div></div>`;
 }
 
 function ranked(section, n = 10) {
   const items = section.items.slice(0, n);
   return `${sectionHead(section.title, section.more)}
-  <div class="crow"><div class="scroller">${items
+  <div class="crow"><div class="scroller ranked">${items
     .map((it, i) => {
       const r = reg(it);
       return `<div class="rcard ${it.type === "artist" ? "round" : ""}" data-r="${r}" tabindex="0"><div class="side"><span class="vt">${esc(it.title)}</span><span class="n">${pad2(i + 1)}</span></div><div class="cv">${img(it.thumb, "", it.title)}${it.type !== "artist" ? `<div class="pl"><i>${icon("play")}</i></div>` : ""}</div></div>`;
@@ -189,11 +190,24 @@ function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day
   const rows = items
     .map((it, i) => row(it, { lead: leads ? leads(it, i) : pad2(i + 1), list: it.videoId ? L : undefined, pos: songs.indexOf(it), thumbs, tag, extra: i >= limit }))
     .join("");
-  return `<section class="panel ${collapsible ? "collapsed" : ""}">
+  return `<section class="panel ${collapsible ? "collapsed" : "flat"}">
     ${day ? `<div class="daylabel">${esc(day)}</div>` : ""}
     <div class="${cols === 2 ? "grid2" : "grid1"}">${rows}</div>
-    ${collapsible ? `<div class="morebar"><button data-act="expand">mehr anzeigen<span style="color:var(--muted)">+${items.length - limit}</span>${icon("down")}</button></div>` : ""}
+    ${collapsible ? moreBar(items.length - limit) : ""}
   </section>`;
+}
+
+const moreBar = (n) =>
+  `<div class="fade"></div><div class="morebar"><button data-act="expand">mehr anzeigen <span>+${n}</span>${icon("down")}</button></div>`;
+
+// „Top-Liste“ mit Rang, Cover und Trennlinien (Charts)
+function topList(items, start = 1) {
+  return `<div class="toplist">${items
+    .map((it, i) => {
+      const r = reg(it);
+      return `<div class="titem ${it.type === "artist" ? "round" : ""}" data-r="${r}" tabindex="0"><span class="rk">${i + start}</span>${img(it.thumb, "", it.title)}<div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subtitle || it.label || "")}</small></div></div>`;
+    })
+    .join("")}</div>`;
 }
 
 const skeleton = () =>
@@ -222,12 +236,23 @@ function setHero(i) {
   document.querySelector(".hero .sub").textContent = [h.label, h.subtitle].filter(Boolean).join(" • ");
   document.querySelector(".hero .cta").dataset.r = reg(h);
   document.querySelectorAll(".thumb").forEach((t, j) => t.classList.toggle("on", j === heroIdx));
-  document.querySelector(".thumb.on")?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  // aktives Vorschaubild in den sichtbaren Bereich schieben (ohne die Seite zu scrollen)
+  const strip = document.querySelector(".thumbs");
+  const on = document.querySelector(".thumb.on")?.parentElement;
+  if (strip && on) strip.scrollTo({ left: on.offsetLeft - strip.firstElementChild.offsetLeft, behavior: "smooth" });
+  // Fortschrittsbalken oben rechts neu starten
+  const bar = document.querySelector(".hero-timer i");
+  if (bar) {
+    bar.classList.remove("run");
+    void bar.offsetWidth;
+    bar.classList.add("run");
+  }
 }
 
+const HERO_MS = 9000;
 function startHeroTimer() {
   clearInterval(heroTimer);
-  heroTimer = setInterval(() => document.querySelector(".hero") && !document.hidden && setHero(heroIdx + 1), 9000);
+  heroTimer = setInterval(() => document.querySelector(".hero") && !document.hidden && setHero(heroIdx + 1), HERO_MS);
 }
 
 function historyGroups(limit = 60) {
@@ -270,9 +295,7 @@ function historyPanel(limit = 12) {
           .join("")
     )
     .join("");
-  return `<section class="panel ${all.length > limit ? "collapsed" : ""}"><div class="grid2">${html}</div>${
-    all.length > limit ? `<div class="morebar"><button data-act="expand">mehr anzeigen<span style="color:var(--muted)">+${all.length - limit}</span>${icon("down")}</button></div>` : ""
-  }</section>`;
+  return `<section class="panel ${all.length > limit ? "collapsed" : "flat"}"><div class="grid2">${html}</div>${all.length > limit ? moreBar(all.length - limit) : ""}</section>`;
 }
 
 async function pageHome() {
@@ -285,52 +308,70 @@ async function pageHome() {
   const playlistSec = secs.find((s) => s !== heroSec && s.items.filter((i) => i.type === "playlist").length >= 3);
   const used = new Set([heroSec, chartSec, playlistSec, ...songSecs]);
   const rest = secs.filter((s) => !used.has(s));
+  // „Angesagt“: Songs, wenn YouTube welche liefert, sonst die Top-Künstler
+  const trendFromSongs = !!songSecs.length;
+  const trendSongs = trendFromSongs ? songSecs[0].items.filter((i) => i.type === "song").slice(0, 10) : chartSec?.items.slice(0, 10) || [];
+  const topItems = chartSec ? (trendFromSongs ? chartSec.items.slice(0, 20) : chartSec.items.slice(10, 30)) : [];
 
-  // Tabs: Verlauf + Song-Sektionen der Startseite
-  const tabs = [{ title: "Zuletzt gehört", html: () => historyPanel() }, ...songSecs.map((s) => ({ title: s.title, html: () => listPanel(s.items.filter((i) => i.type === "song")) }))];
-  const firstTab = lib.history.length ? 0 : tabs.length > 1 ? 1 : 0;
+  // Tabs: Song-Sektionen der Startseite + Verlauf
+  const tabs = [...songSecs.map((s) => ({ title: s.title, html: () => listPanel(s.items.filter((i) => i.type === "song")) })), { title: "Zuletzt gehört", html: () => historyPanel() }];
+  const firstTab = 0;
+
+  // „Weiterhören“: zuletzt gehörte Songs als Cover-Karten (ohne Doppelte)
+  const seen = new Set();
+  const recent = lib.history.map((h) => h.item).filter((t) => t.videoId && !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, 20);
 
   view.innerHTML = `
     ${
       heroItems.length
-        ? `<section class="hero">
+        ? `<section class="hero" style="--hero-ms:${HERO_MS}ms">
       <div class="hero-bg"><img alt="" referrerpolicy="no-referrer"></div>
       <div class="hero-info">
-        <span class="hb">Empfohlen</span><span class="rating"><b>★</b> ${esc(heroSec.title)}</span>
+        <div class="hero-meta"><span class="hb">Empfohlen</span><span class="rating"><b>★</b>${esc(heroSec.title)}</span></div>
         <h1></h1><div class="sub"></div>
         <button class="cta" data-act="open">${icon("ext")}Jetzt anhören</button>
       </div>
-      <div class="hero-arrows"><button class="sq" data-act="hero" data-d="-1" title="Zurück">${icon("l")}</button><button class="sq" data-act="hero" data-d="1" title="Weiter">${icon("r")}</button></div>
-      <div class="thumbs">${heroItems.map((h, i) => `<div class="thumb" data-act="hero-go" data-i="${i}">${img(h.thumb, "", h.title)}<span>${esc(h.title)}</span></div>`).join("")}</div>
+      <div class="hero-timer"><i></i></div>
+      <div class="hero-rail">
+        <div class="hero-arrows"><button class="sq" data-act="hero" data-d="-1" title="Zurück">${icon("l")}</button><button class="sq" data-act="hero" data-d="1" title="Weiter">${icon("r")}</button></div>
+        <div class="thumbs">${heroItems.map((h, i) => `<div class="thumb-slide"><div class="thumb" data-act="hero-go" data-i="${i}">${img(h.thumb, "", h.title)}<span>${esc(h.title)}</span></div></div>`).join("")}</div>
+      </div>
     </section>`
         : ""
     }
-    <div class="tabs" id="homeTabs">${tabs.map((t, i) => `<button class="${i === firstTab ? "on" : ""}" data-tab="${i}">${esc(t.title)}</button>`).join("")}</div>
-    <div id="tabBody">${tabs[firstTab].html()}</div>
-    ${chartSec ? ranked(chartSec) : ""}
-    ${rest.slice(0, 2).map(carousel).join("")}
+    <section class="block">
+      <div class="tabs" id="homeTabs">${tabs.map((t, i) => `<button class="${i === firstTab ? "on" : ""}" data-tab="${i}">${esc(t.title)}</button>`).join("")}</div>
+      <div id="tabBody">${tabs[firstTab].html()}</div>
+    </section>
+    ${trendSongs.length ? ranked({ title: "Angesagt", items: trendSongs, more: trendFromSongs ? songSecs[0]?.more : chartSec?.more }) : ""}
+    ${recent.length ? carousel({ title: "Weiterhören", items: recent, more: { browseId: null } }, false).replace("</h2>", '</h2><a href="#/library/history">Verlauf</a>') : ""}
+    ${rest.slice(0, 2).map((s) => carousel(s)).join("")}
     <div class="cols">
       <div>
-        ${playlistSec ? `${sectionHead(playlistSec.title)}${playlistSec.items
-          .filter((i) => i.type === "playlist")
-          .slice(0, 3)
-          .map((p) => `<div class="coll" data-r="${reg(p)}">${img(p.thumb)}<b>${esc(p.title)}</b><span class="ell">${esc(p.subtitle)}</span></div>`)
-          .join("")}` : ""}
+        ${
+          playlistSec
+            ? `<h4 class="colhead">${esc(playlistSec.title)}</h4>${playlistSec.items
+                .filter((i) => i.type === "playlist")
+                .slice(0, 4)
+                .map((p) => `<div class="coll" data-r="${reg(p)}">${img(p.thumb)}<b>${esc(p.title)}</b><span class="ell">${esc(p.subtitle)}</span></div>`)
+                .join("")}`
+            : ""
+        }
       </div>
       <div>
-        ${sectionHead("Deine Lieblingssongs")}
-        <div class="gpanel">${
+        <h4 class="colhead">Deine Lieblingssongs</h4>
+        <div class="widget">${
           lib.songs.length
             ? (() => {
-                const L = regList(lib.songs.slice(0, 6));
-                return lib.songs.slice(0, 6).map((s, i) => row(s, { lead: pad2(i + 1), list: L, pos: i, tag: false })).join("");
+                const L = regList(lib.songs.slice(0, 8));
+                return lib.songs.slice(0, 8).map((s, i) => row(s, { lead: pad2(i + 1), list: L, pos: i, tag: false })).join("");
               })()
             : `<div class="empty"><b>Noch keine Favoriten</b>Klick bei einem Song auf das Herz.</div>`
         }<div class="foot"><a href="#/library">Ganze Bibliothek anzeigen</a></div></div>
       </div>
     </div>
-    ${rest.slice(2).map(carousel).join("")}
-    <footer>MuzicStream · privates Projekt · keine Accounts, keine Werbung</footer>`;
+    ${topItems.length ? `${sectionHead("Charts: " + chartSec.title, { browseId: "FEmusic_charts" })}${topList(topItems, trendFromSongs ? 1 : 11)}` : ""}
+    ${rest.slice(2).map((s) => carousel(s)).join("")}`;
 
   $("homeTabs").onclick = (e) => {
     const b = e.target.closest("[data-tab]");
@@ -427,17 +468,16 @@ function pageLibrary(tab = "songs") {
   let body = "";
   if (tab === "songs")
     body = lib.songs.length
-      ? `<div class="btns" style="display:flex;gap:10px;margin-bottom:14px"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}Alle abspielen</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}Zufällig</button></div>` +
+      ? `<div class="btnrow"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}Alle abspielen</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}Zufällig</button></div>` +
         listPanel(lib.songs, { cols: 1, thumbs: true, limit: 500 })
       : `<section class="panel"><div class="empty"><b>Noch keine Lieblingssongs</b>Klick bei einem Song auf das Herz, dann landet er hier. Gespeichert wird nur in diesem Browser.</div></section>`;
   else if (tab === "saved" || tab === "artists") {
     const items = lib.saved.filter((s) => (tab === "artists" ? s.type === "artist" : s.type !== "artist"));
     body = items.length
-      ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px">${items.map(card).join("")}</div>`
+      ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
       : `<section class="panel"><div class="empty"><b>Noch nichts gespeichert</b>Auf Album-, Playlist- und Künstlerseiten gibt es den Button „Speichern“.</div></section>`;
   } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">Verlauf löschen</button></div>` : "");
-  view.innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" onclick="location.hash='#/library/${k}'">${esc(t)}</button>`).join("")}</div>${body}`;
-  view.querySelectorAll(".card").forEach((c) => (c.style.flex = "none"));
+  view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" onclick="location.hash='#/library/${k}'">${esc(t)}</button>`).join("")}</div>${body}</section>`;
 }
 
 // ---------- Router ----------
@@ -454,6 +494,8 @@ async function route() {
   const nav = page === "" ? "home" : page === "library" ? "library" : arg === "FEmusic_charts" ? "charts" : arg === "FEmusic_new_releases" ? "new" : null;
   if (nav) document.querySelectorAll(`[data-nav="${nav}"]`).forEach((a) => a.classList.add("active"));
   if (page !== "search") closeSearch(false);
+  toggleMenu(false);
+  toggleApps(false);
 
   window.scrollTo(0, 0);
   if (page === "library") {
@@ -579,6 +621,29 @@ function closeSearch(blur = true) {
   if (blur) q.blur();
 }
 $("searchBtn").onclick = openSearch;
+
+// Mobil-Menü (unter 992 px)
+function toggleMenu(force) {
+  const open = force ?? !$("mnav").classList.contains("open");
+  $("mnav").classList.toggle("open", open);
+  $("menuBtn").setAttribute("aria-expanded", open);
+}
+$("menuBtn").onclick = () => toggleMenu();
+
+// Raster-Menü (TV-Serien, Filme, Animes)
+function toggleApps(force) {
+  const open = force ?? !$("appsMenu").classList.contains("open");
+  $("appsMenu").classList.toggle("open", open);
+  $("appsBtn").setAttribute("aria-expanded", open);
+}
+$("appsBtn").onclick = (e) => {
+  e.stopPropagation();
+  toggleApps();
+};
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#appsMenu")) toggleApps(false);
+});
+document.addEventListener("keydown", (e) => e.key === "Escape" && toggleApps(false));
 $("searchClose").onclick = () => closeSearch();
 $("searchForm").onsubmit = (e) => {
   e.preventDefault();
