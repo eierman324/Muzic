@@ -53,18 +53,24 @@ async function stream(req, res, id) {
   const pull = (s, e, signal) =>
     fetch(src.url, { headers: { ...src.headers, Range: `bytes=${s}-${e}` }, signal });
 
+  // Abbruch durch den Browser (Seek/Songwechsel) erkennen: res, nicht req –
+  // req "close" feuert schon, sobald die Anfrage gelesen ist.
   const ac = new AbortController();
-  req.on("close", () => ac.abort());
+  res.on("close", () => {
+    if (!res.writableFinished) ac.abort();
+  });
 
   const firstEnd = Math.min(wanted, start + CHUNK - 1);
   let first = await pull(start, firstEnd, ac.signal);
   // URL abgelaufen oder abgelehnt → einmal neu holen
   if (first.status === 403 || first.status === 410) {
+    console.warn(`${id}: googlevideo ${first.status} bei bytes=${start}-, hole URL neu`);
     await first.body?.cancel();
     ytdlp.forget(id);
     src = await ytdlp.audioSource(id);
     first = await pull(start, firstEnd, ac.signal);
   }
+  if (!first.ok && first.status !== 416) console.warn(`${id}: googlevideo ${first.status} (${src.format}), gebe auf`);
   if (first.status === 416) {
     res.writeHead(416, { "Content-Range": `bytes */${src.length || "*"}` });
     return res.end();
