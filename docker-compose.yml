@@ -1,7 +1,8 @@
 services:
   muzicstream:
     build: .
-    image: muzicstream:local
+    # Image wird lokal aus dem Repo gebaut, nie aus einer Registry gezogen
+    pull_policy: build
     container_name: muzicstream
     restart: unless-stopped
     environment:
