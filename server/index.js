@@ -4,7 +4,8 @@
 
 import http from "node:http";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { stat, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { extname, join, normalize, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -205,6 +206,18 @@ const TYPES = {
   ".ico": "image/x-icon",
 };
 
+// Hängt an /style.css und /app.js einen kurzen Hash ihres Inhalts an.
+// Wird einmal pro Prozess berechnet (Dateien ändern sich nur mit neuem Image).
+let indexCache;
+async function versionedIndex() {
+  if (indexCache) return indexCache;
+  const hash = async (f) => createHash("sha1").update(await readFile(join(PUBLIC, f))).digest("hex").slice(0, 10);
+  let html = await readFile(join(PUBLIC, "index.html"), "utf8");
+  for (const f of ["style.css", "app.js"]) html = html.replace(new RegExp(`(["'])/${f.replace(".", "\\.")}\\1`, "g"), `$1/${f}?v=${await hash(f)}$1`);
+  indexCache = html;
+  return html;
+}
+
 async function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
   if (rel.endsWith("/")) rel += "index.html";
@@ -221,11 +234,26 @@ async function serveStatic(req, res, url) {
     info = await stat(path);
   }
   const type = TYPES[extname(path)] || "application/octet-stream";
+
+  // index.html: CSS/JS mit Versions-Parameter ausliefern, damit kein Cache
+  // (Browser, Cloudflare) nach einem Update alte Dateien zeigt
+  if (path === join(PUBLIC, "index.html")) {
+    const html = await versionedIndex();
+    res.writeHead(200, { "Content-Type": type, "Content-Length": Buffer.byteLength(html), "Cache-Control": "no-cache" });
+    return res.end(req.method === "HEAD" ? undefined : html);
+  }
+  // Versionierte Dateien ändern sich nie → lange cachen erlaubt
+  const versioned = url.searchParams.has("v");
+
   res.writeHead(200, {
     "Content-Type": type,
     "Content-Length": info.size,
     // HTML/CSS/JS immer neu prüfen lassen, damit Updates sofort ankommen
-    "Cache-Control": /^text\/(html|css|javascript)/.test(type) ? "no-cache" : "public, max-age=3600",
+    "Cache-Control": versioned
+      ? "public, max-age=31536000, immutable"
+      : /^text\/(html|css|javascript)/.test(type)
+        ? "no-cache"
+        : "public, max-age=3600",
     "Last-Modified": info.mtime.toUTCString(),
     "X-Content-Type-Options": "nosniff",
   });
