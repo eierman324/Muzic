@@ -662,6 +662,17 @@ function load(i, autoplay = true, { retry = false } = {}) {
   markPlaying();
   persistQueue();
   maybeExtend();
+  setTimeout(prefetchNext, 4000);
+}
+
+// Lässt den Server die Stream-URL des nächsten Songs schon holen
+const prefetched = new Set();
+function prefetchNext() {
+  if (P.shuffle) return;
+  const n = P.queue[P.index + 1];
+  if (!n?.videoId || prefetched.has(n.videoId)) return;
+  prefetched.add(n.videoId);
+  fetch("/api/prefetch?id=" + encodeURIComponent(n.videoId)).catch(() => {});
 }
 
 function failed(t) {
@@ -697,6 +708,7 @@ async function extendWithRadio(videoId, replaceRest = false) {
     else P.queue.push(...add);
     renderQueue();
     persistQueue();
+    prefetchNext();
   } catch (e) {
     P.radioFor = null;
   }

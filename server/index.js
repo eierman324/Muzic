@@ -38,6 +38,15 @@ function sendJson(res, data, status = 200, maxAge = 0) {
   res.end(body);
 }
 
+const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(t);
+      reject(new Error("abgebrochen"));
+    });
+  });
+
 // ---------- Audio ----------
 // googlevideo mag keine riesigen Range-Anfragen, deshalb holen wir die Datei
 // in Abschnitten und reichen sie als einen Stream weiter. Der Browser bestimmt
@@ -50,9 +59,6 @@ async function stream(req, res, id) {
   const start = m ? Number(m[1]) : 0;
   const wanted = m && m[2] ? Number(m[2]) : Infinity;
 
-  const pull = (s, e, signal) =>
-    fetch(src.url, { headers: { ...src.headers, Range: `bytes=${s}-${e}` }, signal });
-
   // Abbruch durch den Browser (Seek/Songwechsel) erkennen: res, nicht req –
   // req "close" feuert schon, sobald die Anfrage gelesen ist.
   const ac = new AbortController();
@@ -60,16 +66,28 @@ async function stream(req, res, id) {
     if (!res.writableFinished) ac.abort();
   });
 
-  const firstEnd = Math.min(wanted, start + CHUNK - 1);
-  let first = await pull(start, firstEnd, ac.signal);
-  // URL abgelaufen oder abgelehnt → einmal neu holen
-  if (first.status === 403 || first.status === 410) {
-    console.warn(`${id}: googlevideo ${first.status} bei bytes=${start}-, hole URL neu`);
-    await first.body?.cancel();
-    ytdlp.forget(id);
-    src = await ytdlp.audioSource(id);
-    first = await pull(start, firstEnd, ac.signal);
+  // Frisch geholte URLs lehnt googlevideo oft für ein paar Sekunden mit 403 ab,
+  // danach funktioniert dieselbe URL. Deshalb erst warten und wiederholen,
+  // und nur im Notfall eine neue URL holen (die wäre ja wieder frisch).
+  const RETRY_DELAYS = [1000, 2000, 3000, 4000];
+  const rejected = (r) => r.status === 403 || r.status === 410;
+  async function pull(s, e) {
+    let r = await fetch(src.url, { headers: { ...src.headers, Range: `bytes=${s}-${e}` }, signal: ac.signal });
+    for (let i = 0; rejected(r) && i < RETRY_DELAYS.length; i++) {
+      await r.body?.cancel();
+      if (i === 2) {
+        console.warn(`${id}: googlevideo ${r.status} bei bytes=${s}-, hole URL neu`);
+        ytdlp.forget(id);
+        src = await ytdlp.audioSource(id);
+      }
+      await sleep(RETRY_DELAYS[i], ac.signal);
+      r = await fetch(src.url, { headers: { ...src.headers, Range: `bytes=${s}-${e}` }, signal: ac.signal });
+    }
+    return r;
   }
+
+  const firstEnd = Math.min(wanted, start + CHUNK - 1);
+  const first = await pull(start, firstEnd);
   if (!first.ok && first.status !== 416) console.warn(`${id}: googlevideo ${first.status} (${src.format}), gebe auf`);
   if (first.status === 416) {
     res.writeHead(416, { "Content-Range": `bytes */${src.length || "*"}` });
@@ -101,7 +119,7 @@ async function stream(req, res, id) {
   async function* chunks() {
     yield* first.body;
     for (let pos = firstEnd + 1; pos <= end; pos += CHUNK) {
-      const r = await pull(pos, Math.min(end, pos + CHUNK - 1), ac.signal);
+      const r = await pull(pos, Math.min(end, pos + CHUNK - 1));
       if (!r.ok) throw new Error(`Chunk ${pos}: ${r.status}`);
       yield* r.body;
     }
@@ -140,6 +158,12 @@ async function api(req, res, url) {
     }
     case "stream":
       return stream(req, res, p.get("id") || "");
+    case "prefetch": {
+      // Holt die URL des nächsten Songs vorab, damit sie beim Abspielen nicht mehr „frisch“ ist
+      const id = p.get("id") || "";
+      ytdlp.audioSource(id).catch(() => {});
+      return sendJson(res, { ok: true });
+    }
     case "health":
       // Für die spätere Statusseite
       return sendJson(res, {
