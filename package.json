@@ -5,9 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "bgutils-js": "4.0.3",
+    "youtubei.js": "18.3.0"
   }
 }

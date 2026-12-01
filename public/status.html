@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#192332">
+<title>Status – MuzicStream</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+  body{padding-bottom:40px}
+  .st-head{display:flex;align-items:center;gap:18px;margin:18px 0 6px;flex-wrap:wrap}
+  .overall{display:flex;align-items:center;gap:16px;background:var(--panel);border-radius:16px;padding:20px 22px;margin-top:10px}
+  .overall .dot{width:16px;height:16px;border-radius:50%;flex:none;background:var(--muted)}
+  .overall b{font-size:20px;display:block}
+  .overall span{color:var(--muted);font-size:14px}
+  .ok .dot,.dot.ok{background:#3ccf7a;box-shadow:0 0 0 4px rgba(60,207,122,.18)}
+  .warn .dot,.dot.warn{background:var(--amber);box-shadow:0 0 0 4px rgba(247,185,40,.18)}
+  .fail .dot,.dot.fail{background:var(--red);box-shadow:0 0 0 4px var(--red-soft)}
+  .run .dot,.dot.run{background:var(--panel-3);animation:pulse 1s infinite}
+  .checks{background:var(--panel);border-radius:14px;overflow:hidden}
+  .check{display:grid;grid-template-columns:16px 1fr auto;gap:14px;align-items:start;padding:14px 18px;border-top:1px solid var(--line)}
+  .check:first-child{border-top:0}
+  .check .dot{width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--panel-3)}
+  .check b{font-weight:700}
+  .check .det{color:var(--muted);font-size:13.5px;word-break:break-word;margin-top:2px}
+  .check .ms{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .grp{padding:12px 18px 6px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.8px;text-transform:uppercase;background:rgba(0,0,0,.12)}
+  pre{background:var(--dark);border-radius:12px;padding:14px;font-size:12.5px;color:var(--soft);white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto}
+  .tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .meta{color:var(--muted);font-size:13px;margin-top:10px}
+  .meta code{color:var(--soft)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="/"><svg class="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L8.53 3.75A1 1 0 0 0 7 4.6z"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span><span class="sticker">status</span></a>
+    <nav class="links"><a href="/">Zum Player</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="overall run" id="overall"><span class="dot"></span><div><b id="ovTitle">Prüfe …</b><span id="ovSub">Alle Schritte laufen in deinem Browser und im Worker.</span></div></div>
+
+  <div class="sh"><h2>Prüfungen</h2><button class="more" id="rerun">Erneut prüfen</button></div>
+  <section class="checks" id="checks"></section>
+
+  <div class="sh"><h2>Protokoll</h2><button class="more" id="copy">Bericht kopieren</button></div>
+  <pre id="log">–</pre>
+  <div class="meta" id="meta"></div>
+</main>
+
+<script type="module" src="/status.js"></script>
+</body>
+</html>

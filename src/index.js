@@ -50,8 +50,31 @@ async function sourceFor(ctx, id, fresh = false) {
 // und reichen sie als einen durchgehenden Stream weiter.
 const CHUNK = 1_000_000;
 
-async function stream(request, ctx, id) {
-  let src = await sourceFor(ctx, id);
+// Quelle aus einer fertigen, im Browser entschlüsselten googlevideo-URL
+function sourceFromUrl(request, u) {
+  let url;
+  try {
+    url = new URL(u);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || !url.hostname.endsWith(".googlevideo.com") || url.pathname !== "/videoplayback") return null;
+  return {
+    url: url.href,
+    mime: url.searchParams.get("mime") || "audio/mp4",
+    length: Number(url.searchParams.get("clen")) || undefined,
+    ua: request.headers.get("User-Agent") || "Mozilla/5.0",
+    fromBrowser: true,
+  };
+}
+
+async function stream(request, ctx, p) {
+  const id = p.get("id") || "";
+  let src;
+  if (p.get("u")) {
+    src = sourceFromUrl(request, p.get("u"));
+    if (!src) return json({ error: "Ungültige Stream-URL" }, 400);
+  } else src = await sourceFor(ctx, id);
   const pull = (s, e) => fetch(src.url, { headers: { Range: `bytes=${s}-${e}`, "User-Agent": src.ua } });
 
   const m = /bytes=(\d+)-(\d*)/.exec(request.headers.get("Range") || "");
@@ -62,6 +85,10 @@ async function stream(request, ctx, id) {
 
   let first = await pull(start, firstEnd);
   // URL abgelaufen oder an eine andere Worker-IP gebunden → neu holen
+  if ((first.status === 403 || first.status === 410) && src.fromBrowser) {
+    // Browser muss die URL neu auflösen
+    return json({ error: `Stream-URL abgelehnt (${first.status})` }, first.status);
+  }
   if (first.status === 403 || first.status === 410) {
     src = await sourceFor(ctx, id, true);
     total = src.length;
@@ -109,6 +136,44 @@ async function stream(request, ctx, id) {
   return new Response(readable, { status: m ? 206 : 200, headers });
 }
 
+// Proxy für die YouTube-Anfragen, die der Browser selbst stellt (youtubei.js,
+// BotGuard). Nötig wegen CORS. Nur bestimmte Google-Hosts sind erlaubt.
+const YT_HOSTS = /^(www|music|m)\.youtube\.com$|^(youtubei|jnn-pa)\.googleapis\.com$|^www\.google\.com$/;
+const DROP_HEADERS = /^(host|cookie|content-length|connection|accept-encoding|x-yt-headers)$/i;
+
+async function ytProxy(request, u) {
+  let target;
+  try {
+    target = new URL(u);
+  } catch {
+    return json({ error: "Ungültige URL" }, 400);
+  }
+  if (target.protocol !== "https:" || !YT_HOSTS.test(target.hostname)) return json({ error: "Host nicht erlaubt" }, 403);
+
+  // Header, die der Browser nicht selbst setzen darf (User-Agent, Origin …),
+  // schickt der Client Base64-kodiert in x-yt-headers mit.
+  const headers = new Headers();
+  try {
+    const extra = JSON.parse(decodeURIComponent(escape(atob(request.headers.get("x-yt-headers") || "e30="))));
+    for (const [k, v] of Object.entries(extra)) if (!DROP_HEADERS.test(k)) headers.set(k, v);
+  } catch {}
+  if (!headers.has("user-agent")) headers.set("user-agent", request.headers.get("User-Agent") || "Mozilla/5.0");
+  const origin = target.hostname === "music.youtube.com" ? "https://music.youtube.com" : "https://www.youtube.com";
+  if (!headers.has("origin") && request.method === "POST") headers.set("origin", origin);
+  if (!headers.has("referer")) headers.set("referer", origin + "/");
+
+  const res = await fetch(target.href, {
+    method: request.method,
+    headers,
+    body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
+    redirect: "follow",
+  });
+  const out = new Headers({ "Cache-Control": "no-store" });
+  const ct = res.headers.get("content-type");
+  if (ct) out.set("Content-Type", ct);
+  return new Response(res.body, { status: res.status, headers: out });
+}
+
 async function api(request, ctx, url) {
   const p = url.searchParams;
   const route = url.pathname.replace(/^\/api\//, "");
@@ -133,7 +198,9 @@ async function api(request, ctx, url) {
       return json(await cached(ctx, `next/${id}/${list}`, JSON_TTL.next, () => yt.upNext(id, list || undefined)));
     }
     case "stream":
-      return stream(request, ctx, p.get("id") || "");
+      return stream(request, ctx, p);
+    case "yt":
+      return ytProxy(request, p.get("u") || "");
     case "debug":
       return json(await yt.diagnose(p.get("id") || undefined));
     default:
@@ -145,7 +212,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Nur GET" }, 405);
+      const isProxy = url.pathname === "/api/yt";
+      if (!["GET", "HEAD", ...(isProxy ? ["POST"] : [])].includes(request.method)) return json({ error: "Methode nicht erlaubt" }, 405);
       try {
         return await api(request, ctx, url);
       } catch (e) {
