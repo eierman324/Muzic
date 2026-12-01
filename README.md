@@ -1,12 +1,18 @@
 # MuzicStream
 
-Privater, werbefreier Web-Player für YouTube Music. Läuft komplett als ein Cloudflare Worker:
+Privater, werbefreier Web-Player für YouTube Music. Läuft als Docker-Stack auf dem Heimserver (Ugreen-NAS, verwaltet mit Komodo) und ist über Pangolin unter `muzic.pelmeni.cc` erreichbar.
 
 - `public/` – Oberfläche (HTML/CSS/JS, kein Build-Schritt), Design im Stil von s.to in Rot
-- `src/index.js` – Worker: liefert die Oberfläche aus und stellt `/api/*` bereit
-- `src/yt.js` – spricht mit der internen YouTube-Music-API (InnerTube) und wandelt die Antworten in einfache Listen um
+- `server/index.js` – Node-Server: liefert die Oberfläche aus, stellt `/api/*` bereit und reicht das Audio durch
+- `server/yt.js` – spricht mit der internen YouTube-Music-API (Startseite, Suche, Alben, Künstler, Radio)
+- `server/ytdlp.js` – holt per **yt-dlp** die Audio-URL eines Songs
+- `bgutil` (eigener Container) – erzeugt die PO-Tokens, die YouTube inzwischen verlangt
 
 Keine Accounts: Favoriten, gespeicherte Alben/Playlists, Verlauf und Warteschlange liegen nur im `localStorage` des Browsers.
+
+## Warum über den Heimserver?
+
+YouTube bindet Stream-URLs an die IP, die sie angefragt hat, und verlangt für fast alle Zugänge ein PO-Token (Bot-Schutz). Cloudflare-Worker-IPs werden als Bot abgelehnt. Vom Heimanschluss aus funktioniert yt-dlp mit bgutil zuverlässig. Das Audio läuft deshalb über die Heimleitung (ca. 130 kbit/s pro Hörer).
 
 ## API
 
@@ -17,49 +23,24 @@ Keine Accounts: Favoriten, gespeicherte Alben/Playlists, Verlauf und Warteschlan
 | `/api/suggest?q=` | Suchvorschläge |
 | `/api/browse?id=` | Album, Playlist, Künstler, `FEmusic_charts`, `FEmusic_new_releases` |
 | `/api/next?id=` | Radio/„Als Nächstes“ zu einem Song |
-| `/api/stream?id=` | Audio (AAC), vom Worker durchgereicht, mit Range-Support |
-| `/api/debug` | Zeigt, welche YouTube-Clients von der Worker-IP aus funktionieren |
+| `/api/stream?id=` | Audio (AAC) mit Range-Support |
+| `/api/health` | Laufzeit, yt-dlp-Version, Statistik (für die spätere Statusseite) |
+| `/api/check?id=` | Holt einen Song frisch und prüft, ob der Stream vollständig lädt |
+
+## Betrieb
+
+Der Stack `muzicstream` in Komodo baut das Image direkt aus diesem Repo (`docker-compose.yml`, Build aktiviert). Port auf dem NAS: **39580**.
+
+**Wenn etwas kaputt geht:** Stack in Komodo neu starten. Beim Start aktualisiert der Container yt-dlp und das bgutil-Plugin automatisch (abschaltbar mit `YTDLP_AUTO_UPDATE=0`). Der bgutil-Container zieht mit `latest` ebenfalls die neueste Version, wenn er neu gepullt wird.
+
+Danach `/api/check` aufrufen: `"ok": true` heißt, die Wiedergabe funktioniert.
 
 ## Lokal starten
 
-```powershell
-cd main
-npm install
-npm run dev
-```
-
-Dann <http://localhost:8787> öffnen.
-
-## Deploy
-
-Der Worker wird über **Cloudflare Workers Builds** direkt aus diesem Repo gebaut: Jeder Push auf `main` deployt automatisch nach <https://muzic.pelmeni.cc>.
-
-Einmalig einrichten: Cloudflare-Dashboard → Workers & Pages → Create → **Import a repository** → `eierman324/MuzicStream` wählen. Build-Befehl leer lassen, Deploy-Befehl `npx wrangler deploy`, Root-Verzeichnis `/`. Den Worker-Namen `muzicstream` aus der `wrangler.toml` übernehmen.
-
-Manuell geht es auch:
+Braucht Node 22 und yt-dlp im `PATH` (ohne bgutil klappt es oft trotzdem):
 
 ```powershell
-npx wrangler login
-npx wrangler deploy
+npm start
 ```
 
-Danach `https://muzic.pelmeni.cc/api/debug` aufrufen (siehe unten).
-
-### Domains
-
-- Aktuell: `muzic.pelmeni.cc` (in `wrangler.toml` unter `routes`)
-- Später: `muzicstream.cc` und `mzic.cc` als Zonen anlegen und in `routes` ergänzen
-- Zugriffsschutz: Cloudflare Zero Trust → Access → Applications → Self-hosted-App für die Domain(s)
-
-Hinweis: Die Cache API (für schnellere Antworten) greift nur auf eigenen Domains, nicht auf `workers.dev`.
-
-## Bekannte Grenze: Audio-Streams
-
-YouTube verlangt für viele Clients inzwischen ein „PO-Token“ (Bot-Schutz). Stand Dezember 2026:
-
-- **ANDROID_VR** liefert vollständige Streams ohne Token, wird aber von manchen IPs mit „Melde dich an, damit wir sehen, dass du kein Bot bist“ abgewiesen.
-- **IOS** funktioniert fast immer, liefert ohne Token aber nur das erste ~1 MB. Der Song bricht dann nach etwa einer Minute ab, und der Player springt zum nächsten.
-
-Ob die Cloudflare-IP durchkommt, zeigt `/api/debug`: Steht bei einem Client `"fullStreamWorks": true`, funktioniert die Wiedergabe vollständig.
-
-Suche, Startseite, Alben, Playlists und Künstlerseiten sind davon nicht betroffen.
+Dann <http://localhost:8080> öffnen.

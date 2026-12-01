@@ -1,5 +1,5 @@
-// YouTube-Music-InnerTube-Client und Parser.
-// Läuft im Cloudflare Worker, lässt sich aber auch mit Node (>=18) testen.
+// YouTube-Music-InnerTube-Client und Parser (Startseite, Suche, Alben, Künstler, Radio).
+// Die Audio-URLs kommen nicht von hier, sondern von yt-dlp (siehe ytdlp.js).
 
 const HL = "de";
 const GL = "DE";
@@ -7,35 +7,6 @@ const WEB_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const WEB_REMIX = { clientName: "WEB_REMIX", clientVersion: "1.20241127.01.00", hl: HL, gl: GL };
-
-// Clients für /player, in dieser Reihenfolge probiert. Sie liefern direkte
-// Audio-URLs ohne Signatur-Entschlüsselung. Welcher funktioniert, ändert sich
-// mit der Zeit und je nach IP, deshalb gibt es mehrere.
-// fullStream=false: YouTube liefert ohne PO-Token nur das erste ~1 MB aus
-// (Stand Dez. 2026), der Song bricht dann nach ca. einer Minute ab.
-const PLAYER_CLIENTS = [
-  {
-    name: "ANDROID_VR",
-    id: 28,
-    fullStream: true,
-    ua: "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-    ctx: { clientName: "ANDROID_VR", clientVersion: "1.62.27", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: 32, osName: "Android", osVersion: "12L" },
-  },
-  {
-    name: "ANDROID_VR_1.60",
-    id: 28,
-    fullStream: true,
-    ua: "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-    ctx: { clientName: "ANDROID_VR", clientVersion: "1.60.19", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: 32, osName: "Android", osVersion: "12L" },
-  },
-  {
-    name: "IOS",
-    id: 5,
-    fullStream: false,
-    ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-    ctx: { clientName: "IOS", clientVersion: "20.10.4", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82" },
-  },
-];
 
 export class YtError extends Error {
   constructor(message, status = 502) {
@@ -353,74 +324,4 @@ export async function upNext(videoId, playlistId) {
   walk(r);
   const seen = new Set();
   return { items: out.filter((x) => x.videoId && !seen.has(x.videoId) && seen.add(x.videoId)) };
-}
-
-async function playerFor(c, videoId) {
-  const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": c.ua,
-      "X-YouTube-Client-Name": String(c.id),
-      "X-YouTube-Client-Version": c.ctx.clientVersion,
-    },
-    body: JSON.stringify({ context: { client: { ...c.ctx, hl: HL, gl: GL } }, videoId, contentCheckOk: true, racyCheckOk: true }),
-  });
-  const j = await res.json();
-  const status = j.playabilityStatus?.status;
-  if (status !== "OK") return { error: `${status} ${j.playabilityStatus?.reason || ""}`.trim() };
-  const audio = (j.streamingData?.adaptiveFormats || []).filter((f) => f.url && f.mimeType?.startsWith("audio/"));
-  // AAC (itag 140) zuerst: läuft in allen Browsern inkl. Safari/iOS
-  const f = audio.find((x) => x.itag === 140) || audio.find((x) => x.mimeType.startsWith("audio/mp4")) || audio.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
-  if (!f) return { error: "keine direkte Audio-URL" };
-  return {
-    source: {
-      url: f.url,
-      mime: f.mimeType.split(";")[0],
-      length: Number(f.contentLength) || undefined,
-      ua: c.ua,
-      client: c.name,
-      full: c.fullStream,
-      duration: Number(j.videoDetails?.lengthSeconds) || undefined,
-    },
-  };
-}
-
-// Liefert eine direkte Audio-URL (gebunden an die IP des Workers).
-export async function audioSource(videoId) {
-  if (!/^[\w-]{11}$/.test(videoId || "")) throw new YtError("Ungültige Video-ID", 400);
-  const errors = [];
-  for (const c of PLAYER_CLIENTS) {
-    try {
-      const r = await playerFor(c, videoId);
-      if (r.source) return r.source;
-      errors.push(`${c.name}: ${r.error}`);
-    } catch (e) {
-      errors.push(`${c.name}: ${e.message}`);
-    }
-  }
-  throw new YtError("Kein Stream gefunden – " + errors.join(" | "));
-}
-
-// Diagnose: welcher Client funktioniert von der aktuellen IP aus?
-// Prüft auch, ob mehr als das erste MB geladen werden darf.
-export async function diagnose(videoId = "dQw4w9WgXcQ") {
-  const out = [];
-  for (const c of PLAYER_CLIENTS) {
-    try {
-      const r = await playerFor(c, videoId);
-      if (!r.source) {
-        out.push({ client: c.name, ok: false, error: r.error });
-        continue;
-      }
-      const s = r.source;
-      const end = Math.min((s.length || 2_000_000) - 1, 1_999_999);
-      const g = await fetch(s.url, { headers: { Range: `bytes=1000000-${end}`, "User-Agent": s.ua } });
-      await g.body?.cancel();
-      out.push({ client: c.name, ok: true, secondChunk: g.status, fullStreamWorks: g.status === 206 });
-    } catch (e) {
-      out.push({ client: c.name, ok: false, error: e.message });
-    }
-  }
-  return { videoId, clients: out };
 }

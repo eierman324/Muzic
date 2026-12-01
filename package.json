@@ -1,18 +1,12 @@
 {
   "name": "muzicstream",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "vendor": "node scripts/vendor.mjs"
+    "start": "node server/index.js"
   },
-  "devDependencies": {
-    "wrangler": "^4.0.0"
-  },
-  "dependencies": {
-    "bgutils-js": "4.0.3",
-    "youtubei.js": "18.3.0"
+  "engines": {
+    "node": ">=22"
   }
 }

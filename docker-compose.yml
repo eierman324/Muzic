@@ -1,0 +1,20 @@
+services:
+  muzicstream:
+    build: .
+    image: muzicstream:local
+    container_name: muzicstream
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+      BGUTIL_URL: http://bgutil:4416
+    ports:
+      - "39580:8080"
+    depends_on:
+      - bgutil
+
+  # Erzeugt die PO-Tokens für yt-dlp (BotGuard)
+  bgutil:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    container_name: muzicstream-bgutil
+    init: true
+    restart: unless-stopped

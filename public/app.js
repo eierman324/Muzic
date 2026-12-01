@@ -1,8 +1,6 @@
 // MuzicStream – Oberfläche und Player
 // Alles Persönliche (Favoriten, Verlauf, Warteschlange) liegt nur in localStorage.
 
-import * as resolver from "./resolver.js";
-
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const audio = $("audio");
@@ -332,7 +330,7 @@ async function pageHome() {
       </div>
     </div>
     ${rest.slice(2).map(carousel).join("")}
-    <footer>MuzicStream · privates Projekt · keine Accounts, keine Werbung · <a href="/status" style="color:var(--red)">Status</a></footer>`;
+    <footer>MuzicStream · privates Projekt · keine Accounts, keine Werbung</footer>`;
 
   $("homeTabs").onclick = (e) => {
     const b = e.target.closest("[data-tab]");
@@ -644,41 +642,26 @@ function persistQueue() {
   store.set("queue", { queue: P.queue.slice(0, 300).map(slim), index: P.index, time: audio.currentTime || 0 });
 }
 
-let loadToken = 0;
-async function load(i, autoplay = true, { retry = false } = {}) {
+function load(i, autoplay = true, { retry = false } = {}) {
   if (i < 0 || i >= P.queue.length) return;
   P.index = i;
   const t = current();
-  const token = ++loadToken;
-  P.resolving = true;
   if (!retry) P.retried = false;
-  audio.pause();
-  audio.removeAttribute("src");
+  // Der Server holt die Audio-URL per yt-dlp; ?r= erzwingt beim Retry eine neue Anfrage
+  audio.src = "/api/stream?id=" + encodeURIComponent(t.videoId) + (retry ? "&r=" + Date.now() : "");
   $("bPlay").classList.add("loading");
-  if (autoplay && !retry) {
-    lib.history = [{ item: slim(t), at: Date.now() }, ...lib.history.filter((h, k) => k > 0 || h.item.videoId !== t.videoId)].slice(0, 500);
-    saveLib();
+  if (autoplay) {
+    audio.play().catch(() => {});
+    if (!retry) {
+      lib.history = [{ item: slim(t), at: Date.now() }, ...lib.history.filter((h, k) => k > 0 || h.item.videoId !== t.videoId)].slice(0, 500);
+      saveLib();
+    }
   }
   renderNow();
   renderQueue();
   markPlaying();
   persistQueue();
   maybeExtend();
-  try {
-    const s = await resolver.resolve(t.videoId);
-    if (token !== loadToken) return;
-    audio.src = "/api/stream?u=" + encodeURIComponent(s.url);
-    if (autoplay) audio.play().catch(() => {});
-  } catch (e) {
-    if (token !== loadToken) return;
-    // Fallback: Worker versucht es mit seinen eigenen Clients
-    console.warn("Auflösen im Browser fehlgeschlagen, versuche Server-Fallback", e);
-    P.retried = true;
-    audio.src = "/api/stream?id=" + encodeURIComponent(t.videoId);
-    if (autoplay) audio.play().catch(() => {});
-  } finally {
-    if (token === loadToken) P.resolving = false;
-  }
 }
 
 function failed(t) {
@@ -686,7 +669,7 @@ function failed(t) {
   P.errors++;
   toast(`„${t.title}“ konnte nicht geladen werden`);
   if (P.errors < 3) setTimeout(next, 1200);
-  else toast("Mehrere Songs hintereinander fehlgeschlagen – siehe /status");
+  else toast("Mehrere Songs hintereinander fehlgeschlagen");
 }
 
 function playList(items, start = 0) {
@@ -749,7 +732,6 @@ function prev() {
 }
 function togglePlay() {
   if (!current()) return toast("Wähle zuerst einen Song aus");
-  if (P.resolving) return;
   if (!audio.getAttribute("src")) {
     load(P.index, true);
     return;
@@ -907,11 +889,10 @@ audio.addEventListener("ended", () => {
 });
 audio.addEventListener("error", () => {
   if (!audio.getAttribute("src") || !current()) return;
-  // Einmal neu auflösen (URL abgelaufen / an andere IP gebunden), dann aufgeben
+  // Einmal neu versuchen (z. B. Verbindung kurz weg), dann aufgeben
   if (!P.retried) {
     P.retried = true;
     P.restoreAt = audio.currentTime || P.restoreAt;
-    resolver.forget(current().videoId);
     load(P.index, true, { retry: true });
     return;
   }
@@ -1031,5 +1012,3 @@ if (saved?.queue?.length) {
 }
 renderQueue();
 route();
-// BotGuard im Hintergrund vorbereiten, damit der erste Song schneller startet
-setTimeout(() => resolver.warmUp(), 1500);
