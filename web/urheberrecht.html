@@ -6,27 +6,57 @@
 <meta name="theme-color" content="#192332">
 <title>Urheberrecht – Muzic</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/open-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="legalpage">
 <header>
-  <div class="wrap legalnav">
+  <div class="wrap nav">
     <a class="logo" href="./"><svg class="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L8.53 3.75A1 1 0 0 0 7 4.6z"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
-    <a class="back" href="./"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></svg>Zum Player</a>
+    <div class="navmid">
+      <a class="ico-btn" href="./#/suche" title="Suchen (/ oder Strg+K)"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"/></svg></a>
+      <nav class="links">
+        <a href="./#/">Startseite</a>
+        <a href="./#/library">Bibliothek</a>
+        <a href="./#/sources">Quellen</a>
+      </nav>
+    </div>
+    <div class="right">
+      <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
+  <nav class="mnav" id="mnav">
+    <a href="./#/">Startseite</a>
+    <a href="./#/library">Bibliothek</a>
+    <a href="./#/sources">Quellen</a>
+  </nav>
 </header>
 
 <main class="wrap">
-  <article class="legal">
+  <div class="legal-container">
+    <article class="legal-page legal-page-with-toc">
+      <nav class="legal-toc" aria-label="Inhalt">
+        <div class="toc-title">Inhaltsverzeichnis</div>
+        <ol>
+        <li><a href="#s1">1. Was Muzic bereitstellt – und was nicht</a></li>
+        <li><a href="#s2">2. Quellen und ihre Betreiber</a></li>
+        <li><a href="#s3">3. Private Quellen mit Passwort</a></li>
+        <li><a href="#s4">4. Das Repository auf GitHub</a></li>
+        <li><a href="#s5">5. Marken</a></li>
+        <li><a href="#s6">6. Rechtsverletzungen melden</a></li>
+        </ol>
+      </nav>
+      <div class="legal-content">
     <h1>Urheberrecht</h1>
-    <p class="stand">Hinweise zu Inhalten, Quellen und zur Meldung von Rechtsverletzungen (auch „DMCA“ / Notice and Takedown) · Stand: Dezember 2026</p>
+    <p class="updated">Zuletzt aktualisiert: Dezember 2026</p>
+    <p class="lead">Hinweise zu Inhalten, Quellen und zur Meldung von Rechtsverletzungen (auch „DMCA“ / Notice and Takedown)</p>
 
     <div class="box">
       <p><strong>Kurz gesagt:</strong> Muzic ist nur ein Player. Auf dieser Website und in unserem Repository liegt keine Musik und kein anderer fremder Inhalt. Songs kommen ausschließlich aus Quellen, die jeder Nutzer selbst hinzufügt und die von Dritten betrieben werden. Für die Inhalte einer Quelle ist allein ihr Betreiber verantwortlich.</p>
     </div>
 
-    <h2>1. Was Muzic bereitstellt – und was nicht</h2>
+    <h2 id="s1">1. Was Muzic bereitstellt – und was nicht</h2>
     <p>Diese Website liefert ausschließlich die Player-Software aus: HTML, CSS, JavaScript, Symbole und eine Schriftart. Alle Bestandteile sind entweder selbst erstellt oder stehen unter einer freien Lizenz:</p>
     <ul>
       <li>eigener Code und eigene Grafiken – <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">MIT-Lizenz</a>,</li>
@@ -34,7 +64,7 @@
     </ul>
     <p><strong>Muzic hostet, speichert und verbreitet keine Musik, Videos, Cover oder sonstigen Werke Dritter.</strong> Es gibt keine voreingestellten Quellen, kein öffentliches Verzeichnis von Quellen und keine Empfehlungen für bestimmte Quellen. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
 
-    <h2>2. Quellen und ihre Betreiber</h2>
+    <h2 id="s2">2. Quellen und ihre Betreiber</h2>
     <p>Eine Quelle ist ein eigenständiger Webdienst, den jemand anderes betreibt. Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; Muzic leitet dabei nichts über eigene Server.</p>
     <ul>
       <li><strong>Jeder Quellen-Betreiber ist allein dafür verantwortlich</strong>, dass er die Rechte an den Inhalten hat, die seine Quelle anbietet.</li>
@@ -42,12 +72,12 @@
       <li>Muzic kann Inhalte einer Quelle weder entfernen noch sperren, weil sie nicht über Muzic laufen.</li>
     </ul>
 
-    <h2>3. Private Quellen mit Passwort</h2>
+    <h2 id="s3">3. Private Quellen mit Passwort</h2>
     <p>Quellen können mit einem Passwort geschützt werden. Diese Funktion ist für <strong>private Quellen</strong> gedacht, die jemand nur für sich selbst und seinen persönlichen Kreis betreibt (z. B. Familie und enge Freunde). Eine Wiedergabe innerhalb eines solchen persönlich verbundenen Kreises ist im Sinne des Urheberrechts nicht öffentlich (§ 15 Abs. 3 UrhG).</p>
     <p>Wer eine Quelle für einen größeren oder unbestimmten Personenkreis öffnet, stellt Inhalte öffentlich zur Verfügung und braucht dafür die entsprechenden Rechte – ein Passwort ändert daran nichts, wenn es breit geteilt wird.</p>
     <p>Der Betreiber von Muzic betreibt selbst keine öffentliche Quelle. Eine eigene, passwortgeschützte Quelle nutzt er ausschließlich privat; sie wird nicht öffentlich angeboten oder beworben.</p>
 
-    <h2>4. Das Repository auf GitHub</h2>
+    <h2 id="s4">4. Das Repository auf GitHub</h2>
     <p>Das <a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Repository</a> enthält Quellcode, aber keine Inhalte:</p>
     <ul>
       <li>die Website (den Player),</li>
@@ -57,10 +87,10 @@
     <p><strong>Software zu entwickeln und zu veröffentlichen ist etwas anderes, als Inhalte anzubieten.</strong> Die Software im Repository enthält keine Musik und stellt selbst keine Inhalte bereit. Erst wer sie installiert und als Quelle betreibt, bietet Inhalte an – und ist dafür verantwortlich.</p>
     <p>Die YouTube-Music-Quelle enthält insbesondere keinen eigenen Code zum Umgehen technischer Schutzmaßnahmen. Sie nutzt die etablierten, seit Jahren öffentlich auf GitHub verfügbaren Open-Source-Projekte <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> und <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a>. Diese sind nicht im Repository enthalten, sondern werden erst beim Installieren der Quelle von ihren eigenen Bezugsquellen geladen. Wer diese Quelle betreibt, muss außerdem die Nutzungsbedingungen von YouTube beachten; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen.</p>
 
-    <h2>5. Marken</h2>
+    <h2 id="s5">5. Marken</h2>
     <p>Genannte Marken- und Produktnamen (z. B. YouTube, YouTube Music, GitHub) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; Muzic steht in keiner Verbindung zu diesen Unternehmen.</p>
 
-    <h2>6. Rechtsverletzungen melden</h2>
+    <h2 id="s6">6. Rechtsverletzungen melden</h2>
     <h3>Inhalte aus einer Quelle</h3>
     <p>Wende dich bitte direkt an den Betreiber der Quelle (Kontakt siehe Abschnitt 2). Nur er kann die Inhalte entfernen.</p>
     <h3>Inhalte auf dieser Website oder im Repository</h3>
@@ -73,7 +103,9 @@
       <li>der Versicherung, dass deine Angaben zutreffen.</li>
     </ul>
     <p>Wir prüfen jede Meldung zeitnah und entfernen berechtigt beanstandete Inhalte umgehend.</p>
-  </article>
+      </div>
+    </article>
+  </div>
 </main>
 
 <footer class="site-footer">
@@ -84,5 +116,28 @@
   </div>
   <p class="fnote">© 2026 Muzic</p>
 </footer>
+<script>
+// Menü (mobil), Suche per / oder Strg+K, aktiver Abschnitt im Inhaltsverzeichnis
+(function () {
+  var btn = document.getElementById("menuBtn"), m = document.getElementById("mnav");
+  btn.onclick = function () { var o = m.classList.toggle("open"); btn.setAttribute("aria-expanded", o); };
+  document.addEventListener("keydown", function (e) {
+    if (e.target.closest && e.target.closest("input, textarea")) return;
+    if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) { e.preventDefault(); location.href = "./#/suche"; }
+  });
+  var toc = document.querySelector(".legal-toc");
+  if (!toc || !("IntersectionObserver" in window)) return;
+  var links = {};
+  toc.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      toc.querySelectorAll("a.active").forEach(function (a) { a.classList.remove("active"); });
+      var a = links[en.target.id]; if (a) a.classList.add("active");
+    });
+  }, { rootMargin: "0px 0px -70% 0px" });
+  document.querySelectorAll(".legal-content h2[id]").forEach(function (h) { io.observe(h); });
+})();
+</script>
 </body>
 </html>

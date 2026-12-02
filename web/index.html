@@ -43,15 +43,9 @@
 <header>
   <div class="wrap nav" id="nav">
     <a class="logo" href="#/"><svg class="play"><use href="#i-play"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
-    <!-- mittlere Gruppe: Suche, Navigation, Raster-Menü (zentriert zwischen Logo und rechter Seite) -->
+    <!-- mittlere Gruppe: Suche und Navigation (zentriert zwischen Logo und rechter Seite) -->
     <div class="navmid">
-      <button class="ico-btn" id="searchBtn" title="Suchen (/)"><svg><use href="#i-search"/></svg></button>
-      <form class="searchbox" id="searchForm" autocomplete="off">
-        <svg><use href="#i-search"/></svg>
-        <input id="q" type="search" placeholder="Songs, Künstler, Alben …" enterkeyhint="search">
-        <button type="button" class="sb-x" id="searchClose" title="Schließen"><svg><use href="#i-x"/></svg></button>
-        <div class="suggest" id="suggest"></div>
-      </form>
+      <button class="ico-btn" id="searchBtn" title="Suchen (/ oder Strg+K)" aria-haspopup="dialog"><svg><use href="#i-search"/></svg></button>
       <nav class="links" id="links">
         <a href="#/" data-nav="home">Startseite</a>
         <a href="#/library" data-nav="library">Bibliothek</a>
@@ -116,6 +110,23 @@
     <div class="track vol" id="vol"><div class="fill" id="volFill"></div></div>
   </div>
   <div class="mbar"><i id="mFill"></i></div>
+</div>
+
+<!-- Such-Modal -->
+<div class="smodal" id="smodal" hidden>
+  <div class="smodal-bd" data-sclose></div>
+  <div class="smodal-dlg" role="dialog" aria-modal="true" aria-label="Suche">
+    <div class="smodal-top">
+      <div class="sfield">
+        <svg class="sfield-ico"><use href="#i-search"/></svg>
+        <input id="q" type="search" placeholder="Suchen nach…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sresults">
+        <span class="shint"><kbd>/</kbd><kbd>Ctrl</kbd><kbd>K</kbd></span>
+        <button class="sclose" type="button" data-sclose aria-label="Schließen"><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="schips" id="schips"></div>
+    </div>
+    <div class="sresults" id="sresults" role="listbox"></div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>

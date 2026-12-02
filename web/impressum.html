@@ -6,33 +6,46 @@
 <meta name="theme-color" content="#192332">
 <title>Impressum – Muzic</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/open-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="legalpage">
 <header>
-  <div class="wrap legalnav">
+  <div class="wrap nav">
     <a class="logo" href="./"><svg class="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L8.53 3.75A1 1 0 0 0 7 4.6z"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
-    <a class="back" href="./"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></svg>Zum Player</a>
+    <div class="navmid">
+      <a class="ico-btn" href="./#/suche" title="Suchen (/ oder Strg+K)"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"/></svg></a>
+      <nav class="links">
+        <a href="./#/">Startseite</a>
+        <a href="./#/library">Bibliothek</a>
+        <a href="./#/sources">Quellen</a>
+      </nav>
+    </div>
+    <div class="right">
+      <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
+  <nav class="mnav" id="mnav">
+    <a href="./#/">Startseite</a>
+    <a href="./#/library">Bibliothek</a>
+    <a href="./#/sources">Quellen</a>
+  </nav>
 </header>
 
 <main class="wrap">
-  <article class="legal">
-    <h1>Impressum</h1>
-    <p class="stand">Angaben gemäß § 18 Abs. 1 Medienstaatsvertrag (MStV)</p>
+  <div class="legal-single">
+    <article class="legal-page">
+      <h1>Impressum</h1>
+      <section>
+        <h2>1. Angaben gemäß § 18 Abs. 1 MStV</h2>
+        <dl class="legal-dl">
+          <dt>Name</dt><dd>Felix Hahn</dd>
+          <dt>Anschrift</dt><dd>Zu den Linden 10/1<br>72379 Hechingen<br>Deutschland</dd>
+          <dt>Kontakt</dt><dd>E-Mail: <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a></dd>
+        </dl>
 
-    <address>
-      Felix Hahn<br>
-      Zu den Linden 10/1<br>
-      72379 Hechingen<br>
-      Deutschland
-    </address>
-
-    <h2>Kontakt</h2>
-    <p>E-Mail: <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a></p>
-
-    <h2>Über dieses Angebot</h2>
+        <h2>2. Über dieses Angebot</h2>
     <p>Muzic ist ein <strong>privates, nicht-kommerzielles Open-Source-Projekt</strong>. Die Website ist ein Musik-Player, der selbst keine Musik oder sonstigen Medieninhalte bereitstellt. Inhalte kommen ausschließlich aus Quellen, die Nutzer selbst hinzufügen und die von Dritten betrieben werden (siehe <a href="urheberrecht.html">Urheberrecht</a>).</p>
 
     <h3>Warum kein vollständiges Impressum nach § 5 DDG?</h3>
@@ -45,10 +58,13 @@
     </ul>
     <p>Da die Website nicht ausschließlich persönlichen oder familiären Zwecken dient, werden Name und Anschrift nach § 18 Abs. 1 MStV angegeben.</p>
 
-    <h2>Verantwortung für Inhalte</h2>
+        <h2>3. Verantwortung für Inhalte</h2>
     <p>Für Inhalte, die über Quellen abgerufen werden, ist allein der jeweilige Quellen-Betreiber verantwortlich. Hinweise auf Rechtsverletzungen bitte wie auf der Seite <a href="urheberrecht.html">Urheberrecht</a> beschrieben melden.</p>
     <p>Diese Website enthält Links zu externen Websites (z. B. GitHub). Für deren Inhalte sind die jeweiligen Anbieter verantwortlich. Bei Bekanntwerden von Rechtsverletzungen werden entsprechende Links umgehend entfernt.</p>
-  </article>
+        <p class="updated">Zuletzt aktualisiert: Dezember 2026</p>
+      </section>
+    </article>
+  </div>
 </main>
 
 <footer class="site-footer">
@@ -59,5 +75,28 @@
   </div>
   <p class="fnote">© 2026 Muzic</p>
 </footer>
+<script>
+// Menü (mobil), Suche per / oder Strg+K, aktiver Abschnitt im Inhaltsverzeichnis
+(function () {
+  var btn = document.getElementById("menuBtn"), m = document.getElementById("mnav");
+  btn.onclick = function () { var o = m.classList.toggle("open"); btn.setAttribute("aria-expanded", o); };
+  document.addEventListener("keydown", function (e) {
+    if (e.target.closest && e.target.closest("input, textarea")) return;
+    if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) { e.preventDefault(); location.href = "./#/suche"; }
+  });
+  var toc = document.querySelector(".legal-toc");
+  if (!toc || !("IntersectionObserver" in window)) return;
+  var links = {};
+  toc.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      toc.querySelectorAll("a.active").forEach(function (a) { a.classList.remove("active"); });
+      var a = links[en.target.id]; if (a) a.classList.add("active");
+    });
+  }, { rootMargin: "0px 0px -70% 0px" });
+  document.querySelectorAll(".legal-content h2[id]").forEach(function (h) { io.observe(h); });
+})();
+</script>
 </body>
 </html>

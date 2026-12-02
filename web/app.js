@@ -440,7 +440,6 @@ async function pageHome() {
 }
 
 async function pageSearch(q) {
-  $("q").value = q;
   if (!S.active().length) {
     view.innerHTML = welcome();
     return;
@@ -675,12 +674,18 @@ async function route() {
   const hash = location.hash.slice(1) || "/";
   const [, page = "", ...rest] = hash.split("/");
   const arg = decodeURIComponent(rest.join("/"));
+  if (page === "suche") {
+    // Link von den Rechtsseiten: Startseite mit offener Suche
+    history.replaceState(null, "", location.pathname + "#/");
+    route();
+    return openSearch();
+  }
   const token = ++routeToken;
   REG = [];
   LISTS = [];
   clearInterval(heroTimer);
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === (page || "home")));
-  if (page !== "search") closeSearch(false);
+  closeSearch(false);
   toggleMenu(false);
   window.scrollTo(0, 0);
 
@@ -797,25 +802,43 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches?.("[data-r]")) e.target.click();
 });
 
-// ---------- Suche ----------
-const nav = $("nav");
+// ---------- Suche (Modal mit Live-Ergebnissen) ----------
+const smodal = $("smodal");
 const q = $("q");
-const sug = $("suggest");
-let sugSel = -1;
-let sugTimer;
+const sres = $("sresults");
+const schips = $("schips");
+const SK = { song: "Songs", artist: "Künstler", album: "Alben", playlist: "Playlists" };
+let sItems = []; // aktuell angezeigte Treffer
+let sAll = { song: [], artist: [], album: [], playlist: [] };
+let sFilter = "all";
+let sActive = -1;
+let sTimer;
+let sToken = 0;
+let sLastFocus = null;
 
 function openSearch() {
-  nav.classList.add("searching");
+  if (!smodal.hidden) return q.focus();
+  sLastFocus = document.activeElement;
+  smodal.hidden = false;
+  document.body.classList.add("smodal-open");
+  q.setAttribute("aria-expanded", "true");
+  requestAnimationFrame(() => smodal.classList.add("open"));
   q.focus();
   q.select();
+  if (!q.value.trim()) renderSearchIdle();
 }
-function closeSearch(blur = true) {
-  nav.classList.remove("searching");
-  sug.classList.remove("open");
-  if (blur) q.blur();
+function closeSearch(restoreFocus = true) {
+  if (smodal.hidden) return;
+  smodal.classList.remove("open");
+  smodal.hidden = true;
+  document.body.classList.remove("smodal-open");
+  q.setAttribute("aria-expanded", "false");
+  if (restoreFocus) sLastFocus?.focus?.();
 }
 $("searchBtn").onclick = openSearch;
-$("searchClose").onclick = () => closeSearch();
+smodal.addEventListener("click", (e) => {
+  if (e.target.closest("[data-sclose]")) closeSearch();
+});
 
 // Mobil-Menü (unter 992 px)
 function toggleMenu(force) {
@@ -833,51 +856,178 @@ document.addEventListener("keydown", (e) => {
   $("srcPop").classList.remove("open");
 });
 
-$("searchForm").onsubmit = (e) => {
-  e.preventDefault();
-  const sel = sug.querySelector(".sel");
-  const term = (sel ? sel.dataset.s : q.value).trim();
-  if (!term) return;
-  sug.classList.remove("open");
-  q.blur();
-  location.hash = "#/search/" + encodeURIComponent(term);
-};
+// Suchwörter im Treffer fett
+function mark(text, term) {
+  const out = esc(text);
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return out;
+  const re = new RegExp("(" + words.map((w) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+  return out.replace(re, "<b>$1</b>");
+}
+
+function renderSearchIdle() {
+  schips.innerHTML = "";
+  sItems = [];
+  sActive = -1;
+  if (!S.active().length) {
+    sres.innerHTML = `<div class="sempty"><b>Keine Quelle aktiv</b>Füge zuerst unter <a href="#/sources" data-sclose>Quellen</a> eine Quelle hinzu.</div>`;
+    return;
+  }
+  const recent = lib.history.slice(0, 5).map((h) => h.item);
+  if (!recent.length) {
+    sres.innerHTML = `<div class="sempty">Suche nach Songs, Künstlern, Alben und Playlists.</div>`;
+    return;
+  }
+  sres.innerHTML = `<div class="sgroup"><div class="sgh">Zuletzt gehört</div>${recent.map((it) => sRow(it, sItems.push(it) - 1, "")).join("")}</div>`;
+}
+
+function sRow(it, i, term) {
+  const sub =
+    it.type === "song"
+      ? [artistName(it), it.album?.name].filter(Boolean).join(" · ")
+      : it.type === "artist"
+        ? "Künstler"
+        : [it.type === "album" ? "Album" : "Playlist", it.subtitle].filter(Boolean).join(" · ");
+  const na = it.type === "song" && S.availability(it) === false;
+  return `<a class="sitem${it.type === "artist" ? " round" : ""}${na ? " na" : ""}" role="option" data-si="${i}" href="${it.type === "song" ? "#" : browseHref(it.ref)}">
+      ${img(it.thumb, "sthumb", it.title)}
+      <span class="stxt"><span class="st">${mark(it.title || "", term)}</span><span class="ss">${esc(sub)}</span></span>
+      ${it.type === "song" && it.duration ? `<span class="sdur">${esc(it.duration)}</span>` : ""}
+    </a>`;
+}
+
+function renderSearchResults(term) {
+  const kinds = Object.keys(SK).filter((k) => sAll[k].length);
+  const total = kinds.reduce((n, k) => n + sAll[k].length, 0);
+  schips.innerHTML = total
+    ? `<button type="button" class="schip${sFilter === "all" ? " on" : ""}" data-sf="all">Alle <span>${total}</span></button>` +
+      kinds.map((k) => `<button type="button" class="schip${sFilter === k ? " on" : ""}" data-sf="${k}">${SK[k]} <span>${sAll[k].length}</span></button>`).join("")
+    : "";
+  sItems = [];
+  sActive = -1;
+  if (!total) {
+    sres.innerHTML = `<div class="sempty"><b>Keine Treffer</b>Zu „${esc(term)}“ gibt es in deinen aktiven Quellen nichts.</div>`;
+    return;
+  }
+  let html = "";
+  for (const k of sFilter === "all" ? kinds : [sFilter]) {
+    const list = sAll[k].slice(0, sFilter === "all" ? (k === "song" ? 5 : 3) : 40);
+    html += `<div class="sgroup"><div class="sgh">${SK[k]}</div>${list.map((it) => sRow(it, sItems.push(it) - 1, term)).join("")}</div>`;
+  }
+  html += `<a class="sall" data-si="${sItems.push({ type: "all", term }) - 1}" href="#/search/${encodeURIComponent(term)}">Alle Ergebnisse für „${esc(term)}“ anzeigen</a>`;
+  sres.innerHTML = html;
+  sres.scrollTop = 0;
+}
+
+async function runSearch(term) {
+  const token = ++sToken;
+  if (!S.active().length) return renderSearchIdle();
+  sres.classList.add("loading");
+  try {
+    const data = await cachedPage("search:" + term.toLowerCase(), () => S.search(term));
+    if (token !== sToken) return;
+    sAll = { song: [], artist: [], album: [], playlist: [] };
+    for (const s of data.sections) for (const it of s.items) sAll[it.type]?.push(it);
+    if (sFilter !== "all" && !sAll[sFilter].length) sFilter = "all";
+    renderSearchResults(term);
+  } catch (e) {
+    if (token === sToken) sres.innerHTML = `<div class="sempty"><b>Suche fehlgeschlagen</b>${esc(e.message)}</div>`;
+  } finally {
+    if (token === sToken) sres.classList.remove("loading");
+  }
+}
+
 q.addEventListener("input", () => {
-  clearTimeout(sugTimer);
-  sugSel = -1;
+  clearTimeout(sTimer);
   const term = q.value.trim();
-  if (!term) return sug.classList.remove("open");
-  sugTimer = setTimeout(async () => {
-    try {
-      const suggestions = await S.suggest(term);
-      if (q.value.trim() !== term) return;
-      sug.innerHTML = suggestions.map((s) => `<button type="button" data-s="${esc(s)}">${icon("search")}<span class="ell">${esc(s)}</span></button>`).join("");
-      sug.classList.toggle("open", suggestions.length > 0);
-    } catch {}
-  }, 180);
+  if (!term) {
+    sToken++;
+    sres.classList.remove("loading");
+    return renderSearchIdle();
+  }
+  sTimer = setTimeout(() => runSearch(term), 250);
 });
+
+function setActive(i) {
+  const els = [...sres.querySelectorAll("[data-si]")];
+  if (!els.length) return;
+  sActive = (i + els.length) % els.length;
+  els.forEach((el, k) => el.classList.toggle("active", k === sActive));
+  els[sActive].scrollIntoView({ block: "nearest" });
+}
+
+function chooseSearch(i) {
+  const it = sItems[i];
+  if (!it) return;
+  if (it.type === "song" && S.availability(it) === false) return toast("Dieser Song ist in keiner aktiven Quelle verfügbar");
+  closeSearch(false);
+  if (it.type === "all") location.hash = "#/search/" + encodeURIComponent(it.term);
+  else if (it.type === "song") playRadio(it);
+  else location.hash = browseHref(it.ref);
+}
+
+sres.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-si]");
+  if (!el) return;
+  e.preventDefault();
+  chooseSearch(+el.dataset.si);
+});
+sres.addEventListener("mousemove", (e) => {
+  const el = e.target.closest("[data-si]");
+  if (!el) return;
+  const k = [...sres.querySelectorAll("[data-si]")].indexOf(el);
+  if (k !== sActive) setActive(k);
+});
+schips.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sf]");
+  if (!b) return;
+  sFilter = b.dataset.sf;
+  renderSearchResults(q.value.trim());
+  q.focus();
+});
+
 q.addEventListener("keydown", (e) => {
-  const btns = [...sug.querySelectorAll("button")];
-  if (e.key === "Escape") return closeSearch();
-  if (!btns.length || !sug.classList.contains("open")) return;
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+  if (e.key === "ArrowDown") {
     e.preventDefault();
-    sugSel += e.key === "ArrowDown" ? 1 : -1;
-    if (sugSel >= btns.length) sugSel = -1;
-    if (sugSel < -1) sugSel = btns.length - 1;
-    btns.forEach((b, i) => b.classList.toggle("sel", i === sugSel));
+    setActive(sActive + 1);
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    setActive(sActive < 0 ? -1 : sActive - 1);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (sActive >= 0) return chooseSearch(+sres.querySelectorAll("[data-si]")[sActive].dataset.si);
+    const term = q.value.trim();
+    if (!term) return;
+    closeSearch(false);
+    location.hash = "#/search/" + encodeURIComponent(term);
   }
 });
-sug.addEventListener("mousedown", (e) => {
-  const b = e.target.closest("[data-s]");
-  if (!b) return;
-  e.preventDefault();
-  q.value = b.dataset.s;
-  sug.classList.remove("open");
-  location.hash = "#/search/" + encodeURIComponent(b.dataset.s);
-  q.blur();
+smodal.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    closeSearch();
+  } else if (e.key === "Tab") {
+    // Fokus im Dialog halten
+    const f = [...smodal.querySelectorAll("input, button, a[href]")].filter((x) => x.offsetParent);
+    if (!f.length) return;
+    const first = f[0];
+    const last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 });
-q.addEventListener("blur", () => setTimeout(() => sug.classList.remove("open"), 120));
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    if (smodal.hidden) openSearch();
+    else closeSearch();
+  }
+});
 
 // ---------- Player ----------
 const P = {

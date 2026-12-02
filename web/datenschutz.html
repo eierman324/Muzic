@@ -6,27 +6,59 @@
 <meta name="theme-color" content="#192332">
 <title>Datenschutz – Muzic</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/open-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="legalpage">
 <header>
-  <div class="wrap legalnav">
+  <div class="wrap nav">
     <a class="logo" href="./"><svg class="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L8.53 3.75A1 1 0 0 0 7 4.6z"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
-    <a class="back" href="./"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></svg>Zum Player</a>
+    <div class="navmid">
+      <a class="ico-btn" href="./#/suche" title="Suchen (/ oder Strg+K)"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"/></svg></a>
+      <nav class="links">
+        <a href="./#/">Startseite</a>
+        <a href="./#/library">Bibliothek</a>
+        <a href="./#/sources">Quellen</a>
+      </nav>
+    </div>
+    <div class="right">
+      <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
+  <nav class="mnav" id="mnav">
+    <a href="./#/">Startseite</a>
+    <a href="./#/library">Bibliothek</a>
+    <a href="./#/sources">Quellen</a>
+  </nav>
 </header>
 
 <main class="wrap">
-  <article class="legal">
+  <div class="legal-container">
+    <article class="legal-page legal-page-with-toc">
+      <nav class="legal-toc" aria-label="Inhalt">
+        <div class="toc-title">Inhaltsverzeichnis</div>
+        <ol>
+        <li><a href="#s1">1. Verantwortlicher</a></li>
+        <li><a href="#s2">2. Hosting über GitHub Pages</a></li>
+        <li><a href="#s3">3. Cloudflare</a></li>
+        <li><a href="#s4">4. Speicherung in deinem Browser</a></li>
+        <li><a href="#s5">5. Quellen von Dritten</a></li>
+        <li><a href="#s6">6. Schriftarten</a></li>
+        <li><a href="#s7">7. Kontakt per E-Mail</a></li>
+        <li><a href="#s8">8. Externe Links</a></li>
+        <li><a href="#s9">9. Deine Rechte</a></li>
+        </ol>
+      </nav>
+      <div class="legal-content">
     <h1>Datenschutzerklärung</h1>
-    <p class="stand">Stand: Dezember 2026</p>
+    <p class="updated">Zuletzt aktualisiert: Dezember 2026</p>
 
     <div class="box">
       <p><strong>Kurz gesagt:</strong> Muzic hat keine Accounts, setzt keine eigenen Cookies, zeigt keine Werbung und nutzt keine Analyse- oder Tracking-Dienste. Deine Quellen, Favoriten und dein Verlauf bleiben in deinem Browser. Beim Aufruf der Website fallen nur technisch nötige Zugriffsdaten bei unseren Dienstleistern an (GitHub, Cloudflare). Wenn du Quellen hinzufügst, verbindet sich dein Browser direkt mit deren Betreibern.</p>
     </div>
 
-    <h2>1. Verantwortlicher</h2>
+    <h2 id="s1">1. Verantwortlicher</h2>
     <address>
       Felix Hahn<br>
       Zu den Linden 10/1<br>
@@ -35,15 +67,15 @@
       E-Mail: <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a>
     </address>
 
-    <h2>2. Hosting über GitHub Pages</h2>
+    <h2 id="s2">2. Hosting über GitHub Pages</h2>
     <p>Die Website wird über GitHub Pages bereitgestellt, einen Dienst der GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA. Beim Aufruf verarbeitet GitHub technisch notwendige Zugriffsdaten, insbesondere deine IP-Adresse, Datum und Uhrzeit, die abgerufene Datei sowie Browser- und Systeminformationen. GitHub protokolliert diese Daten nach eigenen Angaben zur Gewährleistung der Sicherheit und Stabilität des Dienstes.</p>
     <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in der sicheren und zuverlässigen Bereitstellung der Website. Für die Übermittlung in die USA stützt sich GitHub auf das EU-U.S. Data Privacy Framework bzw. EU-Standardvertragsklauseln. Weitere Informationen: <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
 
-    <h2>3. Cloudflare</h2>
+    <h2 id="s3">3. Cloudflare</h2>
     <p>Die Domain muzic.eierman.cc läuft über Cloudflare (Cloudflare, Inc., 101 Townsend St., San Francisco, CA 94107, USA). Cloudflare leitet die Anfragen an GitHub weiter, schützt die Website vor Angriffen und beschleunigt die Auslieferung. Dabei verarbeitet Cloudflare deine IP-Adresse und technische Verbindungsdaten. Zum Schutz vor automatisierten Angriffen kann Cloudflare technisch notwendige Cookies setzen (z. B. <code>__cf_bm</code>).</p>
     <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (Sicherheit und Verfügbarkeit der Website) bzw. für technisch notwendige Cookies § 25 Abs. 2 Nr. 2 TDDDG. Cloudflare ist unter dem EU-U.S. Data Privacy Framework zertifiziert. Weitere Informationen: <a href="https://www.cloudflare.com/de-de/privacypolicy/" target="_blank" rel="noopener">Datenschutzerklärung von Cloudflare</a>.</p>
 
-    <h2>4. Speicherung in deinem Browser</h2>
+    <h2 id="s4">4. Speicherung in deinem Browser</h2>
     <p>Muzic speichert folgende Daten ausschließlich lokal im Speicher deines Browsers (<code>localStorage</code>):</p>
     <ul>
       <li>die Quellen, die du hinzufügst, inklusive Reihenfolge, Aktiv-Status und – falls eine Quelle eines verlangt – des Passworts für diese Quelle,</li>
@@ -54,21 +86,21 @@
     </ul>
     <p>Diese Daten werden <strong>nicht an uns übertragen</strong>; wir haben keinen Zugriff darauf. Die Speicherung ist für die von dir ausdrücklich gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten für muzic.eierman.cc in deinem Browser löschst.</p>
 
-    <h2>5. Quellen von Dritten</h2>
+    <h2 id="s5">5. Quellen von Dritten</h2>
     <p>Muzic bringt selbst keine Musik mit. Wenn du eine Quelle hinzufügst und nutzt, verbindet sich dein Browser <strong>direkt mit dem Server dieser Quelle</strong>. Deren Betreiber erhält dabei insbesondere deine IP-Adresse, Browser-Informationen, deine Suchbegriffe, die aufgerufenen Songs, Alben und Künstler sowie – falls die Quelle eines verlangt – das von dir eingegebene Passwort.</p>
     <p>Die Betreiber der Quellen sind für ihre Datenverarbeitung selbst verantwortlich. Wir haben darauf keinen Einfluss. Welche Quellen du hinzufügst, entscheidest allein du. Informationen zum jeweiligen Betreiber findest du unter „Quellen“ über den Link „Kontakt“, sofern die Quelle einen angibt.</p>
     <p>Cover-Bilder und Künstlerbilder werden von den Adressen geladen, die eine Quelle angibt (z. B. von Servern von Google bei Quellen auf Basis von YouTube Music). Auch deren Anbieter erhalten dabei deine IP-Adresse.</p>
 
-    <h2>6. Schriftarten</h2>
+    <h2 id="s6">6. Schriftarten</h2>
     <p>Die verwendete Schriftart (Open Sans) ist auf unserem Server gespeichert und wird von dort geladen. Es findet keine Verbindung zu Google Fonts statt.</p>
 
-    <h2>7. Kontakt per E-Mail</h2>
+    <h2 id="s7">7. Kontakt per E-Mail</h2>
     <p>Wenn du uns per E-Mail schreibst, verarbeiten wir deine Angaben (E-Mail-Adresse, Inhalt der Nachricht), um deine Anfrage zu beantworten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in der Bearbeitung deiner Anfrage. Die Daten werden gelöscht, sobald sie dafür nicht mehr benötigt werden und keine gesetzlichen Aufbewahrungspflichten bestehen.</p>
 
-    <h2>8. Externe Links</h2>
+    <h2 id="s8">8. Externe Links</h2>
     <p>Die Website verlinkt auf externe Seiten, z. B. auf das Repository auf GitHub. Erst wenn du einem solchen Link folgst, verarbeitet der jeweilige Anbieter Daten über dich. Es gilt dessen Datenschutzerklärung.</p>
 
-    <h2>9. Deine Rechte</h2>
+    <h2 id="s9">9. Deine Rechte</h2>
     <p>Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) sowie das Recht, der Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO zu widersprechen (Art. 21). Wende dich dafür an <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a>.</p>
     <p>Da wir selbst keine personenbezogenen Daten von dir speichern, können wir Anfragen meist nur zu den bei GitHub und Cloudflare anfallenden Daten weiterleiten bzw. auf deren Verfahren verweisen.</p>
     <p>Du hast außerdem das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren (Art. 77 DSGVO). Zuständig ist:</p>
@@ -78,7 +110,9 @@
       70191 Stuttgart<br>
       <a href="https://www.baden-wuerttemberg.datenschutz.de" target="_blank" rel="noopener">www.baden-wuerttemberg.datenschutz.de</a>
     </address>
-  </article>
+      </div>
+    </article>
+  </div>
 </main>
 
 <footer class="site-footer">
@@ -89,5 +123,28 @@
   </div>
   <p class="fnote">© 2026 Muzic</p>
 </footer>
+<script>
+// Menü (mobil), Suche per / oder Strg+K, aktiver Abschnitt im Inhaltsverzeichnis
+(function () {
+  var btn = document.getElementById("menuBtn"), m = document.getElementById("mnav");
+  btn.onclick = function () { var o = m.classList.toggle("open"); btn.setAttribute("aria-expanded", o); };
+  document.addEventListener("keydown", function (e) {
+    if (e.target.closest && e.target.closest("input, textarea")) return;
+    if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) { e.preventDefault(); location.href = "./#/suche"; }
+  });
+  var toc = document.querySelector(".legal-toc");
+  if (!toc || !("IntersectionObserver" in window)) return;
+  var links = {};
+  toc.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      toc.querySelectorAll("a.active").forEach(function (a) { a.classList.remove("active"); });
+      var a = links[en.target.id]; if (a) a.classList.add("active");
+    });
+  }, { rootMargin: "0px 0px -70% 0px" });
+  document.querySelectorAll(".legal-content h2[id]").forEach(function (h) { io.observe(h); });
+})();
+</script>
 </body>
 </html>
