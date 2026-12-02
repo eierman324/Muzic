@@ -1,4 +1,4 @@
-// Holt über yt-dlp (mit bgutil-PO-Token-Provider) die direkte Audio-URL eines Songs.
+// Holt über yt-dlp die direkte Audio-URL eines Songs.
 // Die URL ist an die IP dieses Servers gebunden, deshalb wird das Audio auch
 // über diesen Server ausgeliefert (siehe stream() in index.js).
 

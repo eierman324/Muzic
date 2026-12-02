@@ -1,5 +1,5 @@
 # Muzic-Quelle „YouTube Music“: Node-Server + yt-dlp
-# (mit bgutil-PO-Token-Plugin und Deno für YouTubes JS-Challenges)
+# (mit dem Plugin bgutil-ytdlp-pot-provider und Deno als JavaScript-Laufzeit für yt-dlp)
 FROM denoland/deno:bin-2.4.5 AS deno
 
 FROM node:22-bookworm-slim

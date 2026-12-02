@@ -1,10 +1,10 @@
 # Quelle „YouTube Music“
 
-Eine vollständige Muzic-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** mit dem **bgutil**-PO-Token-Provider.
+Eine vollständige Muzic-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** (mit dem Plugin bgutil-ytdlp-pot-provider).
 
 ## Warum ein eigener Server?
 
-YouTube bindet Stream-URLs an die IP, die sie angefragt hat, und verlangt ein PO-Token (Bot-Schutz). Rechenzentrums-IPs (z. B. Cloudflare Workers) werden oft als Bot abgelehnt. Am zuverlässigsten läuft die Quelle an einem normalen Internetanschluss, z. B. auf einem Heimserver. Das Audio läuft dann über diesen Anschluss (ca. 130 kbit/s pro Hörer).
+YouTube bindet Stream-URLs an die IP, die sie angefragt hat. Anfragen aus Rechenzentren (z. B. Cloudflare Workers) werden oft abgelehnt. Am zuverlässigsten läuft die Quelle an einem normalen Internetanschluss, z. B. auf einem Heimserver. Das Audio läuft dann über diesen Anschluss (ca. 130 kbit/s pro Hörer).
 
 ## Start (Docker)
 
@@ -12,7 +12,7 @@ YouTube bindet Stream-URLs an die IP, die sie angefragt hat, und verlangt ein PO
 docker compose up -d --build
 ```
 
-Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (PO-Tokens). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in Muzic unter „Quellen“ hinzufügen.
+Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (Hilfsdienst für yt-dlp). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in Muzic unter „Quellen“ hinzufügen.
 
 ## Einstellungen
 

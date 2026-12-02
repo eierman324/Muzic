@@ -23,7 +23,7 @@ services:
     depends_on:
       - bgutil
 
-  # Erzeugt die PO-Tokens für yt-dlp (BotGuard)
+  # Hilfsdienst für yt-dlp (bgutil-ytdlp-pot-provider)
   bgutil:
     image: brainicism/bgutil-ytdlp-pot-provider:latest
     container_name: muzicstream-bgutil

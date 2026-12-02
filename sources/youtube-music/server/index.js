@@ -1,7 +1,7 @@
 // Muzic-Quelle „YouTube Music“ – Umsetzung von docs/SOURCE-API.md (Version 1)
 //
 // Metadaten kommen aus der internen YouTube-Music-API (yt.js), die Audio-URLs
-// per yt-dlp mit bgutil-PO-Token (ytdlp.js). Das Audio wird über diesen Server
+// per yt-dlp (ytdlp.js). Das Audio wird über diesen Server
 // ausgeliefert, weil YouTube die URLs an die IP des Servers bindet.
 
 import http from "node:http";
