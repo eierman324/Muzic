@@ -1063,6 +1063,10 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   }
   audio.pause();
   $("bPlay").classList.add("loading");
+  if (changedSong && !keepTime) {
+    $("seekFill").style.width = $("mFill").style.width = $("buf").style.width = "0%";
+    $("tCur").textContent = "0:00";
+  }
   if (autoplay && changedSong && !keepTime) {
     lib.history = [{ item: slim(t), at: Date.now() }, ...lib.history.filter((h, k) => k > 0 || !same(h.item, t))].slice(0, 500);
     saveLib();
@@ -1078,6 +1082,7 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
     if (!s || (s.expires && s.expires * 1000 < Date.now() + 60_000)) s = await S.resolve(t, { only, skip: P.failedSrcs });
     if (token !== loadToken) return;
     P.cur = s;
+    P.audioKey = t.key;
     audio.src = s.url;
     if (autoplay) audio.play().catch(() => {});
     renderSourceChip();
@@ -1206,6 +1211,7 @@ function renderNow() {
       : esc(artistName(t))
     : "Such dir einen Song aus";
   $("pArt").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
+  showDuration();
   syncFavs();
   if (t && "mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: artistName(t), album: t.album?.name || "", artwork: t.thumb ? [{ src: t.thumb, sizes: "544x544" }] : [] });
@@ -1394,9 +1400,15 @@ audio.addEventListener("progress", () => {
   if (audio.buffered.length && audio.duration) $("buf").style.width = (audio.buffered.end(audio.buffered.length - 1) / audio.duration) * 100 + "%";
 });
 audio.addEventListener("durationchange", () => {
-  $("tDur").textContent = fmt(audio.duration);
+  showDuration();
   fillDuration(current(), audio.duration);
 });
+
+// Länge in der Wiedergabeleiste: echte Audio-Länge, solange keine da ist die Angabe der Quelle
+function showDuration() {
+  const d = isFinite(audio.duration) && audio.duration > 0 && P.audioKey === current()?.key ? audio.duration : current()?.dur;
+  $("tDur").textContent = d ? fmt(d) : current()?.duration || "0:00";
+}
 
 // Fehlt einem Song die Länge (Quelle hat keine geliefert), sie aus dem Audio nachtragen
 function fillDuration(t, secs) {
@@ -1508,7 +1520,7 @@ if (savedQ?.queue?.length && savedQ.queue.every(valid)) {
   renderNow();
   paintSeek(0);
   $("tCur").textContent = fmt(P.restoreAt);
-  $("tDur").textContent = current()?.duration || "0:00";
+  showDuration();
 }
 renderQueue();
 route();
