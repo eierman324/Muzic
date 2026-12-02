@@ -1,0 +1,40 @@
+name: Website veröffentlichen
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # CSS/JS mit dem Commit-Hash versionieren, damit kein Cache alte Dateien zeigt
+      - name: Dateien versionieren
+        run: |
+          V="${GITHUB_SHA::8}"
+          sed -i "s#href=\"style.css\"#href=\"style.css?v=$V\"#; s#src=\"app.js\"#src=\"app.js?v=$V\"#" web/index.html
+          sed -i "s#from \"./sources.js\"#from \"./sources.js?v=$V\"#; s#from \"./match.js\"#from \"./match.js?v=$V\"#" web/app.js
+          sed -i "s#from \"./match.js\"#from \"./match.js?v=$V\"#" web/sources.js
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,43 @@
+# Beispiel-Quelle „Eigene Musik“
+
+Die kleinstmögliche MuzicStream-Quelle: ein einzelnes Node-Skript ohne Abhängigkeiten. Sie liest eine `library.json` und liefert die Audiodateien aus einem Ordner aus. Gut geeignet, um den [Standard](../../docs/SOURCE-API.md) zu verstehen oder eigene Aufnahmen und gekaufte Musik bereitzustellen.
+
+## Start
+
+```bash
+cp library.example.json library.json   # Songs eintragen
+mkdir music                            # Audiodateien hier ablegen
+node server.js                         # Node ≥ 20, Port 8090
+```
+
+Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die Adresse in MuzicStream unter „Quellen“ hinzufügen.
+
+## library.json
+
+```json
+{
+  "name": "Meine Sammlung",
+  "description": "Eigene Aufnahmen",
+  "contact": "https://example.org/impressum",
+  "tracks": [
+    { "id": "1", "title": "Erster Song", "artists": ["Meine Band"], "album": "Demo-Tape",
+      "duration": 214, "file": "music/erster-song.mp3", "cover": "music/demo-tape.jpg", "bitrate": 320, "isrc": "…" }
+  ]
+}
+```
+
+- `file` und `cover` sind relativ zur `library.json` (oder volle `https://`-URLs).
+- Unterstützte Formate: `.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.flac`.
+- `duration` in Sekunden ist wichtig, damit MuzicStream den Song mit anderen Quellen abgleichen kann.
+
+## Einstellungen (Umgebungsvariablen)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `8090` | Port |
+| `LIBRARY` | `./library.json` | Pfad zur Bibliothek |
+| `SOURCE_NAME` | `name` aus der library.json | Anzeigename |
+| `SOURCE_PASSWORD` | leer | Passwort für die Quelle |
+| `PUBLIC_URL` | aus Proxy-Headern | Öffentliche Adresse, z. B. `https://musik.example.org` |
+
+**Wichtig:** Stelle nur Musik bereit, an der du die nötigen Rechte hast.

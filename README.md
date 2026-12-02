@@ -1,46 +1,40 @@
 # MuzicStream
 
-Privater, werbefreier Web-Player für YouTube Music. Läuft als Docker-Stack auf dem Heimserver (Ugreen-NAS, verwaltet mit Komodo) und ist über Pangolin unter `muzic.pelmeni.cc` erreichbar.
+Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. Die Songs kommen aus **Quellen**, die jeder selbst hinzufügt – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist allein für ihre Inhalte verantwortlich.
 
-- `public/` – Oberfläche (HTML/CSS/JS, kein Build-Schritt), Design im Stil von s.to in Rot
-- `server/index.js` – Node-Server: liefert die Oberfläche aus, stellt `/api/*` bereit und reicht das Audio durch
-- `server/yt.js` – spricht mit der internen YouTube-Music-API (Startseite, Suche, Alben, Künstler, Radio)
-- `server/ytdlp.js` – holt per **yt-dlp** die Audio-URL eines Songs
-- `bgutil` (eigener Container) – erzeugt die PO-Tokens, die YouTube inzwischen verlangt
+- **Mehrere Quellen gleichzeitig:** Suchergebnisse werden zusammengeführt, doppelte Songs nur einmal angezeigt.
+- **Rangfolge per Drag & Drop:** Welche Quelle bevorzugt wird, legst du selbst fest.
+- **Drei Wiedergabe-Modi:** Rangfolge, schnellste Quelle oder beste Audioqualität. Beim Abspielen kannst du die Quelle auch manuell wechseln.
+- **Bibliothek unabhängig von Quellen:** Lieblingssongs und Verlauf bleiben erhalten. Songs, die keine aktive Quelle hat, werden ausgegraut.
+- **Keine Accounts:** Quellen, Favoriten und Verlauf liegen nur im Browser (`localStorage`).
 
-Keine Accounts: Favoriten, gespeicherte Alben/Playlists, Verlauf und Warteschlange liegen nur im `localStorage` des Browsers.
+## Aufbau des Repos
 
-## Warum über den Heimserver?
-
-YouTube bindet Stream-URLs an die IP, die sie angefragt hat, und verlangt für fast alle Zugänge ein PO-Token (Bot-Schutz). Cloudflare-Worker-IPs werden als Bot abgelehnt. Vom Heimanschluss aus funktioniert yt-dlp mit bgutil zuverlässig. Das Audio läuft deshalb über die Heimleitung (ca. 130 kbit/s pro Hörer).
-
-## API
-
-| Endpunkt | Zweck |
+| Ordner | Inhalt |
 |---|---|
-| `/api/home` | Startseite + Charts |
-| `/api/search?q=` | Suche, gruppiert nach Songs/Künstler/Alben/Playlists/Videos |
-| `/api/suggest?q=` | Suchvorschläge |
-| `/api/browse?id=` | Album, Playlist, Künstler, `FEmusic_charts`, `FEmusic_new_releases` |
-| `/api/next?id=` | Radio/„Als Nächstes“ zu einem Song |
-| `/api/stream?id=` | Audio (AAC) mit Range-Support |
-| `/api/health` | Laufzeit, yt-dlp-Version, Statistik (für die spätere Statusseite) |
-| `/api/check?id=` | Holt einen Song frisch und prüft, ob der Stream vollständig lädt |
+| [`web/`](web/) | Die Website (statisch, kein Build-Schritt). Wird per GitHub Pages veröffentlicht. |
+| [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **Der Standard:** wie eine Quelle aussehen muss |
+| [`sources/`](sources/) | Anleitung zum Bauen einer Quelle und Beispiel-Quellen |
+| [`sources/youtube-music/`](sources/youtube-music/) | Beispiel-Quelle mit YouTube Music (yt-dlp + bgutil, Docker) |
+| [`sources/library/`](sources/library/) | Minimale Beispiel-Quelle für eigene Audiodateien (Node, keine Abhängigkeiten) |
 
-## Betrieb
+Website, Standard und Beispiel-Quellen liegen bewusst in einem Repo: Ändert sich der Standard, werden Website und Beispiele im selben Commit angepasst.
 
-Der Stack `muzicstream` in Komodo baut das Image direkt aus diesem Repo (`docker-compose.yml`, Build aktiviert). Port auf dem NAS: **39580**.
+## Website lokal starten
 
-**Wenn etwas kaputt geht:** Stack in Komodo neu starten. Beim Start aktualisiert der Container yt-dlp und das bgutil-Plugin automatisch (abschaltbar mit `YTDLP_AUTO_UPDATE=0`). Der bgutil-Container zieht mit `latest` ebenfalls die neueste Version, wenn er neu gepullt wird.
-
-Danach `/api/check` aufrufen: `"ok": true` heißt, die Wiedergabe funktioniert.
-
-## Lokal starten
-
-Braucht Node 22 und yt-dlp im `PATH` (ohne bgutil klappt es oft trotzdem):
+Irgendein statischer Webserver reicht, z. B.:
 
 ```powershell
-npm start
+cd web
+python -m http.server 8100
 ```
 
-Dann <http://localhost:8080> öffnen.
+Dann <http://localhost:8100> öffnen und unter **Quellen** eine Quelle hinzufügen. Für lokale Tests sind `http://localhost`-Quellen erlaubt, sonst nur HTTPS.
+
+## Veröffentlichung
+
+Ein Push auf `main` veröffentlicht `web/` automatisch über GitHub Pages (siehe [`.github/workflows/pages.yml`](.github/workflows/pages.yml)). CSS und JavaScript bekommen dabei den Commit-Hash als Versions-Parameter, damit kein Cache alte Dateien ausliefert.
+
+## Eine eigene Quelle betreiben
+
+Siehe [`sources/README.md`](sources/README.md).

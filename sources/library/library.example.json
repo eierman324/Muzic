@@ -1,0 +1,26 @@
+{
+  "name": "Meine Sammlung",
+  "description": "Eigene Aufnahmen und gekaufte Musik",
+  "contact": "https://example.org/impressum",
+  "tracks": [
+    {
+      "id": "1",
+      "title": "Erster Song",
+      "artists": ["Meine Band"],
+      "album": "Demo-Tape",
+      "duration": 214,
+      "file": "music/erster-song.mp3",
+      "cover": "music/demo-tape.jpg",
+      "bitrate": 320
+    },
+    {
+      "id": "2",
+      "title": "Zweiter Song (Live)",
+      "artists": ["Meine Band", "Gast"],
+      "album": "Demo-Tape",
+      "duration": 251,
+      "file": "music/zweiter-song.flac",
+      "isrc": "DEXXX2600001"
+    }
+  ]
+}

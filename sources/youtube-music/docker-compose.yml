@@ -8,6 +8,16 @@ services:
     environment:
       TZ: Europe/Berlin
       BGUTIL_URL: http://bgutil:4416
+      # Anzeigename im Player
+      SOURCE_NAME: ${SOURCE_NAME:-YouTube Music}
+      # Optional: Passwort für die Quelle (leer = offen)
+      SOURCE_PASSWORD: ${SOURCE_PASSWORD:-}
+      # Optional: feste öffentliche Adresse, sonst aus den Proxy-Headern ermittelt
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Optional: fester Schlüssel für signierte Audio-Links (sonst neu bei jedem Start)
+      SIGNING_SECRET: ${SIGNING_SECRET:-}
+      # Optional: Link zu Impressum/Kontakt
+      SOURCE_CONTACT: ${SOURCE_CONTACT:-}
     ports:
       - "39580:8080"
     depends_on:

@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#192332">
 <title>MuzicStream</title>
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
@@ -33,6 +33,10 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path fill="currentColor" d="M6 9h12l-6 7z"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm4 4v2h4.6L7 15.6 8.4 17 15 10.4V15h2V7z"/></symbol>
   <symbol id="i-apps" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></g></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-down2" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol>
 </svg>
@@ -51,8 +55,8 @@
       </form>
       <nav class="links" id="links">
         <a href="#/" data-nav="home">Startseite</a>
-        <a href="#/browse/FEmusic_charts" data-nav="charts">Charts</a>
-        <a href="#/browse/FEmusic_new_releases" data-nav="new">Neuheiten</a>
+        <a href="#/library" data-nav="library">Bibliothek</a>
+        <a href="#/sources" data-nav="sources">Quellen</a>
         <div class="dd" id="appsMenu">
           <button class="dd-btn" id="appsBtn" title="Weitere Seiten" aria-haspopup="true" aria-expanded="false"><svg><use href="#i-apps"/></svg></button>
           <div class="dd-menu" role="menu">
@@ -64,15 +68,14 @@
       </nav>
     </div>
     <div class="right">
-      <a class="lib" href="#/library" data-nav="library"><svg><use href="#i-heart"/></svg><span>Bibliothek</span></a>
+      <a class="lib" href="#/sources" id="srcPill" title="Quellen"><i class="dot"></i><span id="srcPillTxt">Keine Quelle</span></a>
       <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
     </div>
   </div>
   <nav class="mnav" id="mnav">
     <a href="#/" data-nav="home">Startseite</a>
-    <a href="#/browse/FEmusic_charts" data-nav="charts">Charts</a>
-    <a href="#/browse/FEmusic_new_releases" data-nav="new">Neuheiten</a>
     <a href="#/library" data-nav="library">Bibliothek</a>
+    <a href="#/sources" data-nav="sources">Quellen</a>
     <span class="mnav-sep"></span>
     <a href="http://186.2.175.5/" target="_blank" rel="noopener noreferrer">TV-Serien</a>
     <a href="http://45.10.243.23/" target="_blank" rel="noopener noreferrer">Filme</a>
@@ -84,11 +87,11 @@
 
 <footer class="site-footer">
   <div class="fcols">
-    <div><h5>Entdecken</h5><ul><li><a href="#/">Startseite</a></li><li><a href="#/browse/FEmusic_charts">Charts</a></li><li><a href="#/browse/FEmusic_new_releases">Neuheiten</a></li></ul></div>
+    <div><h5>Entdecken</h5><ul><li><a href="#/">Startseite</a></li><li><a href="#/sources">Quellen</a></li><li><a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Eigene Quelle bauen</a></li></ul></div>
     <div><h5>Bibliothek</h5><ul><li><a href="#/library/songs">Lieblingssongs</a></li><li><a href="#/library/saved">Alben &amp; Playlists</a></li><li><a href="#/library/artists">Künstler</a></li><li><a href="#/library/history">Verlauf</a></li></ul></div>
-    <div><h5>Über</h5><ul><li>Keine Werbung</li></ul></div>
+    <div><h5>Über</h5><ul><li>Keine Werbung</li><li><a href="https://github.com/eierman324/MuzicStream" target="_blank" rel="noopener">Quellcode</a></li></ul></div>
   </div>
-  <p class="fnote">© 2026 MuzicStream · Daten von YouTube Music</p>
+  <p class="fnote">© 2026 MuzicStream · Inhalte stammen von den Quellen, die du hinzufügst. Jeder Quellen-Betreiber ist für seine Inhalte selbst verantwortlich.</p>
 </footer>
 
 <aside class="queue" id="queue" aria-hidden="true">
@@ -117,6 +120,10 @@
     <div class="bar"><span id="tCur">0:00</span><div class="track" id="seek"><div class="buf" id="buf"></div><div class="fill" id="seekFill"></div></div><span id="tDur">0:00</span></div>
   </div>
   <div class="pright">
+      <div class="srcwrap">
+        <button class="srcchip" id="pSrc" hidden title="Quelle wählen"></button>
+        <div class="srcpop" id="srcPop" role="menu"></div>
+      </div>
     <button class="ic" id="bQueue" title="Warteschlange"><svg><use href="#i-queue"/></svg></button>
     <button class="ic" id="bMute" title="Stumm"><svg><use href="#i-vol"/></svg></button>
     <div class="track vol" id="vol"><div class="fill" id="volFill"></div></div>
@@ -127,6 +134,6 @@
 <div class="toast" id="toast"></div>
 <audio id="audio" preload="none"></audio>
 
-<script src="/app.js" type="module"></script>
+<script src="app.js" type="module"></script>
 </body>
 </html>

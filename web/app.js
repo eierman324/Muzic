@@ -1,6 +1,12 @@
 // MuzicStream – Oberfläche und Player
-// Alles Persönliche (Favoriten, Verlauf, Warteschlange) liegt nur in localStorage.
+// Die Musik kommt aus Quellen, die der Nutzer selbst hinzufügt (siehe sources.js
+// und docs/SOURCE-API.md). Alles Persönliche (Quellen, Favoriten, Verlauf,
+// Warteschlange) liegt nur im localStorage des Browsers.
 
+import * as S from "./sources.js";
+import { sameTrack } from "./match.js";
+
+const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const audio = $("audio");
@@ -22,10 +28,12 @@ const store = {
   },
 };
 
+// Alte Einträge (vor dem Quellen-System) haben keine „alts“ → verwerfen
+const valid = (t) => t && Array.isArray(t.alts);
 const lib = {
-  songs: store.get("favSongs", []), // Songs
-  saved: store.get("saved", []), // Alben, Playlists, Künstler
-  history: store.get("history", []), // {item, at}
+  songs: store.get("favSongs", []).filter(valid),
+  saved: store.get("saved", []).filter((s) => s?.ref),
+  history: store.get("history", []).filter((h) => valid(h?.item)),
 };
 const saveLib = () => {
   store.set("favSongs", lib.songs);
@@ -36,25 +44,30 @@ const saveLib = () => {
 // Nur die Felder speichern, die die Oberfläche braucht
 const slim = (i) => ({
   type: i.type,
-  videoId: i.videoId,
-  browseId: i.browseId,
-  playlistId: i.playlistId,
+  key: i.key,
+  ref: i.ref,
   title: i.title,
   subtitle: i.subtitle,
   label: i.label,
   artists: i.artists?.slice(0, 4),
   album: i.album,
   duration: i.duration,
+  dur: i.dur,
   thumb: i.thumb,
   explicit: i.explicit,
+  isrc: i.isrc,
+  ytId: i.ytId,
+  alts: i.alts?.slice(0, 8),
+  src: i.src,
 });
-const keyOf = (i) => i.videoId || i.browseId || i.playlistId;
-const isFavSong = (id) => lib.songs.some((s) => s.videoId === id);
-const isSaved = (id) => lib.saved.some((s) => keyOf(s) === id);
+const asMatch = (t) => ({ title: t.title, artists: t.artists, duration: t.dur, isrc: t.isrc, ytId: t.ytId });
+const same = (a, b) => a && b && (a.key === b.key || sameTrack(asMatch(a), asMatch(b)));
+const findFav = (item) => lib.songs.find((s) => same(s, item));
+const isSaved = (ref) => lib.saved.some((s) => s.ref === ref);
 
 function toggleFavSong(item) {
-  if (isFavSong(item.videoId)) {
-    lib.songs = lib.songs.filter((s) => s.videoId !== item.videoId);
+  if (findFav(item)) {
+    lib.songs = lib.songs.filter((s) => !same(s, item));
     toast("Aus der Bibliothek entfernt");
   } else {
     lib.songs.unshift(slim(item));
@@ -64,9 +77,8 @@ function toggleFavSong(item) {
   syncFavs();
 }
 function toggleSaved(item) {
-  const k = keyOf(item);
-  if (isSaved(k)) {
-    lib.saved = lib.saved.filter((s) => keyOf(s) !== k);
+  if (isSaved(item.ref)) {
+    lib.saved = lib.saved.filter((s) => s.ref !== item.ref);
     toast("Aus der Bibliothek entfernt");
   } else {
     lib.saved.unshift(slim(item));
@@ -91,6 +103,7 @@ const pad2 = (n) => String(n).padStart(2, "0");
 const artistName = (i) => i.artists?.map((a) => a.name).join(", ") || i.subtitle?.split(" • ")[0] || "";
 const img = (src, cls = "", alt = "") =>
   src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="${cls}"></div>`;
+const browseHref = (ref) => "#/browse/" + encodeURIComponent(ref);
 
 let toastTimer;
 function toast(msg) {
@@ -98,60 +111,62 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3000);
 }
 
 // Registry: jedes gerenderte Item bekommt eine Nummer, Klicks werden zentral verteilt
 let REG = [];
 const reg = (item) => REG.push(item) - 1;
-// Listen (für "alles abspielen" ab einem Song)
+// Listen (für „alles abspielen“ ab einem Song)
 let LISTS = [];
 const regList = (items) => LISTS.push(items) - 1;
 
-// ---------- API ----------
-const apiCache = new Map();
-async function api(path, { cache = true } = {}) {
-  if (cache && apiCache.has(path)) return apiCache.get(path);
-  const p = fetch("/api/" + path).then(async (r) => {
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `Fehler ${r.status}`);
-    return data;
-  });
-  if (cache) {
-    apiCache.set(path, p);
-    p.catch(() => apiCache.delete(path));
-  }
-  return p;
+// Kurzer Cache für Seiten (Zurück-Navigation ohne Neuladen)
+const pageCache = new Map();
+async function cachedPage(key, fn, ttl = 5 * 60_000) {
+  const hit = pageCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  const value = await fn();
+  pageCache.set(key, { value, until: Date.now() + ttl });
+  return value;
 }
+S.onChange(() => pageCache.clear());
 
 // ---------- Bausteine ----------
-function sectionHead(title, more, strap) {
-  const moreLink = more?.browseId ? `<a href="#/browse/${esc(more.browseId)}">mehr anzeigen</a>` : "";
-  return `<div class="sh"><h2>${strap ? `<span class="strap">${esc(strap)}</span>` : ""}${esc(title)}</h2>${moreLink}</div>`;
+function sectionHead(title, link, strap) {
+  const more = link ? `<a href="${esc(link.href)}">${esc(link.text || "mehr anzeigen")}</a>` : "";
+  return `<div class="sh"><h2>${strap ? `<span class="strap">${esc(strap)}</span>` : ""}${esc(title)}</h2>${more}</div>`;
+}
+
+// Quelle(n) eines Songs als kleines Kennzeichen
+function srcTag(item) {
+  const alts = (item.alts || []).filter((a) => S.byId(a.src)?.enabled);
+  if (!alts.length) return `<span class="tg na">–</span>`;
+  const name = S.byId(alts[0].src).name;
+  return `<span class="tg" title="${esc(alts.map((a) => S.byId(a.src).name).join(", "))}">${esc(name.slice(0, 10).toUpperCase())}${alts.length > 1 ? ` +${alts.length - 1}` : ""}</span>`;
 }
 
 // Cover-Karte. sm = Cover-Reihe (--cover-w), sonst „Weiterhören“-Größe (--cont-w)
 function card(item, sm = true) {
   const r = reg(item);
   const round = item.type === "artist";
-  const wide = item.type === "song" && item.thumb?.includes("i.ytimg.com");
-  return `<div class="card ${sm ? "sm" : ""} ${round ? "round" : ""} ${wide ? "wide" : ""}" data-r="${r}" tabindex="0">
-    <div class="cv">${img(item.thumb, "", item.title)}${item.type === "song" || item.type === "album" || item.type === "playlist" ? `<div class="pl"><i>${icon("play")}</i></div>` : ""}</div>
+  return `<div class="card ${sm ? "sm" : ""} ${round ? "round" : ""}" data-r="${r}" tabindex="0">
+    <div class="cv">${img(item.thumb, "", item.title)}${item.type !== "artist" ? `<div class="pl"><i>${icon("play")}</i></div>` : ""}</div>
     <b class="ell">${item.explicit ? '<span class="ex">E</span>' : ""}${esc(item.title)}</b>
     <span class="ell">${esc([item.label && item.type !== "song" ? item.label : "", item.subtitle].filter(Boolean).join(" • "))}</span>
   </div>`;
 }
 
-function carousel(section, sm = true) {
+function carousel(section, sm = true, link) {
   if (!section.items.length) return "";
-  return `${sectionHead(section.title, section.more, section.strapline)}
+  return `${sectionHead(section.title, link, section.strapline)}
   <div class="crow"><div class="scroller">${section.items.map((it) => card(it, sm)).join("")}</div>
   <div class="vbtns"><button data-scroll="1" title="Weiter">${icon("r")}</button><button data-scroll="-1" title="Zurück">${icon("l")}</button></div></div>`;
 }
 
 function ranked(section, n = 10) {
   const items = section.items.slice(0, n);
-  return `${sectionHead(section.title, section.more)}
+  return `${sectionHead(section.title)}
   <div class="crow"><div class="scroller ranked">${items
     .map((it, i) => {
       const r = reg(it);
@@ -161,34 +176,33 @@ function ranked(section, n = 10) {
   <div class="vbtns"><button data-scroll="1" title="Weiter">${icon("r")}</button><button data-scroll="-1" title="Zurück">${icon("l")}</button></div></div>`;
 }
 
-// Eine Song-Zeile im s.to-Listenstil
+// Eine Song-Zeile im Listenstil
 function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false, queueIdx } = {}) {
   const r = reg(item);
-  const playing = current()?.videoId === item.videoId && item.videoId;
-  const tg = item.explicit ? '<span class="tg e">EXPLICIT</span>' : item.label === "Video" ? '<span class="tg">VIDEO</span>' : item.type !== "song" ? `<span class="tg">${esc((item.label || item.type).toUpperCase())}</span>` : '<span class="tg">SONG</span>';
-  const fav = item.videoId ? `<button class="ic ${isFavSong(item.videoId) ? "on" : ""}" data-act="fav" title="Merken">${icon(isFavSong(item.videoId) ? "heart" : "heart-o")}</button>` : "";
+  const playing = item.type === "song" && same(current(), item);
+  const fav = item.type === "song" ? `<button class="ic ${findFav(item) ? "on" : ""}" data-act="fav" title="Merken">${icon(findFav(item) ? "heart" : "heart-o")}</button>` : "";
   const acts =
     queueIdx != null
       ? `<span class="acts"><button class="ic" data-act="qremove" data-q="${queueIdx}" title="Entfernen">${icon("x")}</button></span>`
-      : `<span class="acts">${item.videoId ? `<button class="ic hide-m" data-act="queue" title="Zur Warteschlange">${icon("add")}</button>` : ""}${fav}</span>`;
+      : `<span class="acts">${item.type === "song" ? `<button class="ic hide-m" data-act="queue" title="Zur Warteschlange">${icon("add")}</button>` : ""}${fav}</span>`;
   return `<div class="row ${playing ? "playing" : ""} ${extra ? "extra" : ""}" data-r="${r}" ${list != null ? `data-l="${list}" data-p="${pos}"` : ""} ${queueIdx != null ? `data-qi="${queueIdx}"` : ""} tabindex="0">
     ${lead != null ? `<span class="time">${esc(lead)}</span>` : ""}
     ${thumbs ? img(item.thumb, "mini", item.title) : ""}
     <span class="ttl"><b>${esc(item.title)}</b><small>${esc(artistName(item))}</small></span>
     ${acts}
     <span class="len">${esc(item.duration || "")}</span>
-    ${tag ? tg : ""}
+    ${tag ? (item.type === "song" ? srcTag(item) : `<span class="tg">${esc((item.label || item.type).toUpperCase())}</span>`) : ""}
   </div>`;
 }
 
-// Panel mit Liste (zweispaltig, mit "mehr anzeigen")
+// Panel mit Liste (zweispaltig, mit „mehr anzeigen“)
 function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day } = {}) {
   if (!items.length) return "";
-  const songs = items.filter((i) => i.videoId);
+  const songs = items.filter((i) => i.type === "song");
   const L = regList(songs);
   const collapsible = items.length > limit;
   const rows = items
-    .map((it, i) => row(it, { lead: leads ? leads(it, i) : pad2(i + 1), list: it.videoId ? L : undefined, pos: songs.indexOf(it), thumbs, tag, extra: i >= limit }))
+    .map((it, i) => row(it, { lead: leads ? leads(it, i) : pad2(i + 1), list: it.type === "song" ? L : undefined, pos: songs.indexOf(it), thumbs, tag, extra: i >= limit }))
     .join("");
   return `<section class="panel ${collapsible ? "collapsed" : "flat"}">
     ${day ? `<div class="daylabel">${esc(day)}</div>` : ""}
@@ -200,30 +214,58 @@ function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day
 const moreBar = (n) =>
   `<div class="fade"></div><div class="morebar"><button data-act="expand">mehr anzeigen <span>+${n}</span>${icon("down")}</button></div>`;
 
-// „Top-Liste“ mit Rang, Cover und Trennlinien (Charts)
+// „Top-Liste“ mit Rang, Cover und Trennlinien
 function topList(items, start = 1) {
   return `<div class="toplist">${items
     .map((it, i) => {
       const r = reg(it);
-      return `<div class="titem ${it.type === "artist" ? "round" : ""}" data-r="${r}" tabindex="0"><span class="rk">${i + start}</span>${img(it.thumb, "", it.title)}<div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subtitle || it.label || "")}</small></div></div>`;
+      return `<div class="titem ${it.type === "artist" ? "round" : ""}" data-r="${r}" tabindex="0"><span class="rk">${i + start}</span>${img(it.thumb, "", it.title)}<div class="tx"><b>${esc(it.title)}</b><small>${esc(it.type === "song" ? artistName(it) : it.subtitle || it.label || "")}</small></div></div>`;
     })
     .join("")}</div>`;
 }
 
 const skeleton = () =>
-  `<div class="sk" style="height:300px;margin-top:6px;border-radius:20px"></div>
-   <div class="sk" style="height:22px;width:320px;margin:26px 0 12px"></div>
-   <div class="sk" style="height:220px"></div>
-   <div class="sk" style="height:22px;width:180px;margin:34px 0 14px"></div>
-   <div style="display:flex;gap:16px">${'<div class="sk" style="flex:1;aspect-ratio:1"></div>'.repeat(5)}</div>`;
+  `<div class="sk" style="height:var(--hero-h);margin-top:11px;border-radius:var(--r-xl)"></div>
+   <div class="sk" style="height:22px;width:320px;max-width:80%;margin:34px 0 12px"></div>
+   <div class="sk" style="height:220px"></div>`;
 
 const errorBox = (e) =>
   `<div class="err"><b>Das hat nicht geklappt</b><span>${esc(e.message)}</span><br><button class="cta" data-act="retry">Nochmal versuchen</button></div>`;
+
+// Hinweis, wenn einzelne Quellen nicht geantwortet haben
+function sourceErrors(errors) {
+  if (!errors?.length) return;
+  toast(errors.length === 1 ? errors[0].message : `${errors.length} Quellen haben nicht geantwortet`);
+}
+
+// ---------- Verfügbarkeit (ausgegraute Songs) ----------
+// Prüft Songs aus Bibliothek/Verlauf gegen die aktiven Quellen und graut nicht verfügbare aus.
+async function markAvailability(root = view) {
+  const els = [...root.querySelectorAll("[data-r]")].filter((el) => REG[+el.dataset.r]?.type === "song");
+  const apply = () =>
+    els.forEach((el) => {
+      const v = S.availability(REG[+el.dataset.r]);
+      el.classList.toggle("na", v === false);
+      if (v === false) el.title = "In keiner aktiven Quelle verfügbar";
+    });
+  apply();
+  const items = [...new Set(els.map((el) => REG[+el.dataset.r]))].filter((t) => S.availability(t) === null);
+  if (!items.length) return;
+  await S.resolveAlts(items, { timeout: 15000 });
+  apply();
+  // Neu gefundene Fundstellen auch dauerhaft merken
+  for (const t of items) {
+    const fav = findFav(t);
+    if (fav && t.alts.length > fav.alts.length) fav.alts = t.alts.slice(0, 8);
+  }
+  saveLib();
+}
 
 // ---------- Seiten ----------
 let heroItems = [];
 let heroIdx = 0;
 let heroTimer;
+const HERO_MS = 9000;
 
 function setHero(i) {
   if (!heroItems.length) return;
@@ -236,11 +278,9 @@ function setHero(i) {
   document.querySelector(".hero .sub").textContent = [h.label, h.subtitle].filter(Boolean).join(" • ");
   document.querySelector(".hero .cta").dataset.r = reg(h);
   document.querySelectorAll(".thumb").forEach((t, j) => t.classList.toggle("on", j === heroIdx));
-  // aktives Vorschaubild in den sichtbaren Bereich schieben (ohne die Seite zu scrollen)
   const strip = document.querySelector(".thumbs");
   const on = document.querySelector(".thumb.on")?.parentElement;
   if (strip && on) strip.scrollTo({ left: on.offsetLeft - strip.firstElementChild.offsetLeft, behavior: "smooth" });
-  // Fortschrittsbalken oben rechts neu starten
   const bar = document.querySelector(".hero-timer i");
   if (bar) {
     bar.classList.remove("run");
@@ -249,7 +289,6 @@ function setHero(i) {
   }
 }
 
-const HERO_MS = 9000;
 function startHeroTimer() {
   clearInterval(heroTimer);
   heroTimer = setInterval(() => document.querySelector(".hero") && !document.hidden && setHero(heroIdx + 1), HERO_MS);
@@ -276,9 +315,8 @@ function historyGroups(limit = 60) {
 }
 
 function historyPanel(limit = 12) {
-  if (!lib.history.length)
-    return `<section class="panel"><div class="empty"><b>Noch nichts gehört</b>Such oben nach einem Song oder starte eine Playlist.</div></section>`;
-  const groups = historyGroups();
+  if (!lib.history.length) return `<section class="panel flat"><div class="empty"><b>Noch nichts gehört</b>Such oben nach einem Song oder starte eine Playlist.</div></section>`;
+  const groups = historyGroups(limit > 100 ? 500 : 60);
   const all = groups.flatMap((g) => g.items.map((h) => h.item));
   const L = regList(all);
   let n = 0;
@@ -298,28 +336,41 @@ function historyPanel(limit = 12) {
   return `<section class="panel ${all.length > limit ? "collapsed" : "flat"}"><div class="grid2">${html}</div>${all.length > limit ? moreBar(all.length - limit) : ""}</section>`;
 }
 
+function welcome() {
+  return `<section class="welcome">
+    <h1>Willkommen bei MuzicStream</h1>
+    <p>MuzicStream bringt selbst keine Musik mit. Die Songs kommen aus <b>Quellen</b>, die du hinzufügst – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.</p>
+    <div class="btnrow"><a class="cta" href="#/sources">${icon("add")}Quelle hinzufügen</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}Eigene Quelle bauen</a></div>
+  </section>
+  ${lib.history.length ? `<div class="sh"><h2>Zuletzt gehört</h2></div>${historyPanel()}` : ""}`;
+}
+
 async function pageHome() {
-  const data = await api("home");
+  if (!S.active().length) {
+    view.innerHTML = welcome();
+    markAvailability();
+    return;
+  }
+  const data = await cachedPage("home", () => S.home());
+  sourceErrors(data.errors);
   const secs = data.sections;
-  const songSecs = secs.filter((s) => s.items.filter((i) => i.type === "song").length >= 4 && !s.chart);
-  const heroSec = secs.find((s) => !s.chart && s.items.filter((i) => i.type !== "song" && i.thumb).length >= 3) || secs[0];
-  heroItems = (heroSec?.items || []).filter((i) => i.thumb && i.type !== "artist").slice(0, 8);
-  const chartSec = secs.find((s) => s.chart && s.items.length >= 5 && s.items.some((i) => i.type === "artist")) || secs.find((s) => s.chart && s.items.length >= 5);
+  const songSecs = secs.filter((s) => s.items.filter((i) => i.type === "song").length >= 4);
+  const heroSec = secs.find((s) => s.items.filter((i) => i.type !== "song" && i.type !== "artist" && i.thumb).length >= 3);
+  heroItems = (heroSec?.items || []).filter((i) => i.thumb && i.type !== "artist" && i.type !== "song").slice(0, 8);
+  const artistSec = secs.filter((s) => s.items.filter((i) => i.type === "artist").length >= 10).sort((a, b) => b.items.length - a.items.length)[0];
   const playlistSec = secs.find((s) => s !== heroSec && s.items.filter((i) => i.type === "playlist").length >= 3);
-  const used = new Set([heroSec, chartSec, playlistSec, ...songSecs]);
+  const used = new Set([heroSec, artistSec, playlistSec, ...songSecs]);
   const rest = secs.filter((s) => !used.has(s));
-  // „Angesagt“: Songs, wenn YouTube welche liefert, sonst die Top-Künstler
+
+  // „Angesagt“: Songs, wenn eine Quelle welche liefert, sonst Künstler
   const trendFromSongs = !!songSecs.length;
-  const trendSongs = trendFromSongs ? songSecs[0].items.filter((i) => i.type === "song").slice(0, 10) : chartSec?.items.slice(0, 10) || [];
-  const topItems = chartSec ? (trendFromSongs ? chartSec.items.slice(0, 20) : chartSec.items.slice(10, 30)) : [];
+  const trend = trendFromSongs ? songSecs[0].items.filter((i) => i.type === "song").slice(0, 10) : artistSec?.items.slice(0, 10) || [];
+  const topItems = artistSec ? (trendFromSongs ? artistSec.items.slice(0, 20) : artistSec.items.slice(10, 30)) : [];
 
-  // Tabs: Song-Sektionen der Startseite + Verlauf
-  const tabs = [...songSecs.map((s) => ({ title: s.title, html: () => listPanel(s.items.filter((i) => i.type === "song")) })), { title: "Zuletzt gehört", html: () => historyPanel() }];
-  const firstTab = 0;
-
-  // „Weiterhören“: zuletzt gehörte Songs als Cover-Karten (ohne Doppelte)
+  const tabs = [...songSecs.map((s) => ({ title: s.title || "Songs", html: () => listPanel(s.items.filter((i) => i.type === "song")) })), { title: "Zuletzt gehört", html: () => historyPanel() }];
   const seen = new Set();
-  const recent = lib.history.map((h) => h.item).filter((t) => t.videoId && !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, 20);
+  const recent = lib.history.map((h) => h.item).filter((t) => t.key && !seen.has(t.key) && seen.add(t.key)).slice(0, 20);
+  const nothing = !secs.length;
 
   view.innerHTML = `
     ${
@@ -339,25 +390,26 @@ async function pageHome() {
     </section>`
         : ""
     }
+    ${nothing ? `<section class="welcome"><h1>Deine Quellen haben keine Startseite</h1><p>Nutze die Suche oben, um Songs zu finden.</p></section>` : ""}
     <section class="block">
-      <div class="tabs" id="homeTabs">${tabs.map((t, i) => `<button class="${i === firstTab ? "on" : ""}" data-tab="${i}">${esc(t.title)}</button>`).join("")}</div>
-      <div id="tabBody">${tabs[firstTab].html()}</div>
+      <div class="tabs" id="homeTabs">${tabs.map((t, i) => `<button class="${i === 0 ? "on" : ""}" data-tab="${i}">${esc(t.title)}</button>`).join("")}</div>
+      <div id="tabBody">${tabs[0].html()}</div>
     </section>
-    ${trendSongs.length ? ranked({ title: "Angesagt", items: trendSongs, more: trendFromSongs ? songSecs[0]?.more : chartSec?.more }) : ""}
-    ${recent.length ? carousel({ title: "Weiterhören", items: recent, more: { browseId: null } }, false).replace("</h2>", '</h2><a href="#/library/history">Verlauf</a>') : ""}
+    ${trend.length ? ranked({ title: "Angesagt", items: trend }) : ""}
+    ${recent.length ? carousel({ title: "Weiterhören", items: recent }, false, { href: "#/library/history", text: "Verlauf" }) : ""}
     ${rest.slice(0, 2).map((s) => carousel(s)).join("")}
-    <div class="cols">
-      <div>
-        ${
-          playlistSec
-            ? `<h4 class="colhead">${esc(playlistSec.title)}</h4>${playlistSec.items
-                .filter((i) => i.type === "playlist")
-                .slice(0, 4)
-                .map((p) => `<div class="coll" data-r="${reg(p)}">${img(p.thumb)}<b>${esc(p.title)}</b><span class="ell">${esc(p.subtitle)}</span></div>`)
-                .join("")}`
-            : ""
-        }
-      </div>
+    ${
+      playlistSec || lib.songs.length
+        ? `<div class="cols">
+      <div>${
+        playlistSec
+          ? `<h4 class="colhead">${esc(playlistSec.title)}</h4>${playlistSec.items
+              .filter((i) => i.type === "playlist")
+              .slice(0, 4)
+              .map((p) => `<div class="coll" data-r="${reg(p)}">${img(p.thumb)}<b>${esc(p.title)}</b><span class="ell">${esc(p.subtitle)}</span></div>`)
+              .join("")}`
+          : ""
+      }</div>
       <div>
         <h4 class="colhead">Deine Lieblingssongs</h4>
         <div class="widget">${
@@ -369,8 +421,10 @@ async function pageHome() {
             : `<div class="empty"><b>Noch keine Favoriten</b>Klick bei einem Song auf das Herz.</div>`
         }<div class="foot"><a href="#/library">Ganze Bibliothek anzeigen</a></div></div>
       </div>
-    </div>
-    ${topItems.length ? `${sectionHead("Charts: " + chartSec.title, { browseId: "FEmusic_charts" })}${topList(topItems, trendFromSongs ? 1 : 11)}` : ""}
+    </div>`
+        : ""
+    }
+    ${topItems.length ? `${sectionHead(artistSec.title)}${topList(topItems, trendFromSongs ? 1 : 11)}` : ""}
     ${rest.slice(2).map((s) => carousel(s)).join("")}`;
 
   $("homeTabs").onclick = (e) => {
@@ -378,83 +432,60 @@ async function pageHome() {
     if (!b) return;
     $("homeTabs").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     $("tabBody").innerHTML = tabs[+b.dataset.tab].html();
+    markAvailability($("tabBody"));
   };
   setHero(0);
   startHeroTimer();
-}
-
-function topCard(item) {
-  const r = reg(item);
-  return `<div class="topcard ${item.type === "artist" ? "round" : ""}" data-r="${r}" tabindex="0">
-    ${img(item.thumb, "", item.title)}
-    <b>${esc(item.title)}</b>
-    <span class="ell">${esc(item.subtitle)}</span>
-    <span class="lbl">${esc(item.label || item.type)}</span>
-    ${item.type === "song" || item.type === "album" || item.type === "playlist" ? `<span class="pbtn">${icon("play")}</span>` : ""}
-  </div>`;
+  markAvailability();
 }
 
 async function pageSearch(q) {
   $("q").value = q;
-  const data = await api("search?q=" + encodeURIComponent(q));
-  if (!data.sections.length) {
-    view.innerHTML = `<div class="sh"><h2>Suche: ${esc(q)}</h2></div><section class="panel"><div class="empty"><b>Keine Treffer</b>Versuch es mit einem anderen Begriff.</div></section>`;
+  if (!S.active().length) {
+    view.innerHTML = welcome();
     return;
   }
-  const top = data.sections.find((s) => s.layout === "top");
-  const songs = data.sections.find((s) => s.title === "Songs");
+  const data = await cachedPage("search:" + q.toLowerCase(), () => S.search(q));
+  sourceErrors(data.errors);
   let html = `<div class="sh"><h2>Suche: ${esc(q)}</h2></div>`;
-  if (top) {
-    const [first, ...more] = top.items;
-    const sideSongs = [...more.filter((i) => i.type === "song"), ...(songs?.items || [])].slice(0, 5);
-    html += `<div class="topres">${topCard(first)}${listPanel(sideSongs, { cols: 1, thumbs: true, limit: 5 })}</div>`;
-    if (songs) songs.items = songs.items.filter((i) => !sideSongs.includes(i));
+  if (!data.sections.length) {
+    view.innerHTML = html + `<section class="panel flat"><div class="empty"><b>Keine Treffer</b>In deinen aktiven Quellen gibt es dazu nichts.</div></section>`;
+    return;
   }
   for (const s of data.sections) {
-    if (s.layout === "top") continue;
-    if (s.layout === "list") {
-      if (!s.items.length) continue;
-      html += sectionHead(s.title) + listPanel(s.items, { thumbs: true, limit: 8 });
-    } else html += carousel(s);
+    if (s.layout === "list") html += (s === data.sections[0] ? "" : sectionHead(s.title)) + listPanel(s.items, { thumbs: true, limit: 10 });
+    else html += carousel(s);
   }
   view.innerHTML = html;
 }
 
-async function pageBrowse(id) {
-  const data = await api("browse?id=" + encodeURIComponent(id));
-  const h = data.header;
-  const lists = data.sections.filter((s) => s.layout === "list" || s.layout === "loose");
-  const tracks = lists.flatMap((s) => s.items).filter((i) => i.videoId);
-  const isArtist = id.startsWith("UC");
-  const subj = { type: isArtist ? "artist" : id.startsWith("MPRE") ? "album" : "playlist", browseId: id, title: h?.title, subtitle: h?.strapline || h?.subtitle, thumb: h?.thumb, label: isArtist ? "Künstler" : id.startsWith("MPRE") ? "Album" : "Playlist" };
-  let html = "";
-  const pageTitles = { FEmusic_charts: "Charts", FEmusic_new_releases: "Neuheiten" };
-  if (!h && pageTitles[id]) html += `<div class="sh" style="margin-top:14px"><h2>${pageTitles[id]}</h2></div>`;
-  if (h) {
-    const L = regList(tracks);
-    html += `<section class="detail ${isArtist ? "artist" : ""}">
+async function pageBrowse(ref) {
+  const data = await cachedPage("browse:" + ref, () => S.browse(ref));
+  const h = data.header || {};
+  const tracks = data.sections.flatMap((s) => s.items).filter((i) => i.type === "song");
+  const isArtist = data.kind === "artist";
+  const isAlbum = data.kind === "album";
+  const subj = { type: data.kind, ref, title: h.title, subtitle: h.artists?.map((a) => a.name).join(", ") || h.subtitle, thumb: h.thumb, label: isArtist ? "Künstler" : isAlbum ? "Album" : "Playlist" };
+  const L = regList(tracks);
+  let html = `<section class="detail ${isArtist ? "artist" : ""}">
       ${h.thumb ? `<img class="bgimg" src="${esc(h.thumb)}" alt="" referrerpolicy="no-referrer">` : ""}
       ${img(h.thumb, "big", h.title)}
       <div class="info">
         <span class="hb">${esc(subj.label)}</span>
-        <h1>${esc(h.title)}</h1>
-        ${h.artists?.length ? `<div class="by">${h.artists.map((a) => `<a href="#/browse/${esc(a.browseId)}">${esc(a.name)}</a>`).join(", ")}</div>` : h.strapline ? `<div class="by">${esc(h.strapline)}</div>` : ""}
-        ${h.subtitle ? `<div class="meta">${esc(h.subtitle)}</div>` : ""}
-        ${h.description ? `<div class="desc" data-act="desc">${esc(h.description)}</div>` : ""}
+        <h1>${esc(h.title || "")}</h1>
+        ${h.artists?.length ? `<div class="by">${h.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ")}</div>` : ""}
+        ${h.subtitle ? `<div class="meta">${esc(h.subtitle)} · Quelle: ${esc(data.src.name)}</div>` : `<div class="meta">Quelle: ${esc(data.src.name)}</div>`}
         <div class="btns">
           ${tracks.length ? `<button class="cta" data-act="playall" data-l="${L}">${icon("play")}${isArtist ? "Top-Songs abspielen" : "Abspielen"}</button><button class="cta ghost" data-act="shuffleall" data-l="${L}">${icon("shuffle")}Zufällig</button>` : ""}
-          ${h.title ? `<button class="cta ghost ${isSaved(id) ? "on" : ""}" data-act="save" data-r="${reg(subj)}">${icon(isSaved(id) ? "heart" : "heart-o")}${isSaved(id) ? "Gespeichert" : "Speichern"}</button>` : ""}
+          ${h.title ? `<button class="cta ghost ${isSaved(ref) ? "on" : ""}" data-act="save" data-r="${reg(subj)}">${icon(isSaved(ref) ? "heart" : "heart-o")}${isSaved(ref) ? "Gespeichert" : "Speichern"}</button>` : ""}
         </div>
       </div>
     </section>`;
-  }
   for (const s of data.sections) {
-    if (s.layout === "list" || s.layout === "loose") {
-      const isAlbum = id.startsWith("MPRE");
-      html += (s.title ? sectionHead(s.title, s.more) : `<div style="height:22px"></div>`) + listPanel(s.items, { cols: isAlbum || s.items.length <= 6 ? 1 : 2, thumbs: !isAlbum, leads: isAlbum ? (it, i) => it.index || pad2(i + 1) : undefined, limit: isAlbum ? 100 : 20 });
-    } else if (s.layout === "grid" || s.layout === "carousel") html += carousel(s);
+    if (s.layout === "list") {
+      html += (s.title ? sectionHead(s.title) : `<div style="height:22px"></div>`) + listPanel(s.items, { cols: isAlbum || s.items.length <= 6 ? 1 : 2, thumbs: !isAlbum, leads: isAlbum ? (it, i) => it.index || pad2(i + 1) : undefined, limit: isAlbum ? 200 : 20 });
+    } else html += carousel(s);
   }
-  if (!html) html = `<section class="panel"><div class="empty"><b>Hier gibt es nichts</b>Diese Seite ist leer.</div></section>`;
   view.innerHTML = html;
 }
 
@@ -470,37 +501,197 @@ function pageLibrary(tab = "songs") {
     body = lib.songs.length
       ? `<div class="btnrow"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}Alle abspielen</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}Zufällig</button></div>` +
         listPanel(lib.songs, { cols: 1, thumbs: true, limit: 500 })
-      : `<section class="panel"><div class="empty"><b>Noch keine Lieblingssongs</b>Klick bei einem Song auf das Herz, dann landet er hier. Gespeichert wird nur in diesem Browser.</div></section>`;
+      : `<section class="panel flat"><div class="empty"><b>Noch keine Lieblingssongs</b>Klick bei einem Song auf das Herz, dann landet er hier. Gespeichert wird nur in diesem Browser.</div></section>`;
   else if (tab === "saved" || tab === "artists") {
     const items = lib.saved.filter((s) => (tab === "artists" ? s.type === "artist" : s.type !== "artist"));
     body = items.length
       ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
-      : `<section class="panel"><div class="empty"><b>Noch nichts gespeichert</b>Auf Album-, Playlist- und Künstlerseiten gibt es den Button „Speichern“.</div></section>`;
+      : `<section class="panel flat"><div class="empty"><b>Noch nichts gespeichert</b>Auf Album-, Playlist- und Künstlerseiten gibt es den Button „Speichern“.</div></section>`;
   } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">Verlauf löschen</button></div>` : "");
-  view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" onclick="location.hash='#/library/${k}'">${esc(t)}</button>`).join("")}</div>${body}</section>`;
+  view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/library/${k}">${esc(t)}</button>`).join("")}</div>${body}</section>`;
+  markAvailability();
 }
+
+// ---------- Seite „Quellen“ ----------
+function srcCard(s, i) {
+  const st = s.status;
+  const state = !s.enabled ? "off" : !st ? "wait" : st.ok ? "ok" : "bad";
+  const stTxt = !s.enabled ? "deaktiviert" : !st ? "prüfe …" : st.ok ? `online · ${st.ms} ms` : st.error;
+  const feats = { home: "Startseite", album: "Alben", artist: "Künstler", playlist: "Playlists", radio: "Radio", lookup: "Abgleich" };
+  return `<div class="srccard ${s.enabled ? "" : "disabled"}" draggable="true" data-sid="${esc(s.id)}">
+    <span class="grip" title="Ziehen zum Sortieren">${icon("grip")}</span>
+    <span class="srk">${i + 1}</span>
+    <div class="sinfo">
+      <b>${esc(s.name)}${s.auth === "password" ? ` <span class="lock" title="Mit Passwort">${icon("lock")}</span>` : ""}</b>
+      <small class="ell">${esc(s.url)}</small>
+      ${s.description ? `<small class="desc">${esc(s.description)}</small>` : ""}
+      <div class="feats">${s.features.filter((f) => feats[f]).map((f) => `<span>${feats[f]}</span>`).join("")}${(s.formats || []).map((f) => `<span>${esc(f.codec)} ${f.bitrate ? esc(f.bitrate) + "k" : ""}</span>`).join("")}${s.contact ? `<a href="${esc(s.contact)}" target="_blank" rel="noopener">Kontakt</a>` : ""}</div>
+    </div>
+    <span class="sst ${state}"><i></i>${esc(stTxt)}</span>
+    <div class="sacts">
+      <button class="ic" data-sact="up" title="Nach oben" ${i === 0 ? "disabled" : ""}>${icon("up")}</button>
+      <button class="ic" data-sact="down" title="Nach unten" ${i === S.all().length - 1 ? "disabled" : ""}>${icon("down2")}</button>
+      ${s.auth === "password" ? `<button class="ic" data-sact="pw" title="Passwort ändern">${icon("lock")}</button>` : ""}
+      <label class="switch" title="${s.enabled ? "Deaktivieren" : "Aktivieren"}"><input type="checkbox" data-sact="toggle" ${s.enabled ? "checked" : ""}><span></span></label>
+      <button class="ic" data-sact="remove" title="Entfernen">${icon("x")}</button>
+    </div>
+  </div>`;
+}
+
+function renderSourceList() {
+  const el = $("srcList");
+  if (!el) return;
+  const list = S.all();
+  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>Noch keine Quellen</b>Füge oben die Adresse einer MuzicStream-Quelle ein.</div>`;
+}
+
+function pageSources() {
+  const m = S.mode();
+  view.innerHTML = `<section class="block srcpage">
+    <div class="sh" style="margin-top:0"><h2>Quellen</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">Eigene Quelle bauen</a></div>
+    <p class="lead">MuzicStream bringt selbst keine Musik mit. Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der allein für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
+    <form class="addsrc" id="addSrc" autocomplete="off">
+      <input id="srcUrl" type="url" inputmode="url" placeholder="https://quelle.example.org" required>
+      <input id="srcPw" type="password" placeholder="Passwort" hidden autocomplete="new-password">
+      <button class="cta" type="submit">${icon("add")}Hinzufügen</button>
+    </form>
+    <div class="srcmsg" id="srcMsg"></div>
+    <h4 class="colhead">Deine Quellen <small>oben = bevorzugt, per Ziehen sortieren</small></h4>
+    <div class="srclist" id="srcList"></div>
+    <h4 class="colhead">Welche Quelle beim Abspielen?</h4>
+    <div class="modes" id="modes">
+      ${[
+        ["rank", "Rangfolge", "Nimmt die oberste Quelle, die den Song hat."],
+        ["fast", "Schnellste Quelle", "Fragt alle Quellen gleichzeitig und nimmt die, die zuerst Audio liefert."],
+        ["quality", "Beste Qualität", "Nimmt die Quelle mit der höchsten Audioqualität. Bei Gleichstand zählt die Rangfolge."],
+      ]
+        .map(([k, t, d]) => `<label class="mode ${m === k ? "on" : ""}"><input type="radio" name="mode" value="${k}" ${m === k ? "checked" : ""}><b>${t}</b><small>${d}</small></label>`)
+        .join("")}
+    </div>
+    <p class="lead small">Während ein Song läuft, kannst du im Player über das Quellen-Kennzeichen manuell zu einer anderen Quelle wechseln.</p>
+  </section>`;
+  renderSourceList();
+  S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
+
+  const msg = (t, bad = false) => {
+    $("srcMsg").textContent = t;
+    $("srcMsg").className = "srcmsg" + (bad ? " bad" : t ? " ok" : "");
+  };
+  $("addSrc").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.submitter || $("addSrc").querySelector("button");
+    btn.disabled = true;
+    msg("Prüfe Quelle …");
+    try {
+      const src = await S.add($("srcUrl").value, $("srcPw").hidden ? undefined : $("srcPw").value);
+      msg(`„${src.name}“ hinzugefügt`);
+      $("srcUrl").value = "";
+      $("srcPw").value = "";
+      $("srcPw").hidden = true;
+      renderSourceList();
+      S.check(src).then(renderSourceList);
+    } catch (err) {
+      if (err.needsPassword) {
+        $("srcPw").hidden = false;
+        $("srcPw").focus();
+      }
+      msg(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $("modes").onchange = (e) => {
+    if (e.target.name !== "mode") return;
+    S.setMode(e.target.value);
+    document.querySelectorAll(".mode").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked));
+    toast(`Modus: ${S.MODES[e.target.value]}`);
+  };
+
+  const list = $("srcList");
+  list.onclick = async (e) => {
+    const b = e.target.closest("[data-sact]");
+    if (!b || b.tagName === "INPUT") return;
+    const id = b.closest("[data-sid]").dataset.sid;
+    const s = S.byId(id);
+    const i = S.rankOf(id);
+    if (b.dataset.sact === "up") S.move(id, i - 1);
+    else if (b.dataset.sact === "down") S.move(id, i + 1);
+    else if (b.dataset.sact === "remove") {
+      if (!confirm(`Quelle „${s.name}“ entfernen?`)) return;
+      S.remove(id);
+    } else if (b.dataset.sact === "pw") {
+      const pw = prompt(`Passwort für „${s.name}“`);
+      if (pw == null) return;
+      S.update(id, { password: pw || undefined, status: undefined });
+      renderSourceList();
+      await S.check(s);
+    }
+    renderSourceList();
+  };
+  list.onchange = (e) => {
+    if (e.target.dataset.sact !== "toggle") return;
+    const id = e.target.closest("[data-sid]").dataset.sid;
+    S.update(id, { enabled: e.target.checked });
+    renderSourceList();
+    if (e.target.checked) S.check(S.byId(id)).then(renderSourceList);
+  };
+  // Drag & Drop zum Sortieren
+  let dragEl = null;
+  list.addEventListener("dragstart", (e) => {
+    dragEl = e.target.closest(".srccard");
+    if (!dragEl) return;
+    dragEl.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", dragEl.dataset.sid);
+  });
+  list.addEventListener("dragover", (e) => {
+    if (!dragEl) return;
+    e.preventDefault();
+    const over = e.target.closest(".srccard");
+    if (!over || over === dragEl) return;
+    const r = over.getBoundingClientRect();
+    over.parentNode.insertBefore(dragEl, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+  });
+  list.addEventListener("dragend", () => {
+    if (!dragEl) return;
+    dragEl.classList.remove("dragging");
+    dragEl = null;
+    S.reorder([...list.querySelectorAll("[data-sid]")].map((el) => el.dataset.sid));
+    renderSourceList();
+  });
+}
+
+// Anzeige oben rechts: Anzahl aktiver Quellen
+function syncSourcePill() {
+  const n = S.active().length;
+  $("srcPillTxt").textContent = n ? `${n} ${n === 1 ? "Quelle" : "Quellen"}` : "Keine Quelle";
+  $("srcPill").classList.toggle("none", !n);
+}
+S.onChange(syncSourcePill);
 
 // ---------- Router ----------
 let routeToken = 0;
 async function route() {
-  const hash = decodeURIComponent(location.hash.slice(1) || "/");
+  const hash = location.hash.slice(1) || "/";
   const [, page = "", ...rest] = hash.split("/");
-  const arg = rest.join("/");
+  const arg = decodeURIComponent(rest.join("/"));
   const token = ++routeToken;
   REG = [];
   LISTS = [];
   clearInterval(heroTimer);
-  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.remove("active"));
-  const nav = page === "" ? "home" : page === "library" ? "library" : arg === "FEmusic_charts" ? "charts" : arg === "FEmusic_new_releases" ? "new" : null;
-  if (nav) document.querySelectorAll(`[data-nav="${nav}"]`).forEach((a) => a.classList.add("active"));
+  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === (page || "home")));
   if (page !== "search") closeSearch(false);
   toggleMenu(false);
   toggleApps(false);
-
   window.scrollTo(0, 0);
+
   if (page === "library") {
     document.title = "Bibliothek – MuzicStream";
     return pageLibrary(arg || "songs");
+  }
+  if (page === "sources") {
+    document.title = "Quellen – MuzicStream";
+    return pageSources();
   }
   view.innerHTML = skeleton();
   try {
@@ -525,15 +716,17 @@ window.addEventListener("hashchange", route);
 function openItem(item, el) {
   if (!item) return;
   if (item.type === "song") {
+    if (S.availability(item) === false) return toast("Dieser Song ist in keiner aktiven Quelle verfügbar");
     const l = el?.dataset.l;
     if (l != null && LISTS[l]) return playList(LISTS[l], +el.dataset.p);
     return playRadio(item);
   }
-  const id = item.browseId || item.playlistId;
-  if (id) location.hash = "#/browse/" + id;
+  if (item.ref) location.hash = browseHref(item.ref);
 }
 
 document.addEventListener("click", (e) => {
+  const go = e.target.closest("[data-go]");
+  if (go) return (location.hash = go.dataset.go);
   const actEl = e.target.closest("[data-act]");
   const itemEl = e.target.closest("[data-r]");
   const item = itemEl ? REG[+itemEl.dataset.r] : null;
@@ -543,7 +736,11 @@ document.addEventListener("click", (e) => {
     e.stopPropagation();
     switch (act) {
       case "fav":
-        return item && (toggleFavSong(item), (actEl.innerHTML = icon(isFavSong(item.videoId) ? "heart" : "heart-o")), actEl.classList.toggle("on", isFavSong(item.videoId)));
+        if (!item) return;
+        toggleFavSong(item);
+        actEl.innerHTML = icon(findFav(item) ? "heart" : "heart-o");
+        actEl.classList.toggle("on", !!findFav(item));
+        return;
       case "queue":
         return item && addToQueue(item);
       case "qremove":
@@ -570,13 +767,11 @@ document.addEventListener("click", (e) => {
       }
       case "save": {
         toggleSaved(item);
-        const on = isSaved(keyOf(item));
+        const on = isSaved(item.ref);
         actEl.classList.toggle("on", on);
         actEl.innerHTML = icon(on ? "heart" : "heart-o") + (on ? "Gespeichert" : "Speichern");
         return;
       }
-      case "desc":
-        return actEl.classList.toggle("open");
       case "retry":
         return route();
       case "clearhistory":
@@ -621,6 +816,7 @@ function closeSearch(blur = true) {
   if (blur) q.blur();
 }
 $("searchBtn").onclick = openSearch;
+$("searchClose").onclick = () => closeSearch();
 
 // Mobil-Menü (unter 992 px)
 function toggleMenu(force) {
@@ -642,9 +838,14 @@ $("appsBtn").onclick = (e) => {
 };
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#appsMenu")) toggleApps(false);
+  if (!e.target.closest(".srcwrap")) $("srcPop").classList.remove("open");
 });
-document.addEventListener("keydown", (e) => e.key === "Escape" && toggleApps(false));
-$("searchClose").onclick = () => closeSearch();
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  toggleApps(false);
+  $("srcPop").classList.remove("open");
+});
+
 $("searchForm").onsubmit = (e) => {
   e.preventDefault();
   const sel = sug.querySelector(".sel");
@@ -661,7 +862,7 @@ q.addEventListener("input", () => {
   if (!term) return sug.classList.remove("open");
   sugTimer = setTimeout(async () => {
     try {
-      const { suggestions } = await api("suggest?q=" + encodeURIComponent(term));
+      const suggestions = await S.suggest(term);
       if (q.value.trim() !== term) return;
       sug.innerHTML = suggestions.map((s) => `<button type="button" data-s="${esc(s)}">${icon("search")}<span class="ell">${esc(s)}</span></button>`).join("");
       sug.classList.toggle("open", suggestions.length > 0);
@@ -697,9 +898,12 @@ const P = {
   index: -1,
   shuffle: store.get("shuffle", false),
   repeat: store.get("repeat", "off"), // off | all | one
-  radioFor: null, // videoId, für den gerade Radio nachgeladen wird
+  radioFor: null,
   errors: 0,
   restoreAt: 0,
+  cur: null, // { src, id, srcName, codec, bitrate, url }
+  failedSrcs: [], // Quellen, die beim aktuellen Song versagt haben
+  prefetch: null, // { key, promise }
 };
 const current = () => P.queue[P.index];
 
@@ -707,45 +911,61 @@ function persistQueue() {
   store.set("queue", { queue: P.queue.slice(0, 300).map(slim), index: P.index, time: audio.currentTime || 0 });
 }
 
-function load(i, autoplay = true, { retry = false } = {}) {
+let loadToken = 0;
+async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   if (i < 0 || i >= P.queue.length) return;
+  const changedSong = i !== P.index || !keepTime;
   P.index = i;
   const t = current();
-  if (!retry) P.retried = false;
-  // Der Server holt die Audio-URL per yt-dlp; ?r= erzwingt beim Retry eine neue Anfrage
-  audio.src = "/api/stream?id=" + encodeURIComponent(t.videoId) + (retry ? "&r=" + Date.now() : "");
+  const token = ++loadToken;
+  if (!keepTime) {
+    P.failedSrcs = [];
+    P.restoreAt = 0;
+  }
+  audio.pause();
   $("bPlay").classList.add("loading");
-  if (autoplay) {
-    audio.play().catch(() => {});
-    if (!retry) {
-      lib.history = [{ item: slim(t), at: Date.now() }, ...lib.history.filter((h, k) => k > 0 || h.item.videoId !== t.videoId)].slice(0, 500);
-      saveLib();
-    }
+  if (autoplay && changedSong && !keepTime) {
+    lib.history = [{ item: slim(t), at: Date.now() }, ...lib.history.filter((h, k) => k > 0 || !same(h.item, t))].slice(0, 500);
+    saveLib();
   }
   renderNow();
   renderQueue();
   markPlaying();
   persistQueue();
   maybeExtend();
-  setTimeout(prefetchNext, 4000);
+  try {
+    let s;
+    if (!only && !P.failedSrcs.length && P.prefetch?.key === t.key) s = await P.prefetch.promise.catch(() => null);
+    if (!s || (s.expires && s.expires * 1000 < Date.now() + 60_000)) s = await S.resolve(t, { only, skip: P.failedSrcs });
+    if (token !== loadToken) return;
+    P.cur = s;
+    audio.src = s.url;
+    if (autoplay) audio.play().catch(() => {});
+    renderSourceChip();
+    setTimeout(prefetchNext, 5000);
+  } catch (e) {
+    if (token !== loadToken) return;
+    P.cur = null;
+    renderSourceChip();
+    failed(t, e.message);
+  }
 }
 
-// Lässt den Server die Stream-URL des nächsten Songs schon holen
-const prefetched = new Set();
+// Holt die Stream-URL des nächsten Songs schon vorab (die Quelle kann sich dann vorbereiten)
 function prefetchNext() {
   if (P.shuffle) return;
   const n = P.queue[P.index + 1];
-  if (!n?.videoId || prefetched.has(n.videoId)) return;
-  prefetched.add(n.videoId);
-  fetch("/api/prefetch?id=" + encodeURIComponent(n.videoId)).catch(() => {});
+  if (!n || P.prefetch?.key === n.key) return;
+  P.prefetch = { key: n.key, promise: S.resolve(n) };
+  P.prefetch.promise.catch(() => {});
 }
 
-function failed(t) {
+function failed(t, why) {
   $("bPlay").classList.remove("loading");
   P.errors++;
-  toast(`„${t.title}“ konnte nicht geladen werden`);
-  if (P.errors < 3) setTimeout(next, 1200);
-  else toast("Mehrere Songs hintereinander fehlgeschlagen");
+  toast(`„${t.title}“: ${why || "konnte nicht geladen werden"}`);
+  if (P.errors < 3) setTimeout(next, 1500);
+  else toast("Mehrere Songs hintereinander fehlgeschlagen – prüfe deine Quellen");
 }
 
 function playList(items, start = 0) {
@@ -755,26 +975,24 @@ function playList(items, start = 0) {
   load(Math.max(0, start));
 }
 
-async function playRadio(item) {
+function playRadio(item) {
   P.queue = [slim(item)];
   P.radioFor = null;
   load(0);
-  extendWithRadio(item.videoId, true);
+  extendWithRadio(P.queue[0], true);
 }
 
-async function extendWithRadio(videoId, replaceRest = false) {
-  if (P.radioFor === videoId) return;
-  P.radioFor = videoId;
+async function extendWithRadio(item, replaceRest = false) {
+  if (!item || P.radioFor === item.key) return;
+  P.radioFor = item.key;
   try {
-    const { items } = await api("next?id=" + encodeURIComponent(videoId));
-    const have = new Set(P.queue.map((t) => t.videoId));
-    const add = items.filter((t) => !have.has(t.videoId)).map(slim);
+    const items = await S.radio(item);
+    const add = items.filter((t) => !P.queue.some((q) => same(q, t))).map(slim);
     if (replaceRest) P.queue = [...P.queue.slice(0, P.index + 1), ...add];
     else P.queue.push(...add);
     renderQueue();
     persistQueue();
-    prefetchNext();
-  } catch (e) {
+  } catch {
     P.radioFor = null;
   }
 }
@@ -782,7 +1000,7 @@ async function extendWithRadio(videoId, replaceRest = false) {
 // Autoplay: kurz vor Ende der Warteschlange ähnliche Songs anhängen
 function maybeExtend() {
   if (P.repeat !== "off") return;
-  if (P.queue.length - P.index <= 2 && current()) extendWithRadio(current().videoId);
+  if (P.queue.length - P.index <= 2 && current()) extendWithRadio(current());
 }
 
 function nextIndex() {
@@ -809,10 +1027,7 @@ function prev() {
 }
 function togglePlay() {
   if (!current()) return toast("Wähle zuerst einen Song aus");
-  if (!audio.getAttribute("src")) {
-    load(P.index, true);
-    return;
-  }
+  if (!audio.getAttribute("src")) return load(P.index, true, { keepTime: true });
   audio.paused ? audio.play().catch(() => {}) : audio.pause();
 }
 function addToQueue(item) {
@@ -834,38 +1049,83 @@ function jumpTo(i) {
   load(i);
 }
 
+// Manuell zu einer anderen Quelle wechseln (an derselben Stelle weiter)
+function switchSource(srcId) {
+  if (!current()) return;
+  P.restoreAt = audio.currentTime || 0;
+  P.failedSrcs = [];
+  load(P.index, !audio.paused || true, { only: srcId, keepTime: true });
+}
+
 // ---------- Player-Anzeige ----------
 function renderNow() {
   const t = current();
   $("pTitle").textContent = t ? t.title : "Nichts läuft";
   $("pArtist").innerHTML = t
     ? t.artists?.length
-      ? t.artists.map((a) => `<a href="#/browse/${esc(a.browseId)}">${esc(a.name)}</a>`).join(", ")
+      ? t.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ")
       : esc(artistName(t))
     : "Such dir einen Song aus";
   $("pArt").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
   syncFavs();
   if (t && "mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: t.title,
-      artist: artistName(t),
-      album: t.album?.name || "",
-      artwork: t.thumb ? [{ src: t.thumb, sizes: "544x544" }] : [],
-    });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: artistName(t), album: t.album?.name || "", artwork: t.thumb ? [{ src: t.thumb, sizes: "544x544" }] : [] });
   }
-  document.title = t && !audio.paused ? `${t.title} · ${artistName(t)}` : document.title;
 }
+
+function renderSourceChip() {
+  const chip = $("pSrc");
+  const t = current();
+  if (!t || !P.cur) {
+    chip.hidden = true;
+    return;
+  }
+  chip.hidden = false;
+  const n = (t.alts || []).filter((a) => S.byId(a.src)?.enabled).length;
+  chip.innerHTML = `${esc(P.cur.srcName)}${P.cur.codec ? ` · ${esc(P.cur.codec)}${P.cur.bitrate ? " " + esc(P.cur.bitrate) + "k" : ""}` : ""}${n > 1 ? ` <i>${n}</i>` : ""}`;
+}
+
+function renderSourcePop() {
+  const t = current();
+  const pop = $("srcPop");
+  if (!t) return;
+  const alts = (t.alts || []).filter((a) => S.byId(a.src)?.enabled);
+  pop.innerHTML =
+    `<div class="sp-head">Quelle für diesen Song</div>` +
+    alts.map((a) => `<button data-src="${esc(a.src)}" class="${P.cur?.src === a.src ? "on" : ""}">${esc(S.byId(a.src).name)}${P.failedSrcs.includes(a.src) ? " <small>(Fehler)</small>" : ""}</button>`).join("") +
+    `<button data-act-src="search" class="more">In allen Quellen suchen …</button>`;
+}
+
+$("pSrc").onclick = (e) => {
+  e.stopPropagation();
+  renderSourcePop();
+  $("srcPop").classList.toggle("open");
+};
+$("srcPop").onclick = async (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.actSrc === "search") {
+    b.textContent = "Suche …";
+    await S.resolveAlts([current()], { timeout: 8000 });
+    renderSourcePop();
+    renderSourceChip();
+    return;
+  }
+  $("srcPop").classList.remove("open");
+  if (b.dataset.src !== P.cur?.src) switchSource(b.dataset.src);
+};
 
 function syncFavs() {
   const t = current();
-  const on = t && isFavSong(t.videoId);
+  const on = t && findFav(t);
   $("pFav").classList.toggle("on", !!on);
   $("pFav").innerHTML = icon(on ? "heart" : "heart-o");
 }
 
 function markPlaying() {
-  const id = current()?.videoId;
-  document.querySelectorAll("#view .row[data-r]").forEach((r) => r.classList.toggle("playing", REG[+r.dataset.r]?.videoId === id));
+  const t = current();
+  document.querySelectorAll("#view .row[data-r]").forEach((r) => r.classList.toggle("playing", !!t && REG[+r.dataset.r]?.type === "song" && same(REG[+r.dataset.r], t)));
 }
 
 function renderQueue() {
@@ -885,19 +1145,19 @@ function renderQueue() {
   list.querySelectorAll(".row").forEach((el) => {
     const qi = +el.dataset.qi;
     el.classList.toggle("playing", qi === P.index);
-    if (qi === P.index) el.querySelector(".acts").remove();
+    if (qi === P.index) el.querySelector(".acts")?.remove();
   });
 }
 
 function toggleQueue(force) {
-  const q = $("queue");
-  const open = force ?? !q.classList.contains("open");
-  q.classList.toggle("open", open);
-  q.setAttribute("aria-hidden", !open);
+  const qEl = $("queue");
+  const open = force ?? !qEl.classList.contains("open");
+  qEl.classList.toggle("open", open);
+  qEl.setAttribute("aria-hidden", !open);
   $("bQueue").classList.toggle("on", open);
   if (open) {
     renderQueue();
-    q.querySelector(".row.playing")?.scrollIntoView({ block: "center" });
+    qEl.querySelector(".row.playing")?.scrollIntoView({ block: "center" });
   }
 }
 
@@ -948,7 +1208,8 @@ audio.addEventListener("pause", () => {
 audio.addEventListener("playing", () => {
   $("bPlay").classList.remove("loading");
   P.errors = 0;
-  renderNow();
+  const t = current();
+  document.title = t ? `${t.title} · ${artistName(t)}` : "MuzicStream";
 });
 audio.addEventListener("waiting", () => $("bPlay").classList.add("loading"));
 audio.addEventListener("canplay", () => {
@@ -964,16 +1225,17 @@ audio.addEventListener("ended", () => {
   if (n >= 0) load(n);
   else setPlayIcon();
 });
+// Fehler beim Laden/Abspielen: nächste Quelle an derselben Stelle versuchen
 audio.addEventListener("error", () => {
-  if (!audio.getAttribute("src") || !current()) return;
-  // Einmal neu versuchen (z. B. Verbindung kurz weg), dann aufgeben
-  if (!P.retried) {
-    P.retried = true;
-    P.restoreAt = audio.currentTime || P.restoreAt;
-    load(P.index, true, { retry: true });
-    return;
+  if (!audio.getAttribute("src") || !current() || !P.cur) return;
+  P.failedSrcs.push(P.cur.src);
+  P.restoreAt = audio.currentTime || P.restoreAt;
+  const left = (current().alts || []).filter((a) => S.byId(a.src)?.enabled && !P.failedSrcs.includes(a.src));
+  if (left.length) {
+    toast(`${P.cur.srcName} hat abgebrochen, wechsle zu ${S.byId(left[0].src).name}`);
+    return load(P.index, true, { keepTime: true });
   }
-  failed(current());
+  failed(current(), "keine Quelle konnte ihn abspielen");
 });
 
 let lastSave = 0;
@@ -1077,11 +1339,12 @@ if ("mediaSession" in navigator) {
 // ---------- Start ----------
 setVolume(store.get("volume", 0.8), false);
 syncModes();
-const saved = store.get("queue", null);
-if (saved?.queue?.length) {
-  P.queue = saved.queue;
-  P.index = Math.min(Math.max(saved.index, 0), P.queue.length - 1);
-  P.restoreAt = saved.time || 0;
+syncSourcePill();
+const savedQ = store.get("queue", null);
+if (savedQ?.queue?.length && savedQ.queue.every(valid)) {
+  P.queue = savedQ.queue;
+  P.index = Math.min(Math.max(savedQ.index, 0), P.queue.length - 1);
+  P.restoreAt = savedQ.time || 0;
   renderNow();
   paintSeek(0);
   $("tCur").textContent = fmt(P.restoreAt);

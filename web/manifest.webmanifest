@@ -1,9 +1,9 @@
 {
   "name": "MuzicStream",
   "short_name": "MuzicStream",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#192332",
   "theme_color": "#192332",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

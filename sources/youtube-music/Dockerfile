@@ -1,4 +1,5 @@
-# MuzicStream: Node-Server + yt-dlp (mit bgutil-PO-Token-Plugin und Deno für YouTubes JS-Challenges)
+# MuzicStream-Quelle „YouTube Music“: Node-Server + yt-dlp
+# (mit bgutil-PO-Token-Plugin und Deno für YouTubes JS-Challenges)
 FROM denoland/deno:bin-2.4.5 AS deno
 
 FROM node:22-bookworm-slim
@@ -18,7 +19,6 @@ COPY --from=deno /deno /usr/local/bin/deno
 WORKDIR /app
 COPY --chown=node:node package.json ./
 COPY --chown=node:node server ./server
-COPY --chown=node:node public ./public
 COPY --chown=node:node docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
