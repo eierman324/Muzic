@@ -12,7 +12,7 @@ Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. D
 
 | Ordner | Inhalt |
 |---|---|
-| [`web/`](web/) | Die Website (statisch, kein Build-Schritt). Wird per GitHub Pages veröffentlicht. |
+| [`web/`](web/) | Die Website (statisch, kein Build-Schritt). Wird per GitHub Pages unter https://muzic.eierman.cc veröffentlicht. |
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **Der Standard:** wie eine Quelle aussehen muss |
 | [`sources/`](sources/) | Anleitung zum Bauen einer Quelle und Beispiel-Quellen |
 | [`sources/youtube-music/`](sources/youtube-music/) | Beispiel-Quelle mit YouTube Music (yt-dlp + bgutil, Docker) |
