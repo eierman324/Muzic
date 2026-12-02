@@ -454,6 +454,59 @@ header{position:relative;z-index:20}
 @media (max-width:767.98px){.srcwrap{display:none}}
 
 /* ================= Rechtliche Seiten (Impressum, Datenschutz, Urheberrecht) ================= */
+/* ================= Vollbild-Player ================= */
+body.fsp-open{overflow:hidden}
+.fsp{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:var(--bg);color:#fff;overflow:hidden;
+  opacity:0;transform:translateY(24px);transition:opacity .2s,transform .2s}
+.fsp.open{opacity:1;transform:none}
+/* Hintergrund: Cover stark unscharf, abgedunkelt (Farben des Covers) */
+.fsp-bg{position:absolute;inset:-80px;background:var(--bg) center/cover no-repeat;filter:blur(70px) saturate(1.4);opacity:.55;transform:scale(1.1)}
+.fsp::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(25,35,50,.35),rgba(25,35,50,.85) 70%,var(--bg))}
+.fsp-top,.fsp-body{position:relative;z-index:2}
+.fsp-top{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:calc(14px + env(safe-area-inset-top)) var(--gutter) 6px}
+.fsp-top .ic{width:44px;height:44px;color:#fff;background:rgba(255,255,255,.08)}
+.fsp-top .ic svg{width:22px;height:22px}
+.fsp-label{font-size:13.5px;font-weight:600;letter-spacing:.54px;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.fsp-src{display:flex;justify-content:flex-end}
+.fsp-src .srcwrap{margin:0;display:block!important}
+.fsp-src .srcchip{max-width:min(190px,40vw)}
+.fsp-src .srcpop{bottom:auto;top:calc(100% + 10px)}
+.fsp-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;overflow-y:auto;overscroll-behavior:contain;
+  padding:12px var(--gutter) calc(24px + env(safe-area-inset-bottom))}
+.fsp-main{width:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.fsp-art{width:100%;aspect-ratio:1;border-radius:var(--r-lg);background:var(--thumb-bg) center/cover no-repeat;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.fsp-meta{display:flex;align-items:center;gap:12px;min-width:0}
+.fsp-txt{flex:1;min-width:0}
+.fsp-txt h2{font-size:27px;font-weight:700;line-height:1.25;color:#fff}
+#fsArtist{font-size:18px;color:rgba(255,255,255,.8);margin-top:2px}
+.fsp-album{font-size:15.75px;color:rgba(255,255,255,.55)}
+#fsArtist a:hover,.fsp-album a:hover{color:#fff;text-decoration:underline}
+.fsp-meta .ic{width:44px;height:44px}
+.fsp-meta .ic svg{width:24px;height:24px}
+.fsp-bar{font-size:13.5px;color:rgba(255,255,255,.7)}
+.fsp-bar .track{height:6px}
+.fsp-ctrls{gap:22px}
+.fsp-ctrls .ic{width:48px;height:48px;color:rgba(255,255,255,.85)}
+.fsp-ctrls .ic.on{color:var(--accent)}
+.fsp-ctrls .ic svg{width:24px;height:24px}
+.fsp-ctrls .pp{width:68px;height:68px}
+.fsp-ctrls .pp svg{width:28px;height:28px}
+.fsp-queue{margin:36px auto 0;width:100%;max-width:520px;min-width:0}
+.fsp-queue h3{font-size:13.5px;font-weight:600;letter-spacing:.54px;text-transform:uppercase;color:rgba(255,255,255,.65);margin:0 0 9px 12px}
+.fsp-queue .row{background:transparent}
+.fsp-queue .row:hover{background:rgba(255,255,255,.06)}
+.fsp-queue .empty{padding:12px;color:rgba(255,255,255,.6);font-size:16.2px}
+@media (min-width:992px){
+  .fsp-body{grid-template-columns:minmax(0,1fr) 400px;gap:54px;align-items:center;align-content:stretch;overflow:hidden;padding-top:0}
+  .fsp-main{max-width:min(520px,calc(100vh - 330px));min-width:340px}
+  .fsp-queue{margin:0;max-width:none;align-self:stretch;display:flex;flex-direction:column;min-height:0;padding:24px 0;max-height:calc(100vh - 100px)}
+  .fsp-queue #fsQueue{overflow-y:auto;min-height:0;background:rgba(255,255,255,.04);border-radius:var(--r-lg);padding:6px}
+}
+@media (max-width:575.98px){
+  .fsp-txt h2{font-size:22.5px}
+  .fsp-ctrls{gap:10px}
+}
+
 /* ================= Such-Modal (Maße wie Referenz) ================= */
 body.smodal-open{overflow:hidden}
 .smodal{position:fixed;inset:0;z-index:100;display:flex;justify-content:center;align-items:flex-start;padding:90px 16px 16px}

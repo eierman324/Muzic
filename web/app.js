@@ -797,7 +797,7 @@ document.addEventListener("click", (e) => {
     return;
   }
 
-  if (itemEl && itemEl.closest("#qList")) return jumpTo(+itemEl.dataset.qi);
+  if (itemEl && itemEl.closest("#qList, #fsQueue")) return jumpTo(+itemEl.dataset.qi);
   if (item) openItem(item, itemEl);
 });
 document.addEventListener("keydown", (e) => {
@@ -1062,10 +1062,10 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
     P.restoreAt = 0;
   }
   audio.pause();
-  $("bPlay").classList.add("loading");
+  setLoading(true);
   if (changedSong && !keepTime) {
-    $("seekFill").style.width = $("mFill").style.width = $("buf").style.width = "0%";
-    $("tCur").textContent = "0:00";
+    $("seekFill").style.width = $("mFill").style.width = $("buf").style.width = $("fsFill").style.width = $("fsBuf").style.width = "0%";
+    $("tCur").textContent = $("fsCur").textContent = "0:00";
   }
   if (autoplay && changedSong && !keepTime) {
     lib.history = [{ item: slim(t), at: Date.now() }, ...lib.history.filter((h, k) => k > 0 || !same(h.item, t))].slice(0, 500);
@@ -1105,7 +1105,7 @@ function prefetchNext() {
 }
 
 function failed(t, why) {
-  $("bPlay").classList.remove("loading");
+  setLoading(false);
   P.errors++;
   toast(`„${t.title}“: ${why || "konnte nicht geladen werden"}`);
   if (P.errors < 3) setTimeout(next, 1500);
@@ -1213,6 +1213,7 @@ function renderNow() {
   $("pArt").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
   showDuration();
   syncFavs();
+  renderFs();
   if (t && "mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: artistName(t), album: t.album?.name || "", artwork: t.thumb ? [{ src: t.thumb, sizes: "544x544" }] : [] });
   }
@@ -1261,11 +1262,101 @@ $("srcPop").onclick = async (e) => {
   if (b.dataset.src !== P.cur?.src) switchSource(b.dataset.src);
 };
 
+// ---------- Vollbild-Player ----------
+const fsp = $("fsp");
+const playerSrcWrap = document.querySelector(".player .srcwrap");
+function setLoading(on) {
+  $("bPlay").classList.toggle("loading", on);
+  $("fsPlay").classList.toggle("loading", on);
+}
+
+function renderFs() {
+  const t = current();
+  $("fsTitle").textContent = t ? t.title : "Nichts läuft";
+  $("fsArtist").innerHTML = $("pArtist").innerHTML;
+  $("fsAlbum").innerHTML = t?.album?.name ? (t.album.ref ? `<a href="${browseHref(t.album.ref)}">${esc(t.album.name)}</a>` : esc(t.album.name)) : "";
+  // größeres Cover anfordern, wenn die Adresse eine Größenangabe hat (YouTube-Music-Bilder)
+  const big = t?.thumb ? t.thumb.replace(/=w\d+-h\d+/, "=w1200-h1200") : "";
+  $("fsArt").style.backgroundImage = big ? `url("${big}")` : "";
+  $("fsBg").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
+}
+
+function renderFsQueue() {
+  if (fsp.hidden) return;
+  const after = P.queue.slice(P.index + 1, P.index + 51);
+  $("fsQueue").innerHTML = after.length
+    ? after.map((t, i) => row(t, { lead: null, thumbs: true, tag: false, queueIdx: P.index + 1 + i })).join("")
+    : `<div class="empty">Nach diesem Song ist nichts mehr in der Warteschlange.</div>`;
+}
+
+function openFs() {
+  if (!current() || !fsp.hidden) return;
+  fsp.hidden = false;
+  document.body.classList.add("fsp-open");
+  $("fsSrc").append(playerSrcWrap); // Quellenwahl in den Vollbild-Player holen
+  renderFs();
+  renderFsQueue();
+  requestAnimationFrame(() => fsp.classList.add("open"));
+  history.pushState({ fsp: true }, "");
+  $("fsClose").focus();
+}
+function closeFs(fromHistory = false) {
+  if (fsp.hidden) return;
+  fsp.classList.remove("open");
+  fsp.hidden = true;
+  document.body.classList.remove("fsp-open");
+  $("srcPop").classList.remove("open");
+  document.querySelector(".player .pright").prepend(playerSrcWrap);
+  if (!fromHistory && history.state?.fsp) history.back();
+}
+// Zurück-Taste (Handy) schließt den Vollbild-Player statt die Seite zu wechseln
+window.addEventListener("popstate", () => closeFs(true));
+
+$("fsClose").onclick = () => closeFs();
+$("fsPlay").onclick = togglePlay;
+$("fsNext").onclick = next;
+$("fsPrev").onclick = prev;
+$("fsShuffle").onclick = () => $("bShuffle").click();
+$("fsRepeat").onclick = () => $("bRepeat").click();
+$("fsFav").onclick = () => current() && toggleFavSong(current());
+fsp.addEventListener("click", (e) => {
+  // Link zu Künstler/Album: Vollbild schließen, Seite öffnen
+  if (e.target.closest("#fsArtist a, #fsAlbum a")) closeFs(true);
+});
+fsp.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("srcPop").classList.contains("open")) closeFs();
+});
+document.querySelector(".now-txt").addEventListener("click", (e) => {
+  if (!e.target.closest("a")) openFs();
+});
+
+// Wischen: auf der Player-Leiste nach oben öffnet, im Vollbild nach unten schließt
+function swipe(el, dir, fn) {
+  let y0 = null;
+  let x0 = 0;
+  el.addEventListener("touchstart", (e) => {
+    y0 = e.touches[0].clientY;
+    x0 = e.touches[0].clientX;
+  }, { passive: true });
+  el.addEventListener("touchend", (e) => {
+    if (y0 == null) return;
+    const dy = e.changedTouches[0].clientY - y0;
+    const dx = e.changedTouches[0].clientX - x0;
+    y0 = null;
+    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5 && Math.sign(dy) === dir) fn();
+  });
+}
+swipe($("player"), -1, openFs);
+swipe($("fsTop"), 1, () => closeFs());
+swipe($("fsArt"), 1, () => closeFs());
+
 function syncFavs() {
   const t = current();
   const on = t && findFav(t);
   $("pFav").classList.toggle("on", !!on);
   $("pFav").innerHTML = icon(on ? "heart" : "heart-o");
+  $("fsFav").classList.toggle("on", !!on);
+  $("fsFav").innerHTML = icon(on ? "heart" : "heart-o");
 }
 
 function markPlaying() {
@@ -1276,6 +1367,7 @@ function markPlaying() {
 function renderQueue() {
   const list = $("qList");
   if (!P.queue.length) {
+    renderFsQueue();
     list.innerHTML = `<div class="empty"><b>Leer</b>Spiel einen Song ab, dann füllt sich die Warteschlange automatisch mit ähnlicher Musik.</div>`;
     return;
   }
@@ -1287,6 +1379,7 @@ function renderQueue() {
   html += `<div class="daylabel">Läuft gerade</div>` + r(current(), P.index);
   if (after.length) html += `<div class="daylabel">Als Nächstes</div>` + after.map((t, i) => r(t, P.index + 1 + i)).join("");
   list.innerHTML = html;
+  renderFsQueue();
   list.querySelectorAll(".row").forEach((el) => {
     const qi = +el.dataset.qi;
     el.classList.toggle("playing", qi === P.index);
@@ -1312,6 +1405,10 @@ function syncModes() {
   $("bRepeat").classList.toggle("one", P.repeat === "one");
   $("bRepeat").title = { off: "Wiederholen: aus", all: "Alle wiederholen", one: "Einen Song wiederholen" }[P.repeat];
   audio.loop = P.repeat === "one";
+  $("fsShuffle").classList.toggle("on", P.shuffle);
+  $("fsRepeat").classList.toggle("on", P.repeat !== "off");
+  $("fsRepeat").classList.toggle("one", P.repeat === "one");
+  $("fsRepeat").title = $("bRepeat").title;
 }
 
 $("bPlay").onclick = togglePlay;
@@ -1329,7 +1426,7 @@ $("bRepeat").onclick = () => {
   syncModes();
 };
 $("bQueue").onclick = () => toggleQueue();
-$("pArt").onclick = () => toggleQueue();
+$("pArt").onclick = () => openFs();
 $("qClose").onclick = () => toggleQueue(false);
 $("qClear").onclick = () => {
   const t = current();
@@ -1342,7 +1439,7 @@ $("pFav").onclick = () => current() && toggleFavSong(current());
 
 // Audio-Events
 const setPlayIcon = () => {
-  $("bPlay").innerHTML = icon(audio.paused ? "play" : "pause");
+  $("bPlay").innerHTML = $("fsPlay").innerHTML = icon(audio.paused ? "play" : "pause");
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
 };
 audio.addEventListener("play", setPlayIcon);
@@ -1351,14 +1448,14 @@ audio.addEventListener("pause", () => {
   persistQueue();
 });
 audio.addEventListener("playing", () => {
-  $("bPlay").classList.remove("loading");
+  setLoading(false);
   P.errors = 0;
   const t = current();
   document.title = t ? `${t.title} · ${artistName(t)}` : "Muzic";
 });
-audio.addEventListener("waiting", () => $("bPlay").classList.add("loading"));
+audio.addEventListener("waiting", () => setLoading(true));
 audio.addEventListener("canplay", () => {
-  $("bPlay").classList.remove("loading");
+  setLoading(false);
   if (P.restoreAt) {
     audio.currentTime = P.restoreAt;
     P.restoreAt = 0;
@@ -1385,7 +1482,7 @@ audio.addEventListener("error", () => {
 
 let lastSave = 0;
 audio.addEventListener("timeupdate", () => {
-  if (dragging !== "seek") paintSeek(audio.currentTime);
+  if (dragging !== "seek" && dragging !== "fsseek") paintSeek(audio.currentTime);
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
     store.set("queue", { ...store.get("queue", {}), index: P.index, time: audio.currentTime });
@@ -1397,7 +1494,7 @@ audio.addEventListener("timeupdate", () => {
   }
 });
 audio.addEventListener("progress", () => {
-  if (audio.buffered.length && audio.duration) $("buf").style.width = (audio.buffered.end(audio.buffered.length - 1) / audio.duration) * 100 + "%";
+  if (audio.buffered.length && audio.duration) $("buf").style.width = $("fsBuf").style.width = (audio.buffered.end(audio.buffered.length - 1) / audio.duration) * 100 + "%";
 });
 audio.addEventListener("durationchange", () => {
   showDuration();
@@ -1407,7 +1504,7 @@ audio.addEventListener("durationchange", () => {
 // Länge in der Wiedergabeleiste: echte Audio-Länge, solange keine da ist die Angabe der Quelle
 function showDuration() {
   const d = isFinite(audio.duration) && audio.duration > 0 && P.audioKey === current()?.key ? audio.duration : current()?.dur;
-  $("tDur").textContent = d ? fmt(d) : current()?.duration || "0:00";
+  $("tDur").textContent = $("fsDur").textContent = d ? fmt(d) : current()?.duration || "0:00";
 }
 
 // Fehlt einem Song die Länge (Quelle hat keine geliefert), sie aus dem Audio nachtragen
@@ -1432,8 +1529,8 @@ function paintSeek(t) {
   const d = audio.duration || 0;
   const pct = d ? (t / d) * 100 : 0;
   $("seekFill").style.width = pct + "%";
-  $("mFill").style.width = pct + "%";
-  $("tCur").textContent = fmt(t);
+  $("mFill").style.width = $("fsFill").style.width = pct + "%";
+  $("tCur").textContent = $("fsCur").textContent = fmt(t);
 }
 
 // Slider (Fortschritt + Lautstärke)
@@ -1460,6 +1557,13 @@ function slider(el, name, onMove, onEnd) {
 slider(
   $("seek"),
   "seek",
+  (v) => audio.duration && paintSeek(v * audio.duration),
+  (v) => audio.duration && (audio.currentTime = v * audio.duration)
+);
+
+slider(
+  $("fsSeek"),
+  "fsseek",
   (v) => audio.duration && paintSeek(v * audio.duration),
   (v) => audio.duration && (audio.currentTime = v * audio.duration)
 );

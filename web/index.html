@@ -86,7 +86,7 @@
 
 <div class="player" id="player">
   <div class="now">
-    <button class="art" id="pArt" title="Warteschlange"></button>
+    <button class="art" id="pArt" title="Vollbild-Player"></button>
     <div class="now-txt"><b class="ell" id="pTitle">Nichts läuft</b><span class="ell" id="pArtist">Such dir einen Song aus</span></div>
     <button class="ic" id="pFav" title="Merken"><svg><use href="#i-heart-o"/></svg></button>
   </div>
@@ -110,6 +110,37 @@
     <div class="track vol" id="vol"><div class="fill" id="volFill"></div></div>
   </div>
   <div class="mbar"><i id="mFill"></i></div>
+</div>
+
+<!-- Vollbild-Player -->
+<div class="fsp" id="fsp" hidden role="dialog" aria-modal="true" aria-label="Wiedergabe">
+  <div class="fsp-bg" id="fsBg"></div>
+  <div class="fsp-top" id="fsTop">
+    <button class="ic" id="fsClose" title="Schließen (Esc)"><svg><use href="#i-down2"/></svg></button>
+    <span class="fsp-label">Läuft gerade</span>
+    <div class="fsp-src" id="fsSrc"></div>
+  </div>
+  <div class="fsp-body">
+    <div class="fsp-main">
+      <div class="fsp-art" id="fsArt"></div>
+      <div class="fsp-meta">
+        <div class="fsp-txt"><h2 class="ell" id="fsTitle"></h2><div class="ell" id="fsArtist"></div><div class="ell fsp-album" id="fsAlbum"></div></div>
+        <button class="ic" id="fsFav" title="Merken"><svg><use href="#i-heart-o"/></svg></button>
+      </div>
+      <div class="bar fsp-bar"><span id="fsCur">0:00</span><div class="track" id="fsSeek"><div class="buf" id="fsBuf"></div><div class="fill" id="fsFill"></div></div><span id="fsDur">0:00</span></div>
+      <div class="ctrls fsp-ctrls">
+        <button class="ic" id="fsShuffle" title="Zufällig"><svg><use href="#i-shuffle"/></svg></button>
+        <button class="ic" id="fsPrev" title="Zurück"><svg><use href="#i-prev"/></svg></button>
+        <button class="pp" id="fsPlay" title="Abspielen (Leertaste)"><svg><use href="#i-play"/></svg></button>
+        <button class="ic" id="fsNext" title="Weiter"><svg><use href="#i-next"/></svg></button>
+        <button class="ic" id="fsRepeat" title="Wiederholen"><svg><use href="#i-repeat"/></svg><i class="one">1</i></button>
+      </div>
+    </div>
+    <aside class="fsp-queue">
+      <h3>Als Nächstes</h3>
+      <div id="fsQueue"></div>
+    </aside>
+  </div>
 </div>
 
 <!-- Such-Modal -->
