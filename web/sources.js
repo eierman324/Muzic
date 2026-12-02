@@ -169,9 +169,9 @@ export function shortName(src) {
   if (src.short) return src.short;
   const caps = (src.name.match(/\p{Lu}/gu) || []).join("");
   if (caps.length >= 2 && caps.length <= 4) return caps;
-  const words = src.name.split(/[\s._-]+/).filter(Boolean);
+  const words = src.name.replace(/[^\p{L}\p{N}]+/gu, " ").split(" ").filter(Boolean);
   if (words.length >= 2) return words.slice(0, 3).map((w) => w[0].toUpperCase()).join("");
-  return src.name.length <= 6 ? src.name : src.name.slice(0, 5) + "…";
+  return src.name.slice(0, 6);
 }
 
 /** Prüft Erreichbarkeit und Passwort, misst die Antwortzeit, übernimmt Änderungen am Manifest */
