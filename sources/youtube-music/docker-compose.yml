@@ -10,6 +10,7 @@ services:
       BGUTIL_URL: http://bgutil:4416
       # Anzeigename im Player
       SOURCE_NAME: ${SOURCE_NAME:-YouTube Music}
+      SOURCE_SHORT: ${SOURCE_SHORT:-}
       # Optional: Passwort für die Quelle (leer = offen)
       SOURCE_PASSWORD: ${SOURCE_PASSWORD:-}
       # Optional: feste öffentliche Adresse, sonst aus den Proxy-Headern ermittelt

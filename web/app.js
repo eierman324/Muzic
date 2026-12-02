@@ -138,12 +138,14 @@ function sectionHead(title, link, strap) {
   return `<div class="sh"><h2>${strap ? `<span class="strap">${esc(strap)}</span>` : ""}${esc(title)}</h2>${more}</div>`;
 }
 
-// Quelle(n) eines Songs als kleines Kennzeichen
+// Quelle(n) eines Songs als kleines Kennzeichen: Kurzname der bevorzugten Quelle, „+n“ für weitere,
+// alle Quellen mit Format im Tooltip
+const fmtFormat = (f) => [f.codec, f.bitrate ? f.bitrate + " kbit/s" : ""].filter(Boolean).join(" ");
 function srcTag(item) {
-  const alts = (item.alts || []).filter((a) => S.byId(a.src)?.enabled);
-  if (!alts.length) return `<span class="tg na">–</span>`;
-  const name = S.byId(alts[0].src).name;
-  return `<span class="tg" title="${esc(alts.map((a) => S.byId(a.src).name).join(", "))}">${esc(name.slice(0, 10).toUpperCase())}${alts.length > 1 ? ` +${alts.length - 1}` : ""}</span>`;
+  const srcs = (item.alts || []).map((a) => S.byId(a.src)).filter((s) => s?.enabled);
+  if (!srcs.length) return `<span class="tg na" title="In keiner aktiven Quelle verfügbar">–</span>`;
+  const tip = ["Verfügbar in:", ...srcs.map((s) => "• " + s.name + (s.formats?.[0] ? ` (${fmtFormat(s.formats[0])})` : ""))].join("\n");
+  return `<span class="tg src" title="${esc(tip)}">${esc(S.shortName(srcs[0]))}${srcs.length > 1 ? `<i>+${srcs.length - 1}</i>` : ""}</span>`;
 }
 
 // Cover-Karte. sm = Cover-Reihe (--cover-w), sonst „Weiterhören“-Größe (--cont-w)
@@ -1391,7 +1393,28 @@ audio.addEventListener("timeupdate", () => {
 audio.addEventListener("progress", () => {
   if (audio.buffered.length && audio.duration) $("buf").style.width = (audio.buffered.end(audio.buffered.length - 1) / audio.duration) * 100 + "%";
 });
-audio.addEventListener("durationchange", () => ($("tDur").textContent = fmt(audio.duration)));
+audio.addEventListener("durationchange", () => {
+  $("tDur").textContent = fmt(audio.duration);
+  fillDuration(current(), audio.duration);
+});
+
+// Fehlt einem Song die Länge (Quelle hat keine geliefert), sie aus dem Audio nachtragen
+function fillDuration(t, secs) {
+  if (!t || t.dur || !isFinite(secs) || secs <= 0) return;
+  const d = Math.round(secs);
+  const fix = (x) => {
+    if (x && !x.dur && x.key === t.key) {
+      x.dur = d;
+      x.duration = fmt(d);
+      return true;
+    }
+  };
+  fix(t);
+  const changed = [lib.songs.map(fix), lib.history.map((h) => fix(h.item))].flat().some(Boolean);
+  if (changed) saveLib();
+  persistQueue();
+  renderQueue();
+}
 
 function paintSeek(t) {
   const d = audio.duration || 0;

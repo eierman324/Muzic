@@ -15,6 +15,7 @@ import { sameTrack } from "./match.js";
 
 const PORT = Number(process.env.PORT) || 8080;
 const NAME = process.env.SOURCE_NAME || "YouTube Music";
+const SHORT = process.env.SOURCE_SHORT || (NAME === "YouTube Music" ? "YTM" : undefined);
 const PASSWORD = process.env.SOURCE_PASSWORD || "";
 const SECRET = process.env.SIGNING_SECRET || randomBytes(32).toString("hex");
 const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
@@ -143,6 +144,7 @@ function uniqueById(list) {
 const manifest = () => ({
   muzic: 1,
   name: NAME,
+  short: SHORT,
   description: "Musik aus YouTube Music, abgespielt über diese Quelle (yt-dlp + bgutil).",
   auth: PASSWORD ? "password" : "none",
   features: ["search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup"],

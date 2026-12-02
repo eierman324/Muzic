@@ -237,9 +237,30 @@ export async function home() {
   return { sections: [...sectionsOf(h), ...(charts ? sectionsOf(charts).map((s) => ({ ...s, chart: true })) : [])] };
 }
 
+// Gefilterte Suchen (nur Songs / nur Videos). Nur diese Antworten enthalten Länge und Album;
+// die allgemeine Suche lässt beides bei normalen Treffern inzwischen weg.
+const FILTER = { songs: "EgWKAQIIAWoKEAkQBRAKEAMQBA==", videos: "EgWKAQIQAWoKEAkQChAFEAMQBA==" };
+
 export async function search(query) {
   if (!query?.trim()) throw new YtError("Suchbegriff fehlt", 400);
-  const r = await music("search", { query: query.trim() });
+  const q = query.trim();
+  const filtered = (params) =>
+    music("search", { query: q, params })
+      .then((r) => sectionsOf(r).flatMap((s) => s.items).filter((i) => i.type === "song" && i.videoId))
+      .catch(() => null);
+  const [r, songs, videos] = await Promise.all([music("search", { query: q }), filtered(FILTER.songs), filtered(FILTER.videos)]);
+
+  // Länge und Album aus den gefilterten Treffern übernehmen
+  const extra = new Map([...(videos || []), ...(songs || [])].map((i) => [i.videoId, i]));
+  const enrich = (i) => {
+    const e = i.videoId && extra.get(i.videoId);
+    if (e) {
+      i.duration ||= e.duration;
+      i.album ||= e.album;
+    }
+    return i;
+  };
+
   // Treffer nach Typ gruppieren (YouTube liefert sie je nach Layout gemischt)
   const groups = [
     ["Songs", (i) => i.type === "song" && i.label !== "Video"],
@@ -251,15 +272,22 @@ export async function search(query) {
   const sections = [];
   const seen = new Set();
   const key = (i) => i.videoId || i.browseId || i.playlistId;
-  for (const s of sectionsOf(r)) {
+  const all = sectionsOf(r);
+  for (const s of all) {
     if (s.layout === "top") {
+      s.items.forEach((i) => (enrich(i), seen.add(key(i))));
       sections.push(s);
-      s.items.forEach((i) => seen.add(key(i)));
     }
   }
-  const rest = sectionsOf(r).filter((s) => s.layout !== "top").flatMap((s) => s.items).filter((i) => !seen.has(key(i)) && seen.add(key(i)));
+  const restSeen = new Set(seen);
+  const rest = all.filter((s) => s.layout !== "top").flatMap((s) => s.items).filter((i) => !restSeen.has(key(i)) && restSeen.add(key(i)));
+  // Songs/Videos aus den gefilterten Suchen; nur das Top-Ergebnis und schon gezeigte Treffer auslassen
+  const fresh = (list, label) => (list || []).filter((i) => !seen.has(i.videoId) && seen.add(i.videoId)).map((i) => ({ ...i, label }));
   for (const [title, test] of groups) {
-    const items = rest.filter(test);
+    let items;
+    if (title === "Songs" && songs?.length) items = fresh(songs, "Titel");
+    else if (title === "Videos" && videos?.length) items = fresh(videos, "Video");
+    else items = rest.filter(test).map(enrich);
     if (items.length) sections.push({ title, layout: title === "Songs" || title === "Videos" ? "list" : "carousel", items });
   }
   return { query, sections };

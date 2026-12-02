@@ -30,6 +30,7 @@ Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
 {
   "muzic": 1,
   "name": "Meine Quelle",
+  "short": "MQ",
   "description": "Kurze Beschreibung, wird im Player angezeigt",
   "auth": "none",
   "features": ["search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup"],
@@ -42,6 +43,7 @@ Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
 |---|---|---|
 | `muzic` | ja | Version dieses Standards, aktuell `1` |
 | `name` | ja | Anzeigename |
+| `short` | nein | Kurzname (max. 6 Zeichen) für das Kennzeichen in Songlisten. Fehlt er, bildet der Player ihn aus dem Namen. |
 | `description` | nein | Kurztext |
 | `auth` | ja | `"none"` oder `"password"` (siehe Abschnitt 6) |
 | `features` | ja | Welche optionalen Endpunkte die Quelle anbietet. `search` ist Pflicht. |

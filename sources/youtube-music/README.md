@@ -21,6 +21,7 @@ Als Umgebungsvariablen bzw. in einer `.env` neben der `docker-compose.yml`:
 | Variable | Bedeutung |
 |---|---|
 | `SOURCE_NAME` | Anzeigename (Standard: „YouTube Music“) |
+| `SOURCE_SHORT` | Kurzname für das Kennzeichen in Songlisten, max. 6 Zeichen (Standard: „YTM“) |
 | `SOURCE_PASSWORD` | Passwort für die Quelle (leer = offen) |
 | `PUBLIC_URL` | Öffentliche Adresse, falls die Proxy-Header nicht stimmen |
 | `SIGNING_SECRET` | Fester Schlüssel für signierte Audio-Links (sonst neu bei jedem Start) |

@@ -23,7 +23,7 @@ const save = (k, v) => {
   } catch {}
 };
 
-/** @type {{id:string,url:string,name:string,auth:string,password?:string,enabled:boolean,features:string[],formats?:any[],description?:string,contact?:string,status?:any}[]} */
+/** @type {{id:string,url:string,name:string,short?:string,auth:string,password?:string,enabled:boolean,features:string[],formats?:any[],description?:string,contact?:string,status?:any}[]} */
 let list = load(KEY, []);
 const listeners = new Set();
 const changed = () => {
@@ -119,6 +119,7 @@ export async function add(url, password) {
     id: "s" + Math.random().toString(36).slice(2, 8),
     url: u,
     name: String(m.name || new URL(u).hostname).slice(0, 60),
+    short: cleanShort(m.short),
     description: m.description ? String(m.description).slice(0, 200) : undefined,
     contact: typeof m.contact === "string" ? m.contact : undefined,
     auth: m.auth === "password" ? "password" : "none",
@@ -161,9 +162,31 @@ export function move(id, toIndex) {
   changed();
 }
 
-/** Prüft Erreichbarkeit und Passwort, misst die Antwortzeit */
+// Kurzname für Kennzeichen in Listen (max. 6 Zeichen). Quelle kann ihn als „short“ vorgeben,
+// sonst: Großbuchstaben des Namens („YouTube Music“ → „YTM“) oder der Anfang des Namens.
+const cleanShort = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 6) : undefined);
+export function shortName(src) {
+  if (src.short) return src.short;
+  const caps = (src.name.match(/\p{Lu}/gu) || []).join("");
+  if (caps.length >= 2 && caps.length <= 4) return caps;
+  const words = src.name.split(/[\s._-]+/).filter(Boolean);
+  if (words.length >= 2) return words.slice(0, 3).map((w) => w[0].toUpperCase()).join("");
+  return src.name.length <= 6 ? src.name : src.name.slice(0, 5) + "…";
+}
+
+/** Prüft Erreichbarkeit und Passwort, misst die Antwortzeit, übernimmt Änderungen am Manifest */
 export async function check(src) {
   const t0 = performance.now();
+  call(src, "muzic.json", { timeout: 10000 })
+    .then((m) => {
+      if (m?.muzic !== 1) return;
+      if (m.name) src.name = String(m.name).slice(0, 60);
+      src.short = cleanShort(m.short);
+      if (Array.isArray(m.formats)) src.formats = m.formats.slice(0, 5);
+      if (typeof m.contact === "string") src.contact = m.contact;
+      save(KEY, list.map(({ status, ...s }) => s));
+    })
+    .catch(() => {});
   try {
     await call(src, "search?q=a", { timeout: 10000 });
     src.status = { ok: true, ms: Math.round(performance.now() - t0) };
