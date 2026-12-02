@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#192332">
+<title>Urheberrecht – Muzic</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="legalpage">
+<header>
+  <div class="wrap legalnav">
+    <a class="logo" href="./"><svg class="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L8.53 3.75A1 1 0 0 0 7 4.6z"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
+    <a class="back" href="./"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></svg>Zum Player</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="legal">
+    <h1>Urheberrecht</h1>
+    <p class="stand">Hinweise zu Inhalten, Quellen und zur Meldung von Rechtsverletzungen (auch „DMCA“ / Notice and Takedown) · Stand: Dezember 2026</p>
+
+    <div class="box">
+      <p><strong>Kurz gesagt:</strong> Muzic ist nur ein Player. Auf dieser Website und in unserem Repository liegt keine Musik und kein anderer fremder Inhalt. Songs kommen ausschließlich aus Quellen, die jeder Nutzer selbst hinzufügt und die von Dritten betrieben werden. Für die Inhalte einer Quelle ist allein ihr Betreiber verantwortlich.</p>
+    </div>
+
+    <h2>1. Was Muzic bereitstellt – und was nicht</h2>
+    <p>Diese Website liefert ausschließlich die Player-Software aus: HTML, CSS, JavaScript, Symbole und eine Schriftart. Alle Bestandteile sind entweder selbst erstellt oder stehen unter einer freien Lizenz:</p>
+    <ul>
+      <li>eigener Code und eigene Grafiken – <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">MIT-Lizenz</a>,</li>
+      <li>Schriftart Open Sans – SIL Open Font License 1.1.</li>
+    </ul>
+    <p><strong>Muzic hostet, speichert und verbreitet keine Musik, Videos, Cover oder sonstigen Werke Dritter.</strong> Es gibt keine voreingestellten Quellen, kein öffentliches Verzeichnis von Quellen und keine Empfehlungen für bestimmte Quellen. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
+
+    <h2>2. Quellen und ihre Betreiber</h2>
+    <p>Eine Quelle ist ein eigenständiger Webdienst, den jemand anderes betreibt. Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; Muzic leitet dabei nichts über eigene Server.</p>
+    <ul>
+      <li><strong>Jeder Quellen-Betreiber ist allein dafür verantwortlich</strong>, dass er die Rechte an den Inhalten hat, die seine Quelle anbietet.</li>
+      <li>Der <a href="https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Standard für Quellen</a> sieht vor, dass jede Quelle einen Kontakt zu ihrem Betreiber angibt. In Muzic steht er unter „Quellen“ bei der jeweiligen Quelle.</li>
+      <li>Muzic kann Inhalte einer Quelle weder entfernen noch sperren, weil sie nicht über Muzic laufen.</li>
+    </ul>
+
+    <h2>3. Private Quellen mit Passwort</h2>
+    <p>Quellen können mit einem Passwort geschützt werden. Diese Funktion ist für <strong>private Quellen</strong> gedacht, die jemand nur für sich selbst und seinen persönlichen Kreis betreibt (z. B. Familie und enge Freunde). Eine Wiedergabe innerhalb eines solchen persönlich verbundenen Kreises ist im Sinne des Urheberrechts nicht öffentlich (§ 15 Abs. 3 UrhG).</p>
+    <p>Wer eine Quelle für einen größeren oder unbestimmten Personenkreis öffnet, stellt Inhalte öffentlich zur Verfügung und braucht dafür die entsprechenden Rechte – ein Passwort ändert daran nichts, wenn es breit geteilt wird.</p>
+    <p>Der Betreiber von Muzic betreibt selbst keine öffentliche Quelle. Eine eigene, passwortgeschützte Quelle nutzt er ausschließlich privat; sie wird nicht öffentlich angeboten oder beworben.</p>
+
+    <h2>4. Das Repository auf GitHub</h2>
+    <p>Das <a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Repository</a> enthält Quellcode, aber keine Inhalte:</p>
+    <ul>
+      <li>die Website (den Player),</li>
+      <li>den offenen Standard, wie Quellen aufgebaut sein müssen,</li>
+      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong> und eine Quelle auf Basis von <strong>YouTube Music</strong>.</li>
+    </ul>
+    <p><strong>Software zu entwickeln und zu veröffentlichen ist etwas anderes, als Inhalte anzubieten.</strong> Die Software im Repository enthält keine Musik und stellt selbst keine Inhalte bereit. Erst wer sie installiert und als Quelle betreibt, bietet Inhalte an – und ist dafür verantwortlich.</p>
+    <p>Die YouTube-Music-Quelle enthält insbesondere keinen eigenen Code zum Umgehen technischer Schutzmaßnahmen. Sie nutzt die etablierten, seit Jahren öffentlich auf GitHub verfügbaren Open-Source-Projekte <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> und <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a>. Diese sind nicht im Repository enthalten, sondern werden erst beim Installieren der Quelle von ihren eigenen Bezugsquellen geladen. Wer diese Quelle betreibt, muss außerdem die Nutzungsbedingungen von YouTube beachten; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen.</p>
+
+    <h2>5. Marken</h2>
+    <p>Genannte Marken- und Produktnamen (z. B. YouTube, YouTube Music, GitHub) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; Muzic steht in keiner Verbindung zu diesen Unternehmen.</p>
+
+    <h2>6. Rechtsverletzungen melden</h2>
+    <h3>Inhalte aus einer Quelle</h3>
+    <p>Wende dich bitte direkt an den Betreiber der Quelle (Kontakt siehe Abschnitt 2). Nur er kann die Inhalte entfernen.</p>
+    <h3>Inhalte auf dieser Website oder im Repository</h3>
+    <p>Wenn du meinst, dass die Website oder das Repository selbst deine Rechte verletzt, schreib bitte an <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a> mit:</p>
+    <ul>
+      <li>deinem Namen und deinen Kontaktdaten sowie ggf. dem Rechteinhaber, den du vertrittst,</li>
+      <li>dem betroffenen Werk bzw. Recht,</li>
+      <li>der genauen Stelle (URL, Datei oder Pfad im Repository),</li>
+      <li>einer kurzen Begründung, warum eine Rechtsverletzung vorliegt,</li>
+      <li>der Versicherung, dass deine Angaben zutreffen.</li>
+    </ul>
+    <p>Wir prüfen jede Meldung zeitnah und entfernen berechtigt beanstandete Inhalte umgehend.</p>
+  </article>
+</main>
+
+<footer class="site-footer">
+  <div class="fcols">
+    <div><h5>Musik</h5><ul><li><a href="./#/library/songs">Lieblingssongs</a></li><li><a href="./#/library/saved">Alben &amp; Playlists</a></li><li><a href="./#/library/artists">Künstler</a></li><li><a href="./#/library/history">Verlauf</a></li></ul></div>
+    <div><h5>Entdecken</h5><ul><li><a href="./">Startseite</a></li><li><a href="./#/sources">Quellen</a></li><li><a href="https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Eigene Quelle erstellen</a></li><li><a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Quellcode</a> <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">(MIT)</a></li></ul></div>
+    <div><h5>Über uns</h5><ul><li><a href="urheberrecht.html">Copyright</a></li><li><a href="impressum.html">Impressum</a></li><li><a href="datenschutz.html">Datenschutz</a></li></ul></div>
+  </div>
+  <p class="fnote">© 2026 Muzic</p>
+</footer>
+</body>
+</html>
