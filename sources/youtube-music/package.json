@@ -1,7 +1,7 @@
 {
   "name": "muzicstream-source-youtube-music",
-  "version": "0.2.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "node server/index.js"

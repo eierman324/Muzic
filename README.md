@@ -38,3 +38,7 @@ Ein Push auf `main` veröffentlicht `web/` automatisch über GitHub Pages (siehe
 ## Eine eigene Quelle betreiben
 
 Siehe [`sources/README.md`](sources/README.md).
+
+## Lizenz
+
+[MIT](LICENSE) – gilt für Website, Standard und Quellen in diesem Repo. Die Quelle „YouTube Music“ installiert beim Bauen zusätzlich yt-dlp (Unlicense) und bgutil-ytdlp-pot-provider (GPL-3.0) und nutzt das Docker-Image von bgutil; deren Lizenzen gelten für diese Teile.
