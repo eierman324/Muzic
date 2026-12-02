@@ -75,7 +75,7 @@ function normalizeUrl(input) {
   return u.toString();
 }
 
-async function call(src, path, { method = "GET", body, timeout = 15000, signal } = {}) {
+async function call(src, path, { method = "GET", body, timeout = 15000, signal, cache } = {}) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   signal?.addEventListener("abort", () => ctrl.abort());
@@ -83,7 +83,7 @@ async function call(src, path, { method = "GET", body, timeout = 15000, signal }
   if (src.password) headers.Authorization = "Bearer " + src.password;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
-    const r = await fetch(new URL(path.replace(/^\//, ""), src.url), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal });
+    const r = await fetch(new URL(path.replace(/^\//, ""), src.url), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal, cache });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new SourceError(src, r.status, data.error || `HTTP ${r.status}`);
     return data;
@@ -174,19 +174,28 @@ export function shortName(src) {
   return src.name.slice(0, 6);
 }
 
+/** Lädt das Manifest neu (Name, Kurzname, Formate, Kontakt). true, wenn sich etwas geändert hat. */
+export async function refreshManifest(src) {
+  try {
+    const m = await call(src, "muzic.json", { timeout: 10000, cache: "no-cache" });
+    if (m?.muzic !== 1) return false;
+    const before = JSON.stringify([src.name, src.short, src.formats, src.contact]);
+    if (m.name) src.name = String(m.name).slice(0, 60);
+    src.short = cleanShort(m.short);
+    if (Array.isArray(m.formats)) src.formats = m.formats.slice(0, 5);
+    if (typeof m.contact === "string") src.contact = m.contact;
+    if (JSON.stringify([src.name, src.short, src.formats, src.contact]) === before) return false;
+    save(KEY, list.map(({ status, ...s }) => s));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Prüft Erreichbarkeit und Passwort, misst die Antwortzeit, übernimmt Änderungen am Manifest */
 export async function check(src) {
   const t0 = performance.now();
-  call(src, "muzic.json", { timeout: 10000 })
-    .then((m) => {
-      if (m?.muzic !== 1) return;
-      if (m.name) src.name = String(m.name).slice(0, 60);
-      src.short = cleanShort(m.short);
-      if (Array.isArray(m.formats)) src.formats = m.formats.slice(0, 5);
-      if (typeof m.contact === "string") src.contact = m.contact;
-      save(KEY, list.map(({ status, ...s }) => s));
-    })
-    .catch(() => {});
+  refreshManifest(src);
   try {
     await call(src, "search?q=a", { timeout: 10000 });
     src.status = { ok: true, ms: Math.round(performance.now() - t0) };

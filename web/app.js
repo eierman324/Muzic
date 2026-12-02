@@ -1512,3 +1512,9 @@ if (savedQ?.queue?.length && savedQ.queue.every(valid)) {
 }
 renderQueue();
 route();
+// Manifeste der Quellen einmal pro Start frisch laden (z. B. neuer Kurzname); bei Änderung neu zeichnen
+Promise.all(S.active().map(S.refreshManifest)).then((r) => {
+  if (!r.some(Boolean)) return;
+  pageCache.clear();
+  if (!/^#\/sources/.test(location.hash)) route();
+});
