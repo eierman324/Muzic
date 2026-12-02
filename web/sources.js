@@ -1,4 +1,4 @@
-// Quellen-Verwaltung und Client für die MuzicStream Source API (docs/SOURCE-API.md).
+// Quellen-Verwaltung und Client für die Muzic Source API (docs/SOURCE-API.md).
 //
 // Alle Daten aus den Quellen werden hier in das interne Format der Oberfläche
 // umgewandelt und – bei mehreren Quellen – zusammengeführt (doppelte Songs
@@ -105,9 +105,9 @@ export async function inspect(url) {
     const r = await fetch(new URL("muzic.json", u), { signal: AbortSignal.timeout(10000) });
     m = await r.json();
   } catch {
-    throw new Error("Unter dieser Adresse antwortet keine MuzicStream-Quelle (oder CORS fehlt)");
+    throw new Error("Unter dieser Adresse antwortet keine Muzic-Quelle (oder CORS fehlt)");
   }
-  if (m?.muzic !== 1) throw new Error(m?.muzic ? `Quelle nutzt Version ${m.muzic}, unterstützt wird 1` : "Das ist keine MuzicStream-Quelle (muzic.json fehlt oder ist ungültig)");
+  if (m?.muzic !== 1) throw new Error(m?.muzic ? `Quelle nutzt Version ${m.muzic}, unterstützt wird 1` : "Das ist keine Muzic-Quelle (muzic.json fehlt oder ist ungültig)");
   if (!Array.isArray(m.features) || !m.features.includes("search")) throw new Error("Die Quelle bietet keine Suche an");
   return { url: u, manifest: m };
 }

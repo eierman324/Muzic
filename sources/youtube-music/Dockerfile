@@ -1,4 +1,4 @@
-# MuzicStream-Quelle „YouTube Music“: Node-Server + yt-dlp
+# Muzic-Quelle „YouTube Music“: Node-Server + yt-dlp
 # (mit bgutil-PO-Token-Plugin und Deno für YouTubes JS-Challenges)
 FROM denoland/deno:bin-2.4.5 AS deno
 

@@ -1,6 +1,6 @@
-# MuzicStream Source API – Version 1
+# Muzic Source API – Version 1
 
-Dieses Dokument beschreibt, wie eine **Quelle** für MuzicStream aussehen muss. Die Website (der Player) bringt selbst keine Musik mit. Nutzer fügen Quellen per URL hinzu, MuzicStream fragt sie ab, führt die Ergebnisse zusammen und spielt die Audiodateien direkt von der Quelle ab.
+Dieses Dokument beschreibt, wie eine **Quelle** für Muzic aussehen muss. Die Website (der Player) bringt selbst keine Musik mit. Nutzer fügen Quellen per URL hinzu, Muzic fragt sie ab, führt die Ergebnisse zusammen und spielt die Audiodateien direkt von der Quelle ab.
 
 **Jede Quelle wird von ihrem Betreiber gehostet. Der Betreiber ist allein für die Inhalte verantwortlich, die seine Quelle ausliefert.**
 
@@ -172,7 +172,7 @@ Weil ein `<audio>`-Element keine Header senden kann, MUSS die von `/stream` geli
 
 ## 7. Abgleich: „Ist das derselbe Song?“
 
-MuzicStream führt Ergebnisse mehrerer Quellen zusammen und zeigt doppelte Songs nur einmal. Zwei Tracks gelten als gleich, wenn:
+Muzic führt Ergebnisse mehrerer Quellen zusammen und zeigt doppelte Songs nur einmal. Zwei Tracks gelten als gleich, wenn:
 
 1. **beide eine `isrc` haben** → gleich, wenn die ISRC gleich ist (sonst verschieden). Sonst:
 2. **beide eine `ytId` haben** → gleich, wenn die ID gleich ist. Sonst:

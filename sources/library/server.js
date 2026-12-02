@@ -1,4 +1,4 @@
-// MuzicStream-Beispielquelle „Eigene Musik“ – die kleinstmögliche Quelle nach
+// Muzic-Quelle „Eigene Musik“ – eine schlanke Quelle nach
 // docs/SOURCE-API.md. Keine Abhängigkeiten, nur Node ≥ 20.
 //
 // Liest eine library.json mit Songs und liefert die Audiodateien aus einem Ordner aus.

@@ -1,4 +1,4 @@
-// MuzicStream – Oberfläche und Player
+// Muzic – Oberfläche und Player
 // Die Musik kommt aus Quellen, die der Nutzer selbst hinzufügt (siehe sources.js
 // und docs/SOURCE-API.md). Alles Persönliche (Quellen, Favoriten, Verlauf,
 // Warteschlange) liegt nur im localStorage des Browsers.
@@ -6,7 +6,7 @@
 import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
 
-const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
+const DOCS_URL = "https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const audio = $("audio");
@@ -338,9 +338,9 @@ function historyPanel(limit = 12) {
 
 function welcome() {
   return `<section class="welcome">
-    <h1>Willkommen bei MuzicStream</h1>
-    <p>MuzicStream bringt selbst keine Musik mit. Die Songs kommen aus <b>Quellen</b>, die du hinzufügst – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.</p>
-    <div class="btnrow"><a class="cta" href="#/sources">${icon("add")}Quelle hinzufügen</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}Eigene Quelle bauen</a></div>
+    <h1>Willkommen bei Muzic</h1>
+    <p>Muzic bringt selbst keine Musik mit. Die Songs kommen aus <b>Quellen</b>, die du hinzufügst – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.</p>
+    <div class="btnrow"><a class="cta" href="#/sources">${icon("add")}Quelle hinzufügen</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}Eigene Quelle erstellen</a></div>
   </section>
   ${lib.history.length ? `<div class="sh"><h2>Zuletzt gehört</h2></div>${historyPanel()}` : ""}`;
 }
@@ -542,14 +542,14 @@ function renderSourceList() {
   const el = $("srcList");
   if (!el) return;
   const list = S.all();
-  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>Noch keine Quellen</b>Füge oben die Adresse einer MuzicStream-Quelle ein.</div>`;
+  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>Noch keine Quellen</b>Füge oben die Adresse einer Muzic-Quelle ein.</div>`;
 }
 
 function pageSources() {
   const m = S.mode();
   view.innerHTML = `<section class="block srcpage">
-    <div class="sh" style="margin-top:0"><h2>Quellen</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">Eigene Quelle bauen</a></div>
-    <p class="lead">MuzicStream bringt selbst keine Musik mit. Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der allein für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
+    <div class="sh" style="margin-top:0"><h2>Quellen</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">Eigene Quelle erstellen</a></div>
+    <p class="lead">Muzic bringt selbst keine Musik mit. Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der allein für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
     <form class="addsrc" id="addSrc" autocomplete="off">
       <input id="srcUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://quelle.example.org" required>
       <input id="srcPw" type="password" placeholder="Passwort" hidden autocomplete="new-password">
@@ -686,24 +686,24 @@ async function route() {
   window.scrollTo(0, 0);
 
   if (page === "library") {
-    document.title = "Bibliothek – MuzicStream";
+    document.title = "Bibliothek – Muzic";
     return pageLibrary(arg || "songs");
   }
   if (page === "sources") {
-    document.title = "Quellen – MuzicStream";
+    document.title = "Quellen – Muzic";
     return pageSources();
   }
   view.innerHTML = skeleton();
   try {
     if (page === "search") {
-      document.title = `${arg} – MuzicStream`;
+      document.title = `${arg} – Muzic`;
       await pageSearch(arg);
     } else if (page === "browse") {
       await pageBrowse(arg);
       const h1 = view.querySelector("h1");
-      document.title = (h1 ? h1.textContent + " – " : "") + "MuzicStream";
+      document.title = (h1 ? h1.textContent + " – " : "") + "Muzic";
     } else {
-      document.title = "MuzicStream";
+      document.title = "Muzic";
       await pageHome();
     }
   } catch (e) {
@@ -1209,7 +1209,7 @@ audio.addEventListener("playing", () => {
   $("bPlay").classList.remove("loading");
   P.errors = 0;
   const t = current();
-  document.title = t ? `${t.title} · ${artistName(t)}` : "MuzicStream";
+  document.title = t ? `${t.title} · ${artistName(t)}` : "Muzic";
 });
 audio.addEventListener("waiting", () => $("bPlay").classList.add("loading"));
 audio.addEventListener("canplay", () => {

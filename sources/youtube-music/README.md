@@ -1,6 +1,6 @@
-# Beispiel-Quelle „YouTube Music“
+# Quelle „YouTube Music“
 
-Eine vollständige MuzicStream-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** mit dem **bgutil**-PO-Token-Provider.
+Eine vollständige Muzic-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** mit dem **bgutil**-PO-Token-Provider.
 
 ## Warum ein eigener Server?
 
@@ -12,7 +12,7 @@ YouTube bindet Stream-URLs an die IP, die sie angefragt hat, und verlangt ein PO
 docker compose up -d --build
 ```
 
-Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (PO-Tokens). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in MuzicStream unter „Quellen“ hinzufügen.
+Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (PO-Tokens). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in Muzic unter „Quellen“ hinzufügen.
 
 ## Einstellungen
 

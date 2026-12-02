@@ -1,4 +1,4 @@
-// MuzicStream-Quelle „YouTube Music“ – Umsetzung von docs/SOURCE-API.md (Version 1)
+// Muzic-Quelle „YouTube Music“ – Umsetzung von docs/SOURCE-API.md (Version 1)
 //
 // Metadaten kommen aus der internen YouTube-Music-API (yt.js), die Audio-URLs
 // per yt-dlp mit bgutil-PO-Token (ytdlp.js). Das Audio wird über diesen Server
@@ -346,12 +346,12 @@ async function audio(req, res, id) {
 
 // ---------- Infoseite unter / ----------
 const infoPage = (req) => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${NAME} – MuzicStream-Quelle</title>
+<title>${NAME} – Muzic-Quelle</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}
 main{max-width:560px;padding:32px;background:#243650;border-radius:13.5px;margin:16px}h1{color:#f0484e;font-size:24px;margin:0 0 8px}
 code{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}p{color:#c8d2df}</style></head>
-<body><main><h1>${NAME}</h1><p>Das ist eine <b>MuzicStream-Quelle</b>, keine Website zum Ansehen.</p>
-<p>Füge diese Adresse in MuzicStream unter „Quellen“ hinzu:</p><p><code>${baseUrl(req)}</code></p>
+<body><main><h1>${NAME}</h1><p>Das ist eine <b>Muzic-Quelle</b>, keine Website zum Ansehen.</p>
+<p>Füge diese Adresse in Muzic unter „Quellen“ hinzu:</p><p><code>${baseUrl(req)}</code></p>
 ${PASSWORD ? "<p>Diese Quelle ist mit einem Passwort geschützt.</p>" : ""}</main></body></html>`;
 
 // ---------- Routing ----------
@@ -428,5 +428,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`MuzicStream-Quelle „${NAME}“ läuft auf Port ${PORT}${PASSWORD ? " (mit Passwort)" : ""}`));
+server.listen(PORT, () => console.log(`Muzic-Quelle „${NAME}“ läuft auf Port ${PORT}${PASSWORD ? " (mit Passwort)" : ""}`));
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.close(() => process.exit(0)));

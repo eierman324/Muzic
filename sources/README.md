@@ -1,17 +1,19 @@
-# Eine Quelle für MuzicStream bauen
+# Quellen für Muzic
 
-Eine Quelle ist ein kleiner Webdienst, der die [MuzicStream Source API](../docs/SOURCE-API.md) spricht. Die Website fragt ihn nach Suchergebnissen, Alben usw. und spielt die Audiodateien direkt von ihm ab. Welche Musik eine Quelle anbietet und woher sie kommt, entscheidet allein ihr Betreiber – **und er ist dafür verantwortlich**.
+In diesem Ordner liegen **fertige Quellen zum Selbsthosten** – für alle, die eine Quelle betreiben möchten. Darunter steht, wie man eine eigene Quelle erstellt.
 
-## Schnellstart
+Eine Quelle ist ein kleiner Webdienst, der die [Muzic Source API](../docs/SOURCE-API.md) spricht. Die Website fragt ihn nach Suchergebnissen, Alben usw. und spielt die Audiodateien direkt von ihm ab. Welche Musik eine Quelle anbietet und woher sie kommt, entscheidet allein ihr Betreiber – **und er ist dafür verantwortlich**.
 
-1. **Beispiel wählen**
-   - [`library/`](library/) – deine eigenen Audiodateien plus eine `library.json`. Ein einzelnes Node-Skript ohne Abhängigkeiten. Der beste Startpunkt, um den Standard zu verstehen.
+## Eine Quelle betreiben
+
+1. **Quelle wählen** (oder eine eigene erstellen, siehe Checkliste unten)
+   - [`library/`](library/) – deine eigenen Audiodateien plus eine `library.json`. Ein einzelnes Node-Skript ohne Abhängigkeiten. Auch ein guter Startpunkt, um den Standard zu verstehen und eine eigene Quelle zu erstellen.
    - [`youtube-music/`](youtube-music/) – vollständige Quelle mit Startseite, Alben, Künstlern, Radio. Docker-Stack mit yt-dlp und bgutil.
 2. **Starten** (siehe README im jeweiligen Ordner)
 3. **HTTPS davor** – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
-4. **In MuzicStream hinzufügen** – unter „Quellen“ die HTTPS-Adresse eintragen. Die Website prüft `/muzic.json` und zeigt an, ob alles passt.
+4. **In Muzic hinzufügen** – unter „Quellen“ die HTTPS-Adresse eintragen. Die Website prüft `/muzic.json` und zeigt an, ob alles passt.
 
-## Checkliste
+## Eine eigene Quelle erstellen: Checkliste
 
 - [ ] `GET /muzic.json` liefert `"muzic": 1`, einen Namen und `features` (mindestens `search`)
 - [ ] Jede Antwort hat `Access-Control-Allow-Origin: *`, `OPTIONS` antwortet mit `204`
@@ -33,4 +35,4 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-aus-stream
 
 ## Passwort
 
-Soll nicht jeder deine Quelle nutzen, setze ein Passwort (`"auth": "password"` im Manifest). Der Player schickt es dann als `Authorization: Bearer …`. Die Audio-Links müssen dabei signiert und kurzlebig sein, weil ein `<audio>`-Element keine Header senden kann. Beide Beispiele zeigen, wie das geht (`SOURCE_PASSWORD`).
+Soll nicht jeder deine Quelle nutzen, setze ein Passwort (`"auth": "password"` im Manifest). Der Player schickt es dann als `Authorization: Bearer …`. Die Audio-Links müssen dabei signiert und kurzlebig sein, weil ein `<audio>`-Element keine Header senden kann. Beide Quellen zeigen, wie das geht (`SOURCE_PASSWORD`).

@@ -1,6 +1,6 @@
-# Beispiel-Quelle „Eigene Musik“
+# Quelle „Eigene Musik“
 
-Die kleinstmögliche MuzicStream-Quelle: ein einzelnes Node-Skript ohne Abhängigkeiten. Sie liest eine `library.json` und liefert die Audiodateien aus einem Ordner aus. Gut geeignet, um den [Standard](../../docs/SOURCE-API.md) zu verstehen oder eigene Aufnahmen und gekaufte Musik bereitzustellen.
+Die kleinstmögliche Muzic-Quelle: ein einzelnes Node-Skript ohne Abhängigkeiten. Sie liest eine `library.json` und liefert die Audiodateien aus einem Ordner aus. Gut geeignet, um den [Standard](../../docs/SOURCE-API.md) zu verstehen oder eigene Aufnahmen und gekaufte Musik bereitzustellen.
 
 ## Start
 
@@ -10,7 +10,7 @@ mkdir music                            # Audiodateien hier ablegen
 node server.js                         # Node ≥ 20, Port 8090
 ```
 
-Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die Adresse in MuzicStream unter „Quellen“ hinzufügen.
+Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die Adresse in Muzic unter „Quellen“ hinzufügen.
 
 ## library.json
 
@@ -28,7 +28,7 @@ Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die
 
 - `file` und `cover` sind relativ zur `library.json` (oder volle `https://`-URLs).
 - Unterstützte Formate: `.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.flac`.
-- `duration` in Sekunden ist wichtig, damit MuzicStream den Song mit anderen Quellen abgleichen kann.
+- `duration` in Sekunden ist wichtig, damit Muzic den Song mit anderen Quellen abgleichen kann.
 
 ## Einstellungen (Umgebungsvariablen)
 

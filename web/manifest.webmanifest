@@ -1,6 +1,6 @@
 {
-  "name": "MuzicStream",
-  "short_name": "MuzicStream",
+  "name": "Muzic",
+  "short_name": "Muzic",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#192332",

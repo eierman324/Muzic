@@ -1,4 +1,4 @@
-# MuzicStream
+# Muzic
 
 Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. Die Songs kommen aus **Quellen**, die jeder selbst hinzufügt – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist allein für ihre Inhalte verantwortlich.
 
@@ -14,11 +14,11 @@ Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. D
 |---|---|
 | [`web/`](web/) | Die Website (statisch, kein Build-Schritt). Wird per GitHub Pages unter https://muzic.eierman.cc veröffentlicht. |
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **Der Standard:** wie eine Quelle aussehen muss |
-| [`sources/`](sources/) | Anleitung zum Bauen einer Quelle und Beispiel-Quellen |
-| [`sources/youtube-music/`](sources/youtube-music/) | Beispiel-Quelle mit YouTube Music (yt-dlp + bgutil, Docker) |
-| [`sources/library/`](sources/library/) | Minimale Beispiel-Quelle für eigene Audiodateien (Node, keine Abhängigkeiten) |
+| [`sources/`](sources/) | Fertige Quellen zum Selbsthosten und Anleitung zum Erstellen eigener Quellen |
+| [`sources/youtube-music/`](sources/youtube-music/) | Quelle für YouTube Music (yt-dlp + bgutil, Docker) |
+| [`sources/library/`](sources/library/) | Quelle für eigene Audiodateien (Node, keine Abhängigkeiten) |
 
-Website, Standard und Beispiel-Quellen liegen bewusst in einem Repo: Ändert sich der Standard, werden Website und Beispiele im selben Commit angepasst.
+Website, Standard und Quellen liegen bewusst in einem Repo: Ändert sich der Standard, werden Website und Quellen im selben Commit angepasst.
 
 ## Website lokal starten
 

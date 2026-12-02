@@ -1,5 +1,5 @@
 // Referenz-Umsetzung des Abgleichs aus docs/SOURCE-API.md, Abschnitt 7.
-// Wird von der Website und von den Beispiel-Quellen genutzt (dort als Kopie).
+// Wird von der Website und von den Quellen in sources/ genutzt (dort als Kopie).
 
 const DROP = /\b(feat|ft|with|official|video|audio|lyrics?|visuali[sz]er|hd|4k|remaster(ed)?)\b/;
 const KEEP = /\b(live|remix|mix|edit|acoustic|instrumental|version|sped up|slowed|cover|karaoke)\b/;
