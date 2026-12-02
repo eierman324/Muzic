@@ -551,7 +551,7 @@ function pageSources() {
     <div class="sh" style="margin-top:0"><h2>Quellen</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">Eigene Quelle bauen</a></div>
     <p class="lead">MuzicStream bringt selbst keine Musik mit. Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der allein für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
     <form class="addsrc" id="addSrc" autocomplete="off">
-      <input id="srcUrl" type="url" inputmode="url" placeholder="https://quelle.example.org" required>
+      <input id="srcUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://quelle.example.org" required>
       <input id="srcPw" type="password" placeholder="Passwort" hidden autocomplete="new-password">
       <button class="cta" type="submit">${icon("add")}Hinzufügen</button>
     </form>
