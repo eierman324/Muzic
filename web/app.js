@@ -682,7 +682,6 @@ async function route() {
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === (page || "home")));
   if (page !== "search") closeSearch(false);
   toggleMenu(false);
-  toggleApps(false);
   window.scrollTo(0, 0);
 
   if (page === "library") {
@@ -826,23 +825,11 @@ function toggleMenu(force) {
 }
 $("menuBtn").onclick = () => toggleMenu();
 
-// Raster-Menü (TV-Serien, Filme, Animes)
-function toggleApps(force) {
-  const open = force ?? !$("appsMenu").classList.contains("open");
-  $("appsMenu").classList.toggle("open", open);
-  $("appsBtn").setAttribute("aria-expanded", open);
-}
-$("appsBtn").onclick = (e) => {
-  e.stopPropagation();
-  toggleApps();
-};
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#appsMenu")) toggleApps(false);
   if (!e.target.closest(".srcwrap")) $("srcPop").classList.remove("open");
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  toggleApps(false);
   $("srcPop").classList.remove("open");
 });
 

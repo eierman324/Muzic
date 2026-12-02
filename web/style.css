@@ -70,16 +70,6 @@ header{position:relative;z-index:20}
 .nav.searching .navmid{flex:1 1 auto}
 @media (min-width:992px){.nav.searching .navmid{flex:0 1 auto}}
 .links{display:none;gap:4.5px;align-items:center}
-/* Raster-Menü (weitere Seiten) */
-.dd{position:relative}
-.dd-btn{display:grid;place-items:center;height:45px;padding:0 22.5px;border-radius:25px;color:#fff;transition:background .15s}
-.dd-btn svg{width:22px;height:22px}
-.dd-btn:hover,.dd.open .dd-btn{background:rgba(255,255,255,.08)}
-.dd-menu{display:none;position:absolute;right:0;top:calc(100% + 2px);min-width:220px;padding:11.25px;background:var(--surface-2);border:.8px solid rgba(0,0,0,.18);border-radius:18px;box-shadow:0 4px 4px rgba(0,0,0,.3),0 8px 12px 6px rgba(0,0,0,.15);z-index:40}
-.dd.open .dd-menu{display:block}
-.links .dd-menu a{display:block;padding:9px 18px;border-radius:var(--r-md);font-size:18px;font-weight:400;line-height:27px;color:#fff;white-space:nowrap}
-.links .dd-menu a:hover,.links .dd-menu a:focus-visible{background:rgba(255,255,255,.08)}
-.mnav-sep{height:1px;background:var(--line);margin:6px 16px}
 .links a{padding:9px 22.5px;border-radius:25px;font-weight:600;font-size:18px;line-height:27px;color:#fff;white-space:nowrap;transition:background .15s}
 .links a:hover{background:rgba(255,255,255,.08)}
 .links a.active{background:#fff;color:var(--nav-active-text)}
