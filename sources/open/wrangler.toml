@@ -1,4 +1,4 @@
-# Ein Code, drei Worker unter wikimedia|musopen|audius.muzic.eierman.cc. Deploy: npx wrangler deploy --env commons (bzw. musopen, audius)
+# Ein Code, drei Worker unter muzic-wikimedia/-musopen/-audius.eierman.cc. Deploy: npx wrangler deploy --env commons (bzw. musopen, audius)
 name = "muzic-open"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -8,14 +8,14 @@ workers_dev = true
 [env.commons]
 name = "muzic-commons"
 vars = { CATALOG = "commons", CONTACT = "https://muzic.eierman.cc/impressum.html" }
-routes = [{ pattern = "wikimedia.muzic.eierman.cc", custom_domain = true }]
+routes = [{ pattern = "muzic-wikimedia.eierman.cc", custom_domain = true }]
 
 [env.musopen]
 name = "muzic-musopen"
 vars = { CATALOG = "musopen", CONTACT = "https://muzic.eierman.cc/impressum.html" }
-routes = [{ pattern = "musopen.muzic.eierman.cc", custom_domain = true }]
+routes = [{ pattern = "muzic-musopen.eierman.cc", custom_domain = true }]
 
 [env.audius]
 name = "muzic-audius"
 vars = { CATALOG = "audius", CONTACT = "https://muzic.eierman.cc/impressum.html" }
-routes = [{ pattern = "audius.muzic.eierman.cc", custom_domain = true }]
+routes = [{ pattern = "muzic-audius.eierman.cc", custom_domain = true }]

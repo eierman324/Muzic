@@ -29,7 +29,7 @@ npx wrangler deploy --env commons    # bzw. musopen, audius
 
 Die Adresse steht danach in der Ausgabe (`https://muzic-commons.<konto>.workers.dev`). HTTPS ist schon dabei. Trag sie in Muzic unter „Quellen“ ein.
 
-Die `routes`-Zeilen in `wrangler.toml` sind die Domains der öffentlichen Instanz (`wikimedia.muzic.eierman.cc`, `musopen.muzic.eierman.cc`, `audius.muzic.eierman.cc`); für eine eigene Instanz entfernen oder auf eine eigene Domain bei Cloudflare ändern.
+Die `routes`-Zeilen in `wrangler.toml` sind die Domains der öffentlichen Instanz (`muzic-wikimedia.eierman.cc`, `muzic-musopen.eierman.cc`, `muzic-audius.eierman.cc`); für eine eigene Instanz entfernen oder auf eine eigene Domain bei Cloudflare ändern.
 
 Lokal testen: `npx wrangler dev --env commons` startet die Quelle unter `http://localhost:8787`.
 
