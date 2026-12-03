@@ -8,6 +8,7 @@ Eine Quelle ist ein kleiner Webdienst, der die [Muzic Source API](../docs/SOURCE
 
 1. **Quelle wählen** (oder eine eigene erstellen, siehe Checkliste unten)
    - [`library/`](library/) – deine eigenen Audiodateien plus eine `library.json`. Ein einzelnes Node-Skript ohne Abhängigkeiten. Auch ein guter Startpunkt, um den Standard zu verstehen und eine eigene Quelle zu erstellen.
+   - [`open/`](open/) – drei Quellen ohne eigenen Server, jede als Cloudflare Worker: **Wikimedia Commons** und **Musopen** (nur gemeinfreie und CC0-Musik) sowie **Audius** (aktuelle Musik über die offene Audius-API, nicht gemeinfrei).
    - [`youtube-music/`](youtube-music/) – vollständige Quelle mit Startseite, Alben, Künstlern, Radio. Docker-Stack mit yt-dlp und bgutil.
 2. **Starten** (siehe README im jeweiligen Ordner)
 3. **HTTPS davor** – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
