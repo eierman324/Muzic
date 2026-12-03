@@ -410,6 +410,10 @@ header{position:relative;z-index:20}
 .sacts{display:flex;align-items:center;gap:2px}
 .sacts .ic{width:32px;height:32px}
 .sacts .ic[disabled]{opacity:.3;pointer-events:none}
+.sugcard{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--r-lg);background:var(--card-bg);box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.sugcard .sinfo{flex:1 1 260px}
+.sugcard .cta{margin-top:0}
+.ssugg{padding:0 13.5px 13.5px}
 .switch{position:relative;display:inline-block;width:40px;height:22px;margin:0 6px;cursor:pointer}
 .switch input{position:absolute;opacity:0;width:0;height:0}
 .switch span{position:absolute;inset:0;border-radius:999px;background:var(--surface-2);transition:background .15s}

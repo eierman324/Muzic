@@ -43,11 +43,12 @@
         <li><a href="#s2">2. Hosting über GitHub Pages</a></li>
         <li><a href="#s3">3. Cloudflare</a></li>
         <li><a href="#s4">4. Speicherung in deinem Browser</a></li>
-        <li><a href="#s5">5. Quellen von Dritten</a></li>
-        <li><a href="#s6">6. Schriftarten</a></li>
-        <li><a href="#s7">7. Kontakt per E-Mail</a></li>
-        <li><a href="#s8">8. Externe Links</a></li>
-        <li><a href="#s9">9. Deine Rechte</a></li>
+        <li><a href="#s5">5. Vorgeschlagene Quellen</a></li>
+        <li><a href="#s5b">6. Quellen von Dritten</a></li>
+        <li><a href="#s6">7. Schriftarten</a></li>
+        <li><a href="#s7">8. Kontakt per E-Mail</a></li>
+        <li><a href="#s8">9. Externe Links</a></li>
+        <li><a href="#s9">10. Deine Rechte</a></li>
         </ol>
       </nav>
       <div class="legal-content">
@@ -55,7 +56,7 @@
     <p class="updated">Zuletzt aktualisiert: Dezember 2026</p>
 
     <div class="box">
-      <p><strong>Kurz gesagt:</strong> Muzic hat keine Accounts, setzt keine eigenen Cookies, zeigt keine Werbung und nutzt keine Analyse- oder Tracking-Dienste. Deine Quellen, Favoriten und dein Verlauf bleiben in deinem Browser. Beim Aufruf der Website fallen nur technisch nötige Zugriffsdaten bei unseren Dienstleistern an (GitHub, Cloudflare). Wenn du Quellen hinzufügst, verbindet sich dein Browser direkt mit deren Betreibern.</p>
+      <p><strong>Kurz gesagt:</strong> Muzic hat keine Accounts, setzt keine eigenen Cookies, zeigt keine Werbung und nutzt keine Analyse- oder Tracking-Dienste. Deine Quellen, Favoriten und dein Verlauf bleiben in deinem Browser. Beim Aufruf der Website fallen nur technisch nötige Zugriffsdaten bei unseren Dienstleistern an (GitHub, Cloudflare). Wenn du Quellen hinzufügst, verbindet sich dein Browser direkt mit deren Betreibern. Für die drei Quellen, die Muzic vorschlägt, sind wir das selbst (Abschnitt 5).</p>
     </div>
 
     <h2 id="s1">1. Verantwortlicher</h2>
@@ -86,23 +87,29 @@
     </ul>
     <p>Diese Daten werden <strong>nicht an uns übertragen</strong>; wir haben keinen Zugriff darauf. Die Speicherung ist für die von dir ausdrücklich gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten für muzic.eierman.cc in deinem Browser löschst.</p>
 
-    <h2 id="s5">5. Quellen von Dritten</h2>
-    <p>Muzic bringt selbst keine Musik mit. Wenn du eine Quelle hinzufügst und nutzt, verbindet sich dein Browser <strong>direkt mit dem Server dieser Quelle</strong>. Deren Betreiber erhält dabei insbesondere deine IP-Adresse, Browser-Informationen, deine Suchbegriffe, die aufgerufenen Songs, Alben und Künstler sowie – falls die Quelle eines verlangt – das von dir eingegebene Passwort.</p>
+    <h2 id="s5">5. Vorgeschlagene Quellen</h2>
+    <p>Unter „Quellen“ und auf der Startseite schlägt Muzic drei Quellen vor, die wir selbst betreiben: Wikimedia Commons (<code>muzic-wikimedia.eierman.cc</code>), Musopen (<code>muzic-musopen.eierman.cc</code>) und Audius (<code>muzic-audius.eierman.cc</code>). Sie werden nur genutzt, wenn du sie mit „Hinzufügen“ ausdrücklich hinzufügst. Du kannst sie jederzeit wieder entfernen. Verantwortlich für diese Quellen sind wir (Abschnitt 1).</p>
+    <p><strong>Was dabei verarbeitet wird:</strong> Die Quellen laufen als Cloudflare Workers bei Cloudflare (siehe Abschnitt 3). Beim Nutzen schickt dein Browser deine Suchbegriffe, die aufgerufenen Songs und die Titel der Songs, die Muzic in der Quelle abgleicht (z. B. aus deinen Favoriten), an diese Adressen. Cloudflare verarbeitet dabei deine IP-Adresse und technische Verbindungsdaten. Wir speichern diese Anfragen nicht und werten sie nicht aus: Die Quellen haben keine Datenbank, und Protokolle der Anfragen (Workers Logs, Logpush) sind ausgeschaltet. Cloudflare verarbeitet Verbindungsdaten nach eigener Datenschutzerklärung zur Sicherheit und für zusammengefasste Statistiken, die keine einzelnen Personen erkennen lassen. Die Antworten der Kataloge speichert Cloudflare bis zu einer Stunde zwischen, ohne Bezug zu dir.</p>
+    <p>Die Quellen fragen die öffentlichen Kataloge von Wikimedia Commons (Wikimedia Foundation, Inc., San Francisco, USA) und Audius (Audius, Inc., USA) ab. Diese Anfragen kommen von Cloudflare, nicht von deinem Browser; deine IP-Adresse wird dabei nicht weitergegeben, die Suchbegriffe schon. Die Musik und die Cover lädt dein Browser dagegen <strong>direkt</strong> von den Servern von Wikimedia (<code>upload.wikimedia.org</code>) bzw. Audius. Diese erhalten dabei deine IP-Adresse. Es gelten die <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/de" target="_blank" rel="noopener">Datenschutzrichtlinie der Wikimedia Foundation</a> und die <a href="https://audius.co/documents/PrivacyPolicy.pdf" target="_blank" rel="noopener">Datenschutzerklärung von Audius</a>.</p>
+    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (die Quelle liefert dir die Musik, die du abrufst) bzw. Art. 6 Abs. 1 lit. f DSGVO für die sichere Bereitstellung.</p>
+
+    <h2 id="s5b">6. Quellen von Dritten</h2>
+    <p>Wenn du eine andere Quelle hinzufügst und nutzt, verbindet sich dein Browser <strong>direkt mit dem Server dieser Quelle</strong>. Deren Betreiber erhält dabei insbesondere deine IP-Adresse, Browser-Informationen, deine Suchbegriffe, die aufgerufenen Songs, Alben und Künstler sowie – falls die Quelle eines verlangt – das von dir eingegebene Passwort.</p>
     <p>Die Betreiber der Quellen sind für ihre Datenverarbeitung selbst verantwortlich. Wir haben darauf keinen Einfluss. Welche Quellen du hinzufügst, entscheidest allein du. Informationen zum jeweiligen Betreiber findest du unter „Quellen“ über den Link „Kontakt“, sofern die Quelle einen angibt.</p>
     <p>Cover-Bilder und Künstlerbilder werden von den Adressen geladen, die eine Quelle angibt (z. B. von Servern von Google bei Quellen auf Basis von YouTube Music). Auch deren Anbieter erhalten dabei deine IP-Adresse.</p>
 
-    <h2 id="s6">6. Schriftarten</h2>
+    <h2 id="s6">7. Schriftarten</h2>
     <p>Die verwendete Schriftart (Open Sans) ist auf unserem Server gespeichert und wird von dort geladen. Es findet keine Verbindung zu Google Fonts statt.</p>
 
-    <h2 id="s7">7. Kontakt per E-Mail</h2>
+    <h2 id="s7">8. Kontakt per E-Mail</h2>
     <p>Wenn du uns per E-Mail schreibst, verarbeiten wir deine Angaben (E-Mail-Adresse, Inhalt der Nachricht), um deine Anfrage zu beantworten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in der Bearbeitung deiner Anfrage. Die Daten werden gelöscht, sobald sie dafür nicht mehr benötigt werden und keine gesetzlichen Aufbewahrungspflichten bestehen.</p>
 
-    <h2 id="s8">8. Externe Links</h2>
+    <h2 id="s8">9. Externe Links</h2>
     <p>Die Website verlinkt auf externe Seiten, z. B. auf das Repository auf GitHub. Erst wenn du einem solchen Link folgst, verarbeitet der jeweilige Anbieter Daten über dich. Es gilt dessen Datenschutzerklärung.</p>
 
-    <h2 id="s9">9. Deine Rechte</h2>
+    <h2 id="s9">10. Deine Rechte</h2>
     <p>Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) sowie das Recht, der Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO zu widersprechen (Art. 21). Wende dich dafür an <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a>.</p>
-    <p>Da wir selbst keine personenbezogenen Daten von dir speichern, können wir Anfragen meist nur zu den bei GitHub und Cloudflare anfallenden Daten weiterleiten bzw. auf deren Verfahren verweisen.</p>
+    <p>Da wir selbst keine personenbezogenen Daten von dir speichern (auch nicht in den vorgeschlagenen Quellen), können wir Anfragen meist nur zu den bei GitHub und Cloudflare anfallenden Daten weiterleiten bzw. auf deren Verfahren verweisen.</p>
     <p>Du hast außerdem das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren (Art. 77 DSGVO). Zuständig ist:</p>
     <address>
       Der Landesbeauftragte für den Datenschutz und die Informationsfreiheit Baden-Württemberg<br>

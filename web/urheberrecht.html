@@ -41,10 +41,11 @@
         <ol>
         <li><a href="#s1">1. Was Muzic bereitstellt – und was nicht</a></li>
         <li><a href="#s2">2. Quellen und ihre Betreiber</a></li>
-        <li><a href="#s3">3. Private Quellen mit Passwort</a></li>
-        <li><a href="#s4">4. Das Repository auf GitHub</a></li>
-        <li><a href="#s5">5. Marken</a></li>
-        <li><a href="#s6">6. Rechtsverletzungen melden</a></li>
+        <li><a href="#s2b">3. Vorgeschlagene Quellen</a></li>
+        <li><a href="#s3">4. Private Quellen mit Passwort</a></li>
+        <li><a href="#s4">5. Das Repository auf GitHub</a></li>
+        <li><a href="#s5">6. Marken</a></li>
+        <li><a href="#s6">7. Rechtsverletzungen melden</a></li>
         </ol>
       </nav>
       <div class="legal-content">
@@ -53,7 +54,7 @@
     <p class="lead">Hinweise zu Inhalten, Quellen und zur Meldung von Rechtsverletzungen (auch „DMCA“ / Notice and Takedown)</p>
 
     <div class="box">
-      <p><strong>Kurz gesagt:</strong> Muzic ist nur ein Player. Auf dieser Website und in unserem Repository liegt keine Musik und kein anderer fremder Inhalt. Songs kommen ausschließlich aus Quellen, die jeder Nutzer selbst hinzufügt und die von Dritten betrieben werden. Für die Inhalte einer Quelle ist allein ihr Betreiber verantwortlich.</p>
+      <p><strong>Kurz gesagt:</strong> Muzic ist ein Player. Auf dieser Website und in unserem Repository liegt keine Musik und kein anderer fremder Inhalt. Songs kommen aus Quellen, die jeder Nutzer selbst hinzufügt. Für die Inhalte einer Quelle ist ihr Betreiber verantwortlich. Drei Quellen schlägt Muzic selbst vor und betreibt sie auch: zwei mit gemeinfreier oder CC0-Musik (Wikimedia Commons, Musopen) und eine mit Musik von Audius, deren Rechte bei den Künstlern bleiben (Abschnitt 3).</p>
     </div>
 
     <h2 id="s1">1. Was Muzic bereitstellt – und was nicht</h2>
@@ -62,7 +63,7 @@
       <li>eigener Code und eigene Grafiken – <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">MIT-Lizenz</a>,</li>
       <li>Schriftart Open Sans – SIL Open Font License 1.1.</li>
     </ul>
-    <p><strong>Muzic hostet, speichert und verbreitet keine Musik, Videos, Cover oder sonstigen Werke Dritter.</strong> Es gibt keine voreingestellten Quellen, kein öffentliches Verzeichnis von Quellen und keine Empfehlungen für bestimmte Quellen. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
+    <p><strong>Muzic hostet und speichert keine Musik, Videos, Cover oder sonstigen Werke Dritter.</strong> Es gibt keine voreingestellten Quellen. Muzic schlägt nur die drei eigenen Quellen aus Abschnitt 3 vor; sie werden erst hinzugefügt, wenn ein Nutzer das ausdrücklich tut. Ein Verzeichnis fremder Quellen gibt es nicht. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
 
     <h2 id="s2">2. Quellen und ihre Betreiber</h2>
     <p>Eine Quelle ist ein eigenständiger Webdienst, den jemand anderes betreibt. Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; Muzic leitet dabei nichts über eigene Server.</p>
@@ -72,26 +73,36 @@
       <li>Muzic kann Inhalte einer Quelle weder entfernen noch sperren, weil sie nicht über Muzic laufen.</li>
     </ul>
 
-    <h2 id="s3">3. Private Quellen mit Passwort</h2>
+    <h2 id="s2b">3. Vorgeschlagene Quellen</h2>
+    <p>Der Betreiber von Muzic betreibt drei öffentliche Quellen, die Muzic vorschlägt. Ihr <a href="https://github.com/eierman324/Muzic/tree/main/sources/open" target="_blank" rel="noopener">Quellcode</a> liegt im Repository. Keine von ihnen speichert Musik: Sie suchen in einem öffentlichen Katalog und geben die Adresse der Audiodatei beim Katalog zurück. Die Musik lädt dein Browser direkt von dort.</p>
+    <ul>
+      <li><strong>Wikimedia Commons</strong> (<code>muzic-wikimedia.eierman.cc</code>) und <strong>Musopen</strong> (<code>muzic-musopen.eierman.cc</code>): nur Aufnahmen, die auf Wikimedia Commons als <strong>gemeinfrei</strong> (Public Domain) oder unter <strong>CC0</strong> gekennzeichnet sind. Alles mit anderen Lizenzen (z. B. CC BY, CC BY-SA) filtert die Quelle heraus. Jeder Titel verlinkt auf seine Seite bei Wikimedia Commons mit Urheber- und Lizenzangaben. Den Lizenzstatus übernimmt die Quelle aus den Angaben auf Wikimedia Commons; ist dort etwas falsch eingetragen, bitte melden (Abschnitt 7).</li>
+      <li><strong>Audius</strong> (<code>muzic-audius.eierman.cc</code>): <strong>nicht gemeinfrei</strong>. Die Rechte bleiben bei den Künstlern, die ihre Musik selbst auf Audius hochladen. Abgespielt wird über die öffentliche <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius-API</a>, die Audius ausdrücklich für fremde Apps anbietet, und nur, was dort frei abspielbar ist; gesperrte und kostenpflichtige Titel filtert die Quelle heraus. Es gelten die <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Nutzungsbedingungen von Audius</a>.</li>
+    </ul>
+
+    <h2 id="s3">4. Private Quellen mit Passwort</h2>
     <p>Quellen können mit einem Passwort geschützt werden. Diese Funktion ist für <strong>private Quellen</strong> gedacht, die jemand nur für sich selbst und seinen persönlichen Kreis betreibt (z. B. Familie und enge Freunde). Eine Wiedergabe innerhalb eines solchen persönlich verbundenen Kreises ist im Sinne des Urheberrechts nicht öffentlich (§ 15 Abs. 3 UrhG).</p>
     <p>Wer eine Quelle für einen größeren oder unbestimmten Personenkreis öffnet, stellt Inhalte öffentlich zur Verfügung und braucht dafür die entsprechenden Rechte – ein Passwort ändert daran nichts, wenn es breit geteilt wird.</p>
-    <p>Der Betreiber von Muzic betreibt selbst keine öffentliche Quelle. Eine eigene, passwortgeschützte Quelle nutzt er ausschließlich privat; sie wird nicht öffentlich angeboten oder beworben.</p>
+    <p>Außer den vorgeschlagenen Quellen aus Abschnitt 3 betreibt der Betreiber von Muzic keine öffentliche Quelle. Eine eigene, passwortgeschützte Quelle nutzt er ausschließlich privat; sie wird nicht öffentlich angeboten oder beworben.</p>
 
-    <h2 id="s4">4. Das Repository auf GitHub</h2>
+    <h2 id="s4">5. Das Repository auf GitHub</h2>
     <p>Das <a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Repository</a> enthält Quellcode, aber keine Inhalte:</p>
     <ul>
       <li>die Website (den Player),</li>
       <li>den offenen Standard, wie Quellen aufgebaut sein müssen,</li>
-      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong> und eine Quelle auf Basis von <strong>YouTube Music</strong>.</li>
+      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong>, eine Quelle auf Basis von <strong>YouTube Music</strong> und die Quellen für Wikimedia Commons, Musopen und Audius.</li>
     </ul>
     <p><strong>Software zu entwickeln und zu veröffentlichen ist etwas anderes, als Inhalte anzubieten.</strong> Die Software im Repository enthält keine Musik und stellt selbst keine Inhalte bereit. Erst wer sie installiert und als Quelle betreibt, bietet Inhalte an – und ist dafür verantwortlich.</p>
     <p>Die YouTube-Music-Quelle enthält insbesondere keinen eigenen Code zum Umgehen technischer Schutzmaßnahmen. Sie nutzt die etablierten, seit Jahren öffentlich auf GitHub verfügbaren Open-Source-Projekte <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> und <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a>. Diese sind nicht im Repository enthalten, sondern werden erst beim Installieren der Quelle von ihren eigenen Bezugsquellen geladen. Wer diese Quelle betreibt, muss außerdem die Nutzungsbedingungen von YouTube beachten; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen.</p>
 
-    <h2 id="s5">5. Marken</h2>
-    <p>Genannte Marken- und Produktnamen (z. B. YouTube, YouTube Music, GitHub) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; Muzic steht in keiner Verbindung zu diesen Unternehmen.</p>
+    <h2 id="s5">6. Marken</h2>
+    <p>Genannte Marken- und Produktnamen (z. B. YouTube, YouTube Music, GitHub, Wikimedia, Musopen, Audius) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; Muzic steht in keiner Verbindung zu diesen Unternehmen.</p>
 
-    <h2 id="s6">6. Rechtsverletzungen melden</h2>
-    <h3>Inhalte aus einer Quelle</h3>
+    <h2 id="s6">7. Rechtsverletzungen melden</h2>
+    <h3>Inhalte aus den vorgeschlagenen Quellen</h3>
+    <p>Wir haben keinen Einfluss auf einzelne Inhalte der Kataloge und können keine einzelnen Titel entfernen. Die Dateien liegen bei Wikimedia Commons bzw. Audius, und nur dort lassen sie sich löschen. Melde einen Titel deshalb bitte zuerst dort (bei Wikimedia Commons über die Seite der Datei, bei Audius wie in deren <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Nutzungsbedingungen</a> beschrieben).</p>
+    <p>Schreib uns außerdem an <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a> mit den unten genannten Angaben und dem Link zum Titel. Ist die Meldung berechtigt und der Titel noch abrufbar, nehmen wir die <strong>ganze betroffene Quelle</strong> vom Netz, bis der Katalog den Titel entfernt hat.</p>
+    <h3>Inhalte aus anderen Quellen</h3>
     <p>Wende dich bitte direkt an den Betreiber der Quelle (Kontakt siehe Abschnitt 2). Nur er kann die Inhalte entfernen.</p>
     <h3>Inhalte auf dieser Website oder im Repository</h3>
     <p>Wenn du meinst, dass die Website oder das Repository selbst deine Rechte verletzt, schreib bitte an <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a> mit:</p>
