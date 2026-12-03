@@ -338,11 +338,45 @@ function historyPanel(limit = 12) {
   return `<section class="panel ${all.length > limit ? "collapsed" : "flat"}"><div class="grid2">${html}</div>${all.length > limit ? moreBar(all.length - limit) : ""}</section>`;
 }
 
+// Vorgeschlagene Quellen mit Ein-Klick-Hinzufügen. Nie automatisch: erst der Klick fügt sie hinzu.
+async function showSuggestions(el, onAdded) {
+  const list = await S.suggestions();
+  if (!el?.isConnected) return;
+  el.innerHTML = list.length
+    ? `<h4 class="colhead">Vorgeschlagene Quellen</h4>
+    <p class="lead small">Diese Quellen betreibt Muzic selbst. Du kannst sie wie jede andere Quelle jederzeit wieder entfernen.</p>
+    <div class="srclist">${list
+      .map(
+        (x) => `<div class="sugcard">
+      <div class="sinfo"><b>${esc(x.name)}</b><small class="ell">${esc(x.url)}</small><small class="desc">${esc(x.what)}</small>
+        <div class="feats"><span>${esc(x.license)}</span><span>${esc(x.formats)}</span></div></div>
+      <button class="cta" data-sugg="${esc(x.url)}">${icon("add")}Hinzufügen</button>
+    </div>`
+      )
+      .join("")}</div>`
+    : "";
+  el.onclick = async (e) => {
+    const b = e.target.closest("[data-sugg]");
+    if (!b) return;
+    b.disabled = true;
+    try {
+      const src = await S.add(b.dataset.sugg);
+      toast(`„${src.name}“ hinzugefügt`);
+      onAdded(src);
+    } catch (err) {
+      toast(err.message);
+      b.disabled = false;
+    }
+  };
+}
+
 function welcome() {
+  queueMicrotask(() => showSuggestions($("welcomeSugg"), route));
   return `<section class="welcome">
     <h1>Willkommen bei Muzic</h1>
-    <p>Muzic bringt selbst keine Musik mit. Die Songs kommen aus <b>Quellen</b>, die du hinzufügst – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.</p>
-    <div class="btnrow"><a class="cta" href="#/sources">${icon("add")}Quelle hinzufügen</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}Eigene Quelle erstellen</a></div>
+    <p>Die Songs kommen aus <b>Quellen</b>. Zum Start kannst du mit einem Klick eine der vorgeschlagenen Quellen hinzufügen. Oder du fügst eigene Quellen oder Quellen von anderen hinzu; die betreibt dann jemand anderes, der für ihre Inhalte verantwortlich ist.</p>
+    <div class="btnrow"><a class="cta ghost" href="#/sources">${icon("add")}Andere Quelle hinzufügen</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}Eigene Quelle erstellen</a></div>
+    <div id="welcomeSugg"></div>
   </section>
   ${lib.history.length ? `<div class="sh"><h2>Zuletzt gehört</h2></div>${historyPanel()}` : ""}`;
 }
@@ -550,7 +584,7 @@ function pageSources() {
   const m = S.mode();
   view.innerHTML = `<section class="block srcpage">
     <div class="sh" style="margin-top:0"><h2>Quellen</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">Eigene Quelle erstellen</a></div>
-    <p class="lead">Muzic bringt selbst keine Musik mit. Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der allein für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
+    <p class="lead">Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
     <form class="addsrc" id="addSrc" autocomplete="off">
       <input id="srcUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://quelle.example.org" required>
       <input id="srcPw" type="password" placeholder="Passwort" hidden autocomplete="new-password">
@@ -559,6 +593,7 @@ function pageSources() {
     <div class="srcmsg" id="srcMsg"></div>
     <h4 class="colhead">Deine Quellen <small>oben = bevorzugt, per Ziehen sortieren</small></h4>
     <div class="srclist" id="srcList"></div>
+    <div id="srcSugg"></div>
     <h4 class="colhead">Welche Quelle beim Abspielen?</h4>
     <div class="modes" id="modes">
       ${[
@@ -573,6 +608,13 @@ function pageSources() {
   </section>`;
   renderSourceList();
   S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
+  const sugg = () =>
+    showSuggestions($("srcSugg"), (src) => {
+      renderSourceList();
+      sugg();
+      S.check(src).then(renderSourceList);
+    });
+  sugg();
 
   const msg = (t, bad = false) => {
     $("srcMsg").textContent = t;
@@ -590,6 +632,7 @@ function pageSources() {
       $("srcPw").value = "";
       $("srcPw").hidden = true;
       renderSourceList();
+      sugg();
       S.check(src).then(renderSourceList);
     } catch (err) {
       if (err.needsPassword) {
@@ -620,6 +663,7 @@ function pageSources() {
     else if (b.dataset.sact === "remove") {
       if (!confirm(`Quelle „${s.name}“ entfernen?`)) return;
       S.remove(id);
+      sugg();
     } else if (b.dataset.sact === "pw") {
       const pw = prompt(`Passwort für „${s.name}“`);
       if (pw == null) return;
@@ -872,7 +916,8 @@ function renderSearchIdle() {
   sItems = [];
   sActive = -1;
   if (!S.active().length) {
-    sres.innerHTML = `<div class="sempty"><b>Keine Quelle aktiv</b>Füge zuerst unter <a href="#/sources" data-sclose>Quellen</a> eine Quelle hinzu.</div>`;
+    sres.innerHTML = `<div class="sempty"><b>Keine Quelle aktiv</b>Füge zuerst eine Quelle hinzu, unten mit einem Klick oder unter <a href="#/sources" data-sclose>Quellen</a>.</div><div class="ssugg" id="sSugg"></div>`;
+    showSuggestions($("sSugg"), route);
     return;
   }
   const recent = lib.history.slice(0, 5).map((h) => h.item);

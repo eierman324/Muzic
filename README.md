@@ -1,6 +1,8 @@
 # Muzic
 
-Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. Die Songs kommen aus **Quellen**, die jeder selbst hinzufügt – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist allein für ihre Inhalte verantwortlich.
+Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. Die Songs kommen aus **Quellen**, die jeder selbst hinzufügt – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.
+
+Zum Start schlägt Muzic drei eigene, öffentliche Quellen vor ([`sources/open/`](sources/open/)): Wikimedia Commons und Musopen (gemeinfrei/CC0) sowie Audius (Rechte bei den Künstlern). Hinzugefügt werden sie nur per Klick, danach sind sie ganz normale Quellen. Die Liste steht in [`web/suggested-sources.json`](web/suggested-sources.json).
 
 - **Mehrere Quellen gleichzeitig:** Suchergebnisse werden zusammengeführt, doppelte Songs nur einmal angezeigt.
 - **Rangfolge per Drag & Drop:** Welche Quelle bevorzugt wird, legst du selbst fest.

@@ -139,6 +139,15 @@ export async function add(url, password) {
   return src;
 }
 
+// Vorgeschlagene Quellen (suggested-sources.json): nur angezeigt, hinzugefügt wird erst per Klick
+let suggested;
+export async function suggestions() {
+  suggested ||= fetch("suggested-sources.json", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : []))
+    .catch(() => []);
+  return (await suggested).filter((x) => !list.some((s) => s.url === x.url));
+}
+
 export function remove(id) {
   list = list.filter((s) => s.id !== id);
   changed();

@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://muzic-wikimedia.eierman.cc/",
+    "name": "Wikimedia Commons",
+    "what": "Klassik, Volkslieder und historische Aufnahmen von Wikimedia Commons",
+    "license": "gemeinfrei / CC0",
+    "formats": "FLAC, Ogg, MP3"
+  },
+  {
+    "url": "https://muzic-musopen.eierman.cc/",
+    "name": "Musopen",
+    "what": "Studio-Aufnahmen klassischer Musik der gemeinnützigen Organisation Musopen",
+    "license": "gemeinfrei / CC0",
+    "formats": "FLAC, Ogg, MP3"
+  },
+  {
+    "url": "https://muzic-audius.eierman.cc/",
+    "name": "Audius",
+    "what": "Aktuelle Musik unabhängiger Künstler über die offene Audius-API",
+    "license": "nicht gemeinfrei, Rechte bei den Künstlern",
+    "formats": "MP3 320k"
+  }
+]
