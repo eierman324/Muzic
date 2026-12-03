@@ -17,6 +17,7 @@ Zum Start schlägt Muzic drei eigene, öffentliche Quellen vor ([`sources/open/`
 | [`web/`](web/) | Die Website (statisch, kein Build-Schritt). Wird per GitHub Pages unter https://muzic.eierman.cc veröffentlicht. |
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **Der Standard:** wie eine Quelle aussehen muss |
 | [`sources/`](sources/) | Fertige Quellen zum Selbsthosten und Anleitung zum Erstellen eigener Quellen |
+| [`sources/open/`](sources/open/) | Quellen für Wikimedia Commons und Musopen (gemeinfrei/CC0) sowie Audius (Cloudflare Workers) |
 | [`sources/youtube-music/`](sources/youtube-music/) | Quelle für YouTube Music (yt-dlp + bgutil, Docker) |
 | [`sources/library/`](sources/library/) | Quelle für eigene Audiodateien (Node, keine Abhängigkeiten) |
 

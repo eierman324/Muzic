@@ -1,0 +1,21 @@
+# Ein Code, drei Worker unter muzic-wikimedia/-musopen/-audius.eierman.cc. Deploy: npx wrangler deploy --env commons (bzw. musopen, audius)
+name = "muzic-open"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+# vars werden nicht vererbt, deshalb CONTACT in jedem env
+
+[env.commons]
+name = "muzic-commons"
+vars = { CATALOG = "commons", CONTACT = "https://muzic.eierman.cc/impressum.html" }
+routes = [{ pattern = "muzic-wikimedia.eierman.cc", custom_domain = true }]
+
+[env.musopen]
+name = "muzic-musopen"
+vars = { CATALOG = "musopen", CONTACT = "https://muzic.eierman.cc/impressum.html" }
+routes = [{ pattern = "muzic-musopen.eierman.cc", custom_domain = true }]
+
+[env.audius]
+name = "muzic-audius"
+vars = { CATALOG = "audius", CONTACT = "https://muzic.eierman.cc/impressum.html" }
+routes = [{ pattern = "muzic-audius.eierman.cc", custom_domain = true }]

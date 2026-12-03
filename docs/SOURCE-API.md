@@ -70,7 +70,7 @@ Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
 }
 ```
 Pflicht: `id`, `type`, `title`, `artists` (mind. ein Eintrag mit `name`), `duration`.
-Optional: `album`, `cover`, `explicit`, `isrc`, `ytId`. Die optionalen IDs machen den Abgleich zwischen Quellen genauer (Abschnitt 7).
+Optional: `album`, `cover`, `explicit`, `isrc`, `ytId`, `license`, `origin`. Die optionalen IDs machen den Abgleich zwischen Quellen genauer (Abschnitt 7). `license` nennt die Lizenz des Titels als Kurzform (z. B. `"PD"`, `"CC0"`), `origin` verlinkt die Seite des Titels beim Katalog, aus dem er stammt.
 
 ### Album
 ```json
