@@ -225,8 +225,10 @@ function checkSig(id, exp, sig) {
 
 function baseUrl(req) {
   if (PUBLIC_URL) return PUBLIC_URL;
-  const proto = (req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
   const host = (req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  // Ohne Proxy-Header: lokal (z. B. aus der Desktop-App) http, sonst https
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+  const proto = (req.headers["x-forwarded-proto"] || (local ? "http" : "https")).split(",")[0].trim();
   return `${proto}://${host}`;
 }
 

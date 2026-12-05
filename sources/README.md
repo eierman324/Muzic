@@ -6,6 +6,10 @@ Eine Quelle ist ein kleiner Webdienst, der die [Muzic Source API](../docs/SOURCE
 
 ## Eine Quelle betreiben
 
+**Am einfachsten:** In der Muzic-Desktop-App unter „Meine Quelle“ → „Quellen aus dem Repo“ startet jede Quelle hier mit einem Klick, ohne Docker, Node oder Cloudflare-Konto. Ein Schalter macht sie über einen Cloudflare-Tunnel auch von unterwegs erreichbar.
+
+Von Hand:
+
 1. **Quelle wählen** (oder eine eigene erstellen, siehe Checkliste unten)
    - [`library/`](library/) – deine eigenen Audiodateien plus eine `library.json`. Ein einzelnes Node-Skript ohne Abhängigkeiten. Auch ein guter Startpunkt, um den Standard zu verstehen und eine eigene Quelle zu erstellen.
    - [`open/`](open/) – drei Quellen ohne eigenen Server, jede als Cloudflare Worker: **Wikimedia Commons** und **Musopen** (nur gemeinfreie und CC0-Musik) sowie **Audius** (aktuelle Musik über die offene Audius-API, nicht gemeinfrei).

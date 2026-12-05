@@ -1,0 +1,15 @@
+[package]
+name = "muzic-os"
+description = "Muzic: Medientasten/Now-Playing (Windows SMTC, macOS, Linux MPRIS) und Tray-Symbol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+souvlaki = "0.9"
+
+# Tray-Symbol vorerst unter Windows und macOS (unter Linux bräuchte es GTK).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = "0.28"

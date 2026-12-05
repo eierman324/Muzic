@@ -1,0 +1,60 @@
+[package]
+name = "muzic-app"
+description = "Muzic – native Desktop-App"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "muzic"
+path = "src/main.rs"
+
+[dependencies]
+gpui-kit.workspace = true
+http_client = { package = "gpui-pre-http-client", version = "=0.3.15" }
+muzic-core = { path = "../muzic-core" }
+muzic-player = { path = "../muzic-player" }
+muzic-host = { path = "../muzic-host" }
+muzic-os = { path = "../muzic-os" }
+raw-window-handle = "0.6"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
+futures = "0.3"
+async-channel = "2"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Installer: `cargo packager --release` im Ordner desktop/crates/muzic-app.
+# Vorher die Laufzeit-Dateien holen: scripts/fetch-vendor.ps1 bzw. scripts/fetch-vendor.sh.
+# Alles in desktop/vendor/ (libmpv, cloudflared) wird mitgeliefert.
+[package.metadata.packager]
+productName = "Muzic"
+identifier = "cc.eierman.muzic"
+category = "Music"
+description = "Muzic – Musik aus vielen Quellen, nativ und sparsam"
+homepage = "https://github.com/eierman324/Muzic"
+authors = ["eierman324"]
+outDir = "../../target/packages"
+beforePackagingCommand = "cargo build --release -p muzic-app"
+binaries = [{ path = "muzic", main = true }]
+binariesDir = "../../target/release"
+icons = ["../../assets/icon-32.png", "../../assets/icon-128.png", "../../assets/icon-256.png", "../../assets/icon-512.png"]
+# vendor/: libmpv (Windows), cloudflared, deno, yt-dlp (+ Plugin), bgutil-Server.
+# Dazu der JS-Code der Repo-Quellen, den Deno zur Laufzeit ausführt.
+resources = [
+  "../../vendor/*",
+  { src = "../../runtime", target = "runtime" },
+  { src = "../../../sources/open/src", target = "sources/open/src" },
+  { src = "../../../sources/youtube-music/server", target = "sources/youtube-music/server" },
+  { src = "../../../sources/youtube-music/package.json", target = "sources/youtube-music/package.json" },
+]
+licenseFile = "../../../LICENSE"
+
+[package.metadata.packager.deb]
+depends = ["libmpv2 | libmpv1"]
+
+[package.metadata.packager.macos]
+minimumSystemVersion = "11.0"

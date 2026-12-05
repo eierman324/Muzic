@@ -1,0 +1,429 @@
+//! Internes Format für die Oberfläche (Desktop und später Mobile).
+//! Entspricht dem, was `web/sources.js` aus den Antworten der Quellen macht.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::api::{Format, RawItem};
+use crate::matching::Matchable;
+
+/// Wie der Player die Quelle für einen Song wählt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// Höchste Quelle in der Rangfolge.
+    #[default]
+    Rank,
+    /// Wer zuerst Audio liefert.
+    Fast,
+    /// Beste Qualität (verlustfrei > hohe Bitrate).
+    Quality,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Rank, Mode::Fast, Mode::Quality];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Mode::Rank => "Rangfolge",
+            Mode::Fast => "Schnellste Quelle",
+            Mode::Quality => "Beste Qualität",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Auth {
+    #[default]
+    None,
+    Password,
+}
+
+/// Eine hinzugefügte Quelle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceConfig {
+    pub id: String,
+    /// Basis-URL, endet immer mit `/`.
+    pub url: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
+    #[serde(default)]
+    pub auth: Auth,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    pub enabled: bool,
+    #[serde(default)]
+    pub features: Vec<String>,
+    #[serde(default)]
+    pub formats: Vec<Format>,
+}
+
+impl SourceConfig {
+    pub fn has(&self, feature: &str) -> bool {
+        self.features.iter().any(|f| f == feature)
+    }
+
+    /// Kurzname für Kennzeichen in Listen (max. 6 Zeichen).
+    pub fn short_name(&self) -> String {
+        if let Some(s) = self.short.as_deref().filter(|s| !s.is_empty()) {
+            return s.to_string();
+        }
+        let caps: String = self.name.chars().filter(|c| c.is_uppercase()).collect();
+        let n = caps.chars().count();
+        if (2..=4).contains(&n) {
+            return caps;
+        }
+        let words: Vec<&str> = self.name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        if words.len() >= 2 {
+            return words.iter().take(3).filter_map(|w| w.chars().next()).flat_map(char::to_uppercase).collect();
+        }
+        self.name.chars().take(6).collect()
+    }
+}
+
+/// Status einer Quelle nach `check`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SourceStatus {
+    Ok { ms: u64 },
+    Failed(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RefKind {
+    Album,
+    Artist,
+    Playlist,
+}
+
+impl RefKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RefKind::Album => "album",
+            RefKind::Artist => "artist",
+            RefKind::Playlist => "playlist",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "album" => Some(RefKind::Album),
+            "artist" => Some(RefKind::Artist),
+            "playlist" => Some(RefKind::Playlist),
+            _ => None,
+        }
+    }
+}
+
+/// Verweis auf eine Album-, Künstler- oder Playlist-Seite einer Quelle.
+/// Als Text: `typ~quellId~id` (wie in der Web-App).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Ref {
+    pub kind: RefKind,
+    pub src: String,
+    pub id: String,
+}
+
+impl Ref {
+    pub fn parse(s: &str) -> Option<Self> {
+        let mut parts = s.splitn(3, '~');
+        let kind = RefKind::parse(parts.next()?)?;
+        let src = parts.next()?.to_string();
+        let id = parts.next()?.to_string();
+        Some(Ref { kind, src, id })
+    }
+}
+
+impl fmt::Display for Ref {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}~{}~{}", self.kind.as_str(), self.src, self.id)
+    }
+}
+
+/// Fundstelle eines Songs in einer Quelle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Alt {
+    pub src: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Link {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#ref: Option<Ref>,
+}
+
+/// Ein Song, ggf. zusammengeführt aus mehreren Quellen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Song {
+    /// `quellId~trackId` der ersten Fundstelle.
+    pub key: String,
+    pub title: String,
+    pub artists: Vec<Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<Link>,
+    /// Dauer in Sekunden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dur: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<String>,
+    #[serde(default)]
+    pub explicit: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isrc: Option<String>,
+    #[serde(default, rename = "ytId", skip_serializing_if = "Option::is_none")]
+    pub yt_id: Option<String>,
+    pub alts: Vec<Alt>,
+}
+
+impl Song {
+    pub fn from_raw(src: &SourceConfig, t: &RawItem) -> Option<Song> {
+        let id = t.id.clone()?;
+        let title = t.title.clone().filter(|s| !s.is_empty())?;
+        let artists = t
+            .artists
+            .iter()
+            .filter_map(|a| {
+                Some(Link {
+                    name: a.name.clone().filter(|n| !n.is_empty())?,
+                    r#ref: a.id.clone().map(|id| Ref { kind: RefKind::Artist, src: src.id.clone(), id }),
+                })
+            })
+            .collect();
+        let album = t.album.as_ref().and_then(|al| {
+            Some(Link {
+                name: al.title.clone()?,
+                r#ref: al.id.clone().map(|id| Ref { kind: RefKind::Album, src: src.id.clone(), id }),
+            })
+        });
+        Some(Song {
+            key: format!("{}~{}", src.id, id),
+            title,
+            artists,
+            album,
+            dur: t.duration.filter(|d| *d > 0.0),
+            thumb: t.cover.clone().filter(|s| !s.is_empty()),
+            explicit: t.explicit.unwrap_or(false),
+            isrc: t.isrc.clone().filter(|s| !s.is_empty()),
+            yt_id: t.yt_id.clone().filter(|s| !s.is_empty()),
+            alts: vec![Alt { src: src.id.clone(), id }],
+        })
+    }
+
+    /// Künstler als Text, z. B. „Daft Punk, Pharrell Williams“.
+    pub fn subtitle(&self) -> String {
+        self.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
+    }
+
+    /// Dauer als `m:ss` bzw. `h:mm:ss`.
+    pub fn duration_text(&self) -> Option<String> {
+        self.dur.map(fmt_duration)
+    }
+}
+
+impl Matchable for Song {
+    fn title(&self) -> &str {
+        &self.title
+    }
+    fn primary_artist(&self) -> &str {
+        self.artists.first().map(|a| a.name.as_str()).unwrap_or("")
+    }
+    fn duration(&self) -> Option<f64> {
+        self.dur
+    }
+    fn isrc(&self) -> Option<&str> {
+        self.isrc.as_deref()
+    }
+    fn yt_id(&self) -> Option<&str> {
+        self.yt_id.as_deref()
+    }
+}
+
+impl Matchable for RawItem {
+    fn title(&self) -> &str {
+        self.title.as_deref().unwrap_or("")
+    }
+    fn primary_artist(&self) -> &str {
+        self.artists.first().and_then(|a| a.name.as_deref()).unwrap_or("")
+    }
+    fn duration(&self) -> Option<f64> {
+        self.duration
+    }
+    fn isrc(&self) -> Option<&str> {
+        self.isrc.as_deref()
+    }
+    fn yt_id(&self) -> Option<&str> {
+        self.yt_id.as_deref()
+    }
+}
+
+pub fn fmt_duration(secs: f64) -> String {
+    let s = secs.max(0.0).round() as u64;
+    let (h, m, ss) = (s / 3600, (s % 3600) / 60, s % 60);
+    if h > 0 { format!("{h}:{m:02}:{ss:02}") } else { format!("{m}:{ss:02}") }
+}
+
+/// Kachel für Album, Künstler oder Playlist.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Card {
+    pub r#ref: Ref,
+    pub title: String,
+    pub subtitle: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<String>,
+}
+
+impl Card {
+    pub fn label(&self) -> &'static str {
+        match self.r#ref.kind {
+            RefKind::Album => "Album",
+            RefKind::Artist => "Künstler",
+            RefKind::Playlist => "Playlist",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Item {
+    Song(Song),
+    Card(Card),
+}
+
+impl Item {
+    pub fn from_raw(src: &SourceConfig, x: &RawItem) -> Option<Item> {
+        let id = x.id.clone()?;
+        let mk = |kind| Ref { kind, src: src.id.clone(), id: id.clone() };
+        let artists = || x.artists.iter().filter_map(|a| a.name.clone()).collect::<Vec<_>>().join(", ");
+        match x.kind.as_deref()? {
+            "track" => Song::from_raw(src, x).map(Item::Song),
+            "album" => Some(Item::Card(Card {
+                r#ref: mk(RefKind::Album),
+                title: x.title.clone()?,
+                subtitle: [artists(), x.year.map(|y| (y as i64).to_string()).unwrap_or_default()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" • "),
+                thumb: x.cover.clone(),
+            })),
+            "playlist" => Some(Item::Card(Card {
+                r#ref: mk(RefKind::Playlist),
+                title: x.title.clone()?,
+                subtitle: x.subtitle.clone().unwrap_or_default(),
+                thumb: x.cover.clone(),
+            })),
+            "artist" => Some(Item::Card(Card {
+                r#ref: mk(RefKind::Artist),
+                title: x.name.clone()?,
+                subtitle: String::new(),
+                thumb: x.cover.clone(),
+            })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    /// Songliste
+    List,
+    /// Kacheln nebeneinander
+    Carousel,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Section {
+    pub title: String,
+    pub items: Vec<Item>,
+    pub layout: Layout,
+    /// Quelle, aus der die Sektion stammt (bei Start-/Künstlerseiten).
+    pub src: Option<String>,
+}
+
+impl Section {
+    pub fn from_items(title: String, items: Vec<Item>, src: Option<String>) -> Section {
+        let songs = items.iter().filter(|i| matches!(i, Item::Song(_))).count();
+        let layout = if songs * 2 > items.len() { Layout::List } else { Layout::Carousel };
+        Section { title, items, layout, src }
+    }
+}
+
+/// Kopf einer Album-, Künstler- oder Playlist-Seite.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrowseHeader {
+    pub title: String,
+    pub subtitle: String,
+    pub artists: Vec<Link>,
+    pub thumb: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrowsePage {
+    pub kind: RefKind,
+    pub src: String,
+    pub header: BrowseHeader,
+    pub sections: Vec<Section>,
+}
+
+/// Ergebnis von `resolve`: was der Player abspielen soll.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stream {
+    pub url: String,
+    pub mime: Option<String>,
+    pub codec: Option<String>,
+    pub bitrate: Option<f64>,
+    pub expires: Option<f64>,
+    pub src: String,
+    pub src_name: String,
+    pub id: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn src(name: &str, short: Option<&str>) -> SourceConfig {
+        SourceConfig {
+            id: "s1".into(),
+            url: "https://x/".into(),
+            name: name.into(),
+            short: short.map(Into::into),
+            description: None,
+            contact: None,
+            auth: Auth::None,
+            password: None,
+            enabled: true,
+            features: vec![],
+            formats: vec![],
+        }
+    }
+
+    #[test]
+    fn short_names() {
+        assert_eq!(src("YouTube Music", None).short_name(), "YTM");
+        assert_eq!(src("x", Some("ABC")).short_name(), "ABC");
+        assert_eq!(src("wikimedia commons", None).short_name(), "WC");
+        assert_eq!(src("Bibliothek", None).short_name(), "Biblio");
+    }
+
+    #[test]
+    fn refs_roundtrip() {
+        let r = Ref::parse("album~s1~a~b").unwrap();
+        assert_eq!(r.id, "a~b");
+        assert_eq!(r.to_string(), "album~s1~a~b");
+        assert!(Ref::parse("song~s1~x").is_none());
+    }
+
+    #[test]
+    fn durations() {
+        assert_eq!(fmt_duration(429.0), "7:09");
+        assert_eq!(fmt_duration(3725.0), "1:02:05");
+    }
+}

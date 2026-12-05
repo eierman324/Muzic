@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/muzic-core", "crates/muzic-player", "crates/muzic-host", "crates/muzic-os", "crates/muzic-app"]
+default-members = ["crates/muzic-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/eierman324/Muzic"
+
+[workspace.dependencies]
+# gpui-kit pins the exact GPUI snapshot it was built against.
+gpui-kit = "=0.12.0"
+
+# Kleine, schnelle Release-Binary mit wenig Speicherbedarf.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+# GPUI im Debug-Build optimiert, sonst ruckelt die UI beim Entwickeln.
+[profile.dev.package."gpui-pre"]
+opt-level = 3

@@ -1,0 +1,245 @@
+//! JSON-Objekte der Muzic Source API v1 (docs/SOURCE-API.md), so wie sie
+//! über die Leitung kommen. Bewusst nachsichtig: unbekannte Felder werden
+//! ignoriert, fehlende optionale Felder sind `None`, IDs dürfen auch Zahlen sein.
+
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// Akzeptiert String oder Zahl und macht immer einen String daraus.
+fn de_opt_id<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(match v {
+        Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
+        Some(serde_json::Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+/// Zahl oder `null`/fehlend/Unsinn → Option<f64>.
+fn de_opt_num<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(v.and_then(|v| v.as_f64()).filter(|n| n.is_finite()))
+}
+
+/// Liste, die bei `null` oder falschem Typ leer wird statt zu scheitern.
+fn de_lenient_vec<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(match v {
+        Some(serde_json::Value::Array(items)) => items.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect(),
+        _ => Vec::new(),
+    })
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Manifest {
+    pub muzic: Option<serde_json::Value>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub short: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub auth: Option<String>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub features: Vec<String>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub formats: Vec<Format>,
+    #[serde(default)]
+    pub contact: Option<String>,
+}
+
+impl Manifest {
+    pub fn version(&self) -> Option<i64> {
+        self.muzic.as_ref().and_then(|v| v.as_i64())
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Format {
+    #[serde(default)]
+    pub codec: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_num")]
+    pub bitrate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ArtistRef {
+    #[serde(default, deserialize_with = "de_opt_id")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AlbumRef {
+    #[serde(default, deserialize_with = "de_opt_id")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// Ein beliebiges Objekt (Track, Album, Artist, Playlist). Welche Felder
+/// gelten, hängt von `kind` ab.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RawItem {
+    #[serde(default, deserialize_with = "de_opt_id")]
+    pub id: Option<String>,
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub artists: Vec<ArtistRef>,
+    #[serde(default)]
+    pub album: Option<AlbumRef>,
+    #[serde(default, deserialize_with = "de_opt_num")]
+    pub duration: Option<f64>,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub explicit: Option<bool>,
+    #[serde(default)]
+    pub isrc: Option<String>,
+    #[serde(default, rename = "ytId")]
+    pub yt_id: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_num")]
+    pub year: Option<f64>,
+    #[serde(default)]
+    pub license: Option<String>,
+    #[serde(default)]
+    pub origin: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RawSection {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub items: Vec<RawItem>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct SearchResponse {
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub tracks: Vec<RawItem>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub albums: Vec<RawItem>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub artists: Vec<RawItem>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub playlists: Vec<RawItem>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct TrackResponse {
+    #[serde(default)]
+    pub track: Option<RawItem>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub formats: Vec<Format>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct StreamResponse {
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub mime: Option<String>,
+    #[serde(default)]
+    pub codec: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_num")]
+    pub bitrate: Option<f64>,
+    #[serde(default, deserialize_with = "de_opt_num")]
+    pub expires: Option<f64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct SectionsResponse {
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub sections: Vec<RawSection>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct SuggestResponse {
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub suggestions: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct TracksResponse {
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub tracks: Vec<RawItem>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct BrowseResponse {
+    #[serde(default)]
+    pub album: Option<RawItem>,
+    #[serde(default)]
+    pub artist: Option<RawItem>,
+    #[serde(default)]
+    pub playlist: Option<RawItem>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub tracks: Vec<RawItem>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub sections: Vec<RawSection>,
+}
+
+/// Ein Eintrag für `POST /lookup`.
+#[derive(Debug, Clone, Serialize)]
+pub struct LookupQuery {
+    pub title: String,
+    pub artists: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub isrc: Option<String>,
+    #[serde(rename = "ytId", skip_serializing_if = "Option::is_none")]
+    pub yt_id: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct LookupResponse {
+    /// `null`-Einträge bleiben als `None` erhalten, damit die Reihenfolge stimmt.
+    #[serde(default)]
+    pub results: Vec<Option<serde_json::Value>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct ErrorBody {
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lenient_parsing() {
+        let r: SearchResponse = serde_json::from_str(
+            r#"{"tracks":[{"id":5,"type":"track","title":"A","artists":[{"name":"X"}],"duration":"bad"},42,{"id":"b"}],"albums":null,"extra":1}"#,
+        )
+        .unwrap();
+        assert_eq!(r.tracks.len(), 2);
+        assert_eq!(r.tracks[0].id.as_deref(), Some("5"));
+        assert_eq!(r.tracks[0].duration, None);
+        assert!(r.albums.is_empty());
+    }
+
+    #[test]
+    fn lookup_keeps_nulls() {
+        let r: LookupResponse = serde_json::from_str(r#"{"results":[{"id":"a"},null]}"#).unwrap();
+        assert_eq!(r.results.len(), 2);
+        assert!(r.results[1].is_none());
+    }
+}
