@@ -26,7 +26,8 @@ jobs:
       - run: node sources/sync-shared.mjs --check
       # Every source from sources.json, so a new one is tested without editing this file
       - id: list
-        run: echo "sources=$(node -e 'console.log(JSON.stringify(require("./sources/sources.json").map(s => ({ source: s.id, cloudflare: s.cloudflare }))))')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "sources=$(node -e 'console.log(JSON.stringify(require("./sources/sources.json").map(s => ({ source: s.id, cloudflare: s.cloudflare }))))')" >> "$GITHUB_OUTPUT"
 
   test:
     needs: shared
