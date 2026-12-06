@@ -408,6 +408,7 @@ async function pageHome() {
   const recent = lib.history.map((h) => h.item).filter((t) => t.key && !seen.has(t.key) && seen.add(t.key)).slice(0, 20);
   const nothing = !secs.length;
 
+  // Order: hero, carousels, top artists, then the song lists
   view.innerHTML = `
     ${
       heroItems.length
@@ -427,13 +428,14 @@ async function pageHome() {
         : ""
     }
     ${nothing ? `<section class="welcome"><h1>Deine Quellen haben keine Startseite</h1><p>Nutze die Suche oben, um Songs zu finden.</p></section>` : ""}
+    ${recent.length ? carousel({ title: "Weiterhören", items: recent }, false, { href: "#/library/history", text: "Verlauf" }) : ""}
+    ${rest.map((s) => carousel(s)).join("")}
+    ${topItems.length ? `${sectionHead(artistSec.title)}${topList(topItems, trendFromSongs ? 1 : 11)}` : ""}
+    ${trend.length ? ranked({ title: "Angesagt", items: trend }) : ""}
     <section class="block">
       <div class="tabs" id="homeTabs">${tabs.map((t, i) => `<button class="${i === 0 ? "on" : ""}" data-tab="${i}">${esc(t.title)}</button>`).join("")}</div>
       <div id="tabBody">${tabs[0].html()}</div>
     </section>
-    ${trend.length ? ranked({ title: "Angesagt", items: trend }) : ""}
-    ${recent.length ? carousel({ title: "Weiterhören", items: recent }, false, { href: "#/library/history", text: "Verlauf" }) : ""}
-    ${rest.slice(0, 2).map((s) => carousel(s)).join("")}
     ${
       playlistSec || lib.songs.length
         ? `<div class="cols">
@@ -459,9 +461,7 @@ async function pageHome() {
       </div>
     </div>`
         : ""
-    }
-    ${topItems.length ? `${sectionHead(artistSec.title)}${topList(topItems, trendFromSongs ? 1 : 11)}` : ""}
-    ${rest.slice(2).map((s) => carousel(s)).join("")}`;
+    }`;
 
   $("homeTabs").onclick = (e) => {
     const b = e.target.closest("[data-tab]");

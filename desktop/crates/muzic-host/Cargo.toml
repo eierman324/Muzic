@@ -9,6 +9,11 @@ publish = false
 
 [dependencies]
 muzic-core = { path = "../muzic-core" }
+# The repo sources (sources/<name>/<name>.rs), served in-process.
+muzic-source-commons = { path = "../../../sources/commons" }
+muzic-source-musopen = { path = "../../../sources/musopen" }
+muzic-source-audius = { path = "../../../sources/audius" }
+muzic-source-youtube-music = { path = "../../../sources/youtube-music" }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "process", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }

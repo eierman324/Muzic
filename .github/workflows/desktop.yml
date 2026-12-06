@@ -3,10 +3,10 @@ name: Desktop-App
 on:
   push:
     branches: [main]
-    paths: ["desktop/**", "sources/open/**", "sources/youtube-music/**", "web/suggested-sources.json", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "sources/**", "web/suggested-sources.json", ".github/workflows/desktop.yml"]
     tags: ["desktop-v*"]
   pull_request:
-    paths: ["desktop/**", "sources/open/**", "sources/youtube-music/**", "web/suggested-sources.json", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "sources/**", "web/suggested-sources.json", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,20 @@
+# Muzic source "Wikimedia Commons" as a Cloudflare Worker, built from commons.rs.
+# Deploy: npx wrangler deploy (needs Rust) or the "Deploy to Cloudflare" button in the README.
+name = "muzic-commons"
+main = "build/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[build]
+command = "cargo install -q \"worker-build@^0.9\" && worker-build --release"
+
+# Optional, change after deploying under Settings > Variables:
+# SOURCE_NAME, SOURCE_SHORT, SOURCE_CONTACT; password as a secret: npx wrangler secret put SOURCE_PASSWORD
+[vars]
+SOURCE_CONTACT = ""
+
+# The instance at muzic-wikimedia.eierman.cc (GitHub Action: wrangler deploy --env eierman)
+[env.eierman]
+name = "muzic-commons"
+routes = [{ pattern = "muzic-wikimedia.eierman.cc", custom_domain = true }]
+vars = { SOURCE_CONTACT = "https://muzic.eierman.cc/impressum.html" }

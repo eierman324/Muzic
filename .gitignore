@@ -4,3 +4,5 @@ node_modules/
 .wrangler/
 desktop/target/
 desktop/vendor/
+sources/*/target/
+sources/*/build/

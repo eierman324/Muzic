@@ -1,0 +1,62 @@
+name: Quellen
+
+on:
+  push:
+    branches: [main]
+    paths: ["sources/**", ".github/workflows/sources.yml"]
+  pull_request:
+    paths: ["sources/**", ".github/workflows/sources.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The SHARED block and the dependencies must be identical in every source.
+  shared:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node sources/sync-shared.mjs --check
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [commons, musopen, audius, library, youtube-music]
+    defaults:
+      run:
+        working-directory: sources/${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - name: Wasm build (Cloudflare)
+        if: contains(fromJSON('["commons","musopen","audius"]'), matrix.source)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --locked --release --lib --target wasm32-unknown-unknown
+
+  # Our own instances at muzic-wikimedia/-musopen/-audius.eierman.cc
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [shared, test]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: sources-deploy-${{ matrix.source }}
+      cancel-in-progress: true
+    strategy:
+      matrix:
+        source: [commons, musopen, audius]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: sources/${{ matrix.source }}
+          command: deploy --env eierman

@@ -1,4 +1,4 @@
-//! HTTP-Server nach docs/SOURCE-API.md (Port von sources/library/server.js).
+//! HTTP-Server nach docs/SOURCE-API.md (vgl. sources/library/library.rs).
 
 use std::io::SeekFrom;
 use std::sync::{Arc, RwLock};
