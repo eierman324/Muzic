@@ -1,54 +1,56 @@
-# Quelle „Eigene Musik“
+**English** | [Deutsch](README.de.md)
 
-Eine einzelne Rust-Datei, [`library.rs`](library.rs): Sie macht einen Ordner mit Audiodateien zur Muzic-Quelle. Titel, Künstler, Album, Titelnummer und Cover kommen aus den Tags der Dateien; ohne Tags gilt „Künstler - Titel“ aus dem Dateinamen. Ein `cover.jpg` (oder `folder.jpg`, `front.jpg` …) im Album-Ordner wird als Cover genommen, wenn die Datei keins enthält.
+# Source “My music”
 
-**Am einfachsten** in der Muzic-Desktop-App unter „Quellen hosten“ → „Eigene Musik“: Ordner wählen, einschalten, fertig.
+A single Rust file, [`library.rs`](library.rs), that turns a folder of audio files into a Muzic source. Title, artist, album, track number and cover come from the files' tags; without tags, “Artist - Title” from the file name is used. A `cover.jpg` (or `folder.jpg`, `front.jpg` …) in the album folder is used as the cover if the file has none.
 
-## Start von Hand
+**Easiest** in the Muzic desktop app under “Host sources” → “My music”: pick a folder, switch it on, done.
 
-Braucht [Rust](https://rustup.rs).
+## Starting by hand
+
+Needs [Rust](https://rustup.rs).
 
 ```bash
-FOLDER=/pfad/zur/musik cargo run --release   # Port 8090
+FOLDER=/path/to/music cargo run --release   # port 8090
 ```
 
-Läuft nur lokal bzw. auf einem eigenen Server, nicht bei Cloudflare: Ein Worker hat kein Dateisystem.
+Runs only locally or on your own server, not on Cloudflare: a Worker has no file system.
 
-Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die Adresse in Muzic unter „Quellen“ hinzufügen.
+Then put an HTTPS proxy in front (see [overview](../README.md)) and add the address in Muzic under “Sources”.
 
-Neue oder geänderte Dateien erkennt die Quelle nach spätestens 30 Sekunden; unveränderte Dateien werden dabei nicht neu gelesen.
+The source picks up new or changed files within 30 seconds; unchanged files are not read again.
 
-## Statt der Tags: library.json
+## Instead of tags: library.json
 
-Liegt im Ordner eine `library.json`, gilt nur sie, der Ordner wird dann nicht durchsucht. So lassen sich Songs von Hand beschreiben (Vorlage: [`library.example.json`](library.example.json)):
+If the folder contains a `library.json`, only that file counts and the folder is not scanned. This lets you describe songs by hand (template: [`library.example.json`](library.example.json)):
 
 ```json
 {
-  "name": "Meine Sammlung",
-  "description": "Eigene Aufnahmen",
-  "contact": "https://example.org/impressum",
+  "name": "My collection",
+  "description": "My own recordings",
+  "contact": "https://example.org/legal",
   "tracks": [
-    { "id": "1", "title": "Erster Song", "artists": ["Meine Band"], "album": "Demo-Tape",
-      "duration": 214, "file": "music/erster-song.mp3", "cover": "music/demo-tape.jpg", "bitrate": 320, "isrc": "…" }
+    { "id": "1", "title": "First song", "artists": ["My band"], "album": "Demo tape",
+      "duration": 214, "file": "music/first-song.mp3", "cover": "music/demo-tape.jpg", "bitrate": 320, "isrc": "…" }
   ]
 }
 ```
 
-- `file` und `cover` sind relativ zum Ordner (oder volle `https://`-URLs).
-- `duration` in Sekunden ist wichtig, damit Muzic den Song mit anderen Quellen abgleichen kann.
+- `file` and `cover` are relative to the folder (or full `https://` URLs).
+- `duration` in seconds matters, so Muzic can match the song with other sources.
 
-Unterstützte Formate: `.mp3`, `.m4a`, `.mp4`, `.aac`, `.ogg`, `.oga`, `.opus`, `.flac`, `.wav`.
+Supported formats: `.mp3`, `.m4a`, `.mp4`, `.aac`, `.ogg`, `.oga`, `.opus`, `.flac`, `.wav`.
 
-## Einstellungen (Umgebungsvariablen)
+## Settings (environment variables)
 
-| Variable | Standard | Bedeutung |
+| Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8090` | Port |
-| `FOLDER` | aktueller Ordner | Musikordner |
-| `SOURCE_NAME` | `Eigene Musik` bzw. `name` aus der library.json | Anzeigename |
-| `SOURCE_PASSWORD` | leer | Passwort für die Quelle (Audio nur noch über signierte Links) |
-| `PUBLIC_URL` | aus Proxy-Headern | Öffentliche Adresse, z. B. `https://musik.example.org` |
+| `FOLDER` | current folder | Music folder |
+| `SOURCE_NAME` | `My music` or `name` from library.json | Display name |
+| `SOURCE_PASSWORD` | empty | Password for the source (audio only through signed links then) |
+| `PUBLIC_URL` | from proxy headers | Public address, e.g. `https://music.example.org` |
 
 Tests: `cargo test`.
 
-**Wichtig:** Stelle nur Musik bereit, an der du die nötigen Rechte hast.
+**Important:** only serve music you hold the necessary rights to.

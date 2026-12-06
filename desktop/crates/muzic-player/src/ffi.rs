@@ -1,6 +1,6 @@
-//! Minimale Anbindung an die C-API von libmpv (`mpv/client.h`).
-//! libmpv wird zur Laufzeit geladen: Die App startet auch ohne, und unter
-//! Windows, macOS und Linux reicht dieselbe Binary.
+//! Minimal binding to the libmpv C API (`mpv/client.h`).
+//! libmpv is loaded at runtime: the app also starts without it, and the
+//! same binary works on Windows, macOS and Linux.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
@@ -61,7 +61,7 @@ pub struct Api {
     pub error_string: unsafe extern "C" fn(c_int) -> *const c_char,
 }
 
-/// Dateinamen von libmpv je System.
+/// libmpv file names per system.
 fn lib_names() -> &'static [&'static str] {
     if cfg!(windows) {
         &["libmpv-2.dll", "mpv-2.dll", "libmpv.dll"]
@@ -72,8 +72,8 @@ fn lib_names() -> &'static [&'static str] {
     }
 }
 
-/// Wo nach libmpv gesucht wird: `MUZIC_LIBMPV`, neben der Programmdatei,
-/// im `vendor/`-Ordner (Entwicklung), typische Homebrew-Pfade, dann Systemsuche.
+/// Where libmpv is looked for: `MUZIC_LIBMPV`, next to the executable,
+/// in the `vendor/` folder (development), typical Homebrew paths, then the system search.
 fn candidates() -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(p) = std::env::var_os("MUZIC_LIBMPV") {
@@ -84,11 +84,11 @@ fn candidates() -> Vec<PathBuf> {
         && let Some(dir) = exe.parent()
     {
         dirs.push(dir.to_path_buf());
-        dirs.push(dir.join("../Frameworks")); // macOS-App-Bundle
+        dirs.push(dir.join("../Frameworks")); // macOS app bundle
         dirs.push(dir.join("../Resources"));
         dirs.push(dir.join("lib"));
-        dirs.push(dir.join("../lib/muzic")); // Linux-Paket (deb/AppImage)
-        // Entwicklung: desktop/target/debug[/examples]/… → desktop/vendor
+        dirs.push(dir.join("../lib/muzic")); // Linux package (deb/AppImage)
+        // Development: desktop/target/debug[/examples]/… → desktop/vendor
         dirs.extend(dir.ancestors().skip(1).take(4).map(|a| a.join("vendor")));
     }
     if cfg!(target_os = "macos") {
@@ -100,7 +100,7 @@ fn candidates() -> Vec<PathBuf> {
             out.push(d.join(n));
         }
     }
-    // Zuletzt: Suche des Betriebssystems (PATH, ldconfig, …)
+    // Last: the operating system's search (PATH, ldconfig, …)
     out.extend(lib_names().iter().map(PathBuf::from));
     out
 }
@@ -109,7 +109,7 @@ fn try_load(path: &Path) -> Option<Library> {
     if path.components().count() > 1 && !path.exists() {
         return None;
     }
-    // SAFETY: libmpv führt beim Laden keinen Code mit Seiteneffekten aus.
+    // SAFETY: libmpv runs no code with side effects when loaded.
     unsafe { Library::new(path).ok() }
 }
 
@@ -118,12 +118,12 @@ impl Api {
         let lib = candidates()
             .iter()
             .find_map(|p| try_load(p))
-            .ok_or_else(|| format!("libmpv nicht gefunden (gesucht: {})", lib_names().join(", ")))?;
-        // SAFETY: Die Signaturen entsprechen mpv/client.h.
+            .ok_or_else(|| format!("libmpv not found (looked for: {})", lib_names().join(", ")))?;
+        // SAFETY: the signatures match mpv/client.h.
         unsafe {
             macro_rules! sym {
                 ($name:literal) => {
-                    *lib.get(concat!($name, "\0").as_bytes()).map_err(|e| format!("libmpv: {} fehlt ({e})", $name))?
+                    *lib.get(concat!($name, "\0").as_bytes()).map_err(|e| format!("libmpv: {} missing ({e})", $name))?
                 };
             }
             Ok(Api {
@@ -143,7 +143,7 @@ impl Api {
     }
 
     pub fn error_text(&self, code: c_int) -> String {
-        // SAFETY: mpv_error_string liefert immer einen statischen C-String.
+        // SAFETY: mpv_error_string always returns a static C string.
         unsafe { CStr::from_ptr((self.error_string)(code)).to_string_lossy().into_owned() }
     }
 }

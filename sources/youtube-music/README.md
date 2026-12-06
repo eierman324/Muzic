@@ -1,10 +1,12 @@
-# Quelle „YouTube Music“
+**English** | [Deutsch](README.de.md)
 
-Eine vollständige Muzic-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** (mit dem Plugin bgutil-ytdlp-pot-provider). Der ganze Code steht in [`youtube-music.rs`](youtube-music.rs).
+# Source “YouTube Music”
 
-## Warum ein eigener Server?
+A complete Muzic source with search, home page, albums, artists, playlists, radio and matching. Metadata comes from the internal YouTube Music API, audio URLs from **yt-dlp** (with the bgutil-ytdlp-pot-provider plugin). All the code is in [`youtube-music.rs`](youtube-music.rs).
 
-YouTube bindet Stream-URLs an die IP, die sie angefragt hat. Anfragen aus Rechenzentren (z. B. Cloudflare Workers) werden oft abgelehnt. Deshalb gibt es diese Quelle nicht für Cloudflare (dazu kommt, dass yt-dlp Python braucht). Am zuverlässigsten läuft die Quelle an einem normalen Internetanschluss, z. B. auf einem Heimserver. Das Audio läuft dann über diesen Anschluss (ca. 130 kbit/s pro Hörer).
+## Why a server of its own?
+
+YouTube binds stream URLs to the IP that requested them. Requests from data centers (e.g. Cloudflare Workers) are often rejected. That's why this source isn't available for Cloudflare (on top of that, yt-dlp needs Python). The source runs most reliably on a normal home internet connection, e.g. on a home server. The audio then goes through that connection (about 130 kbit/s per listener).
 
 ## Start (Docker)
 
@@ -12,42 +14,42 @@ YouTube bindet Stream-URLs an die IP, die sie angefragt hat. Anfragen aus Rechen
 docker compose up -d --build
 ```
 
-Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (Hilfsdienst für yt-dlp). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in Muzic unter „Quellen“ hinzufügen.
+Starts two containers: `muzicstream` (port **39580**) and `muzicstream-bgutil` (helper service for yt-dlp). Then point an HTTPS proxy at port 39580 and add the address in Muzic under “Sources”.
 
-## Start ohne Docker
+## Start without Docker
 
-Braucht [Rust](https://rustup.rs), yt-dlp mit dem bgutil-Plugin und einen laufenden bgutil-Server.
+Needs [Rust](https://rustup.rs), yt-dlp with the bgutil plugin and a running bgutil server.
 
 ```bash
-YTDLP=/pfad/zu/yt-dlp BGUTIL_URL=http://127.0.0.1:4416 cargo run --release   # Port 8080
+YTDLP=/path/to/yt-dlp BGUTIL_URL=http://127.0.0.1:4416 cargo run --release   # port 8080
 ```
 
-Noch einfacher: die Muzic-Desktop-App startet die Quelle samt yt-dlp und bgutil mit einem Klick.
+Even easier: the Muzic desktop app starts the source together with yt-dlp and bgutil in one click.
 
-## Einstellungen
+## Settings
 
-Als Umgebungsvariablen bzw. in einer `.env` neben der `docker-compose.yml`:
+As environment variables or in a `.env` next to `docker-compose.yml`:
 
-| Variable | Bedeutung |
+| Variable | Meaning |
 |---|---|
-| `SOURCE_NAME` | Anzeigename (Standard: „YouTube Music“) |
-| `SOURCE_SHORT` | Kurzname für das Kennzeichen in Songlisten, max. 6 Zeichen (Standard: „YTM“) |
-| `SOURCE_PASSWORD` | Passwort für die Quelle (leer = offen) |
-| `PUBLIC_URL` | Öffentliche Adresse, falls die Proxy-Header nicht stimmen |
-| `SIGNING_SECRET` | Fester Schlüssel für signierte Audio-Links (sonst neu bei jedem Start) |
-| `SOURCE_CONTACT` | Link zu Impressum/Kontakt |
-| `YTDLP` | Pfad zu yt-dlp (Standard: `yt-dlp` aus dem PATH) |
-| `BGUTIL_URL` | Adresse des bgutil-Servers (Standard: `http://bgutil:4416`) |
-| `AUDIO_FORMAT` | yt-dlp-Format (Standard: `140/bestaudio[ext=m4a]/bestaudio`, AAC läuft in allen Browsern) |
-| `YTDLP_AUTO_UPDATE` | `0` schaltet das automatische yt-dlp-Update beim Start ab |
+| `SOURCE_NAME` | Display name (default: “YouTube Music”) |
+| `SOURCE_SHORT` | Short name for the badge in song lists, max. 6 characters (default: “YTM”) |
+| `SOURCE_PASSWORD` | Password for the source (empty = open) |
+| `PUBLIC_URL` | Public address, if the proxy headers are wrong |
+| `SIGNING_SECRET` | Fixed key for signed audio links (otherwise a new one on every start) |
+| `SOURCE_CONTACT` | Link to legal notice/contact |
+| `YTDLP` | Path to yt-dlp (default: `yt-dlp` from PATH) |
+| `BGUTIL_URL` | Address of the bgutil server (default: `http://bgutil:4416`) |
+| `AUDIO_FORMAT` | yt-dlp format (default: `140/bestaudio[ext=m4a]/bestaudio`, AAC plays in every browser) |
+| `YTDLP_AUTO_UPDATE` | `0` turns off the automatic yt-dlp update at startup |
 
-## Wartung
+## Maintenance
 
-YouTube ändert oft etwas. Der Container aktualisiert yt-dlp und das bgutil-Plugin bei jedem Start – meist reicht also ein Neustart. Zur Diagnose:
+YouTube changes things often. The container updates yt-dlp and the bgutil plugin on every start, so a restart is usually enough. For diagnostics:
 
-- `/health` – Laufzeit, yt-dlp-Version, Statistik
-- `/muzic.json` – Manifest nach Standard
+- `/health`: uptime, yt-dlp version, stats
+- `/muzic.json`: manifest following the standard
 
-## Rechtliches
+## Legal
 
-Die Nutzung von YouTube-Inhalten über Dritt-Clients verstößt gegen die Nutzungsbedingungen von YouTube. Wer diese Quelle betreibt, tut das auf eigene Verantwortung.
+Using YouTube content through third-party clients violates YouTube's terms of service. Whoever runs this source does so at their own risk.

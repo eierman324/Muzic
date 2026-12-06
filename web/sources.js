@@ -1,12 +1,13 @@
-// Quellen-Verwaltung und Client für die Muzic Source API (docs/SOURCE-API.md).
+// Source management and client for the Muzic Source API (docs/SOURCE-API.md).
 //
-// Alle Daten aus den Quellen werden hier in das interne Format der Oberfläche
-// umgewandelt und – bei mehreren Quellen – zusammengeführt (doppelte Songs
-// werden ein Eintrag mit mehreren „alts“ = Fundstellen in Quellen).
+// All data from the sources is converted here into the UI's internal format
+// and – with several sources – merged (duplicate songs become one entry
+// with several "alts" = matches in sources).
 
 import { sameTrack, bucketKey } from "./match.js";
+import { t as tr } from "./i18n.js";
 
-// ---------- Speicher ----------
+// ---------- Storage ----------
 const KEY = "ms:sources";
 const MODE_KEY = "ms:sourceMode";
 const load = (k, d) => {
@@ -39,9 +40,9 @@ export const has = (feature) => active().some((s) => s.features.includes(feature
 export const rankOf = (id) => list.findIndex((s) => s.id === id);
 
 export const MODES = {
-  rank: "Rangfolge",
-  fast: "Schnellste Quelle",
-  quality: "Beste Qualität",
+  rank: tr("Ranking"),
+  fast: tr("Fastest source"),
+  quality: tr("Best quality"),
 };
 export const mode = () => load(MODE_KEY, "rank");
 export const setMode = (m) => {
@@ -52,23 +53,23 @@ export const setMode = (m) => {
 // ---------- HTTP ----------
 export class SourceError extends Error {
   constructor(src, status, message) {
-    super(`${src?.name || "Quelle"}: ${message}`);
+    super(`${src?.name || tr("Source")}: ${message}`);
     this.status = status;
     this.src = src;
   }
 }
 
-// http:// ist nur für lokale Tests erlaubt (Browser behandeln localhost als sicher)
+// http:// is only allowed for local testing (browsers treat localhost as secure)
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
 const okUrl = (u) => /^https:\/\//i.test(u) || LOCAL.test(u);
 
 function normalizeUrl(input) {
   let s = String(input || "").trim();
-  if (!s) throw new Error("Bitte eine Adresse eingeben");
-  if (/^http:\/\//i.test(s) && !LOCAL.test(s)) throw new Error("Nur HTTPS-Quellen sind erlaubt (http:// wird vom Browser blockiert)");
+  if (!s) throw new Error(tr("Please enter an address"));
+  if (/^http:\/\//i.test(s) && !LOCAL.test(s)) throw new Error(tr("Only HTTPS sources are allowed (the browser blocks http://)"));
   if (!/^https?:\/\//i.test(s)) s = "https://" + s;
   const u = new URL(s);
-  if (u.hostname.endsWith(".onion")) throw new Error(".onion-Quellen werden nicht unterstützt");
+  if (u.hostname.endsWith(".onion")) throw new Error(tr(".onion sources are not supported"));
   if (!u.pathname.endsWith("/")) u.pathname += "/";
   u.search = "";
   u.hash = "";
@@ -89,7 +90,7 @@ async function call(src, path, { method = "GET", body, timeout = 15000, signal, 
     return data;
   } catch (e) {
     if (e instanceof SourceError) throw e;
-    throw new SourceError(src, 0, e.name === "AbortError" ? "Zeitüberschreitung" : "nicht erreichbar");
+    throw new SourceError(src, 0, e.name === "AbortError" ? tr("timed out") : tr("unreachable"));
   } finally {
     clearTimeout(t);
   }
@@ -97,7 +98,7 @@ async function call(src, path, { method = "GET", body, timeout = 15000, signal, 
 
 const enc = encodeURIComponent;
 
-// ---------- Quellen verwalten ----------
+// ---------- Managing sources ----------
 export async function inspect(url) {
   const u = normalizeUrl(url);
   let m;
@@ -105,16 +106,16 @@ export async function inspect(url) {
     const r = await fetch(new URL("muzic.json", u), { signal: AbortSignal.timeout(10000) });
     m = await r.json();
   } catch {
-    throw new Error("Unter dieser Adresse antwortet keine Muzic-Quelle (oder CORS fehlt)");
+    throw new Error(tr("No Muzic source answers at this address (or CORS is missing)"));
   }
-  if (m?.muzic !== 1) throw new Error(m?.muzic ? `Quelle nutzt Version ${m.muzic}, unterstützt wird 1` : "Das ist keine Muzic-Quelle (muzic.json fehlt oder ist ungültig)");
-  if (!Array.isArray(m.features) || !m.features.includes("search")) throw new Error("Die Quelle bietet keine Suche an");
+  if (m?.muzic !== 1) throw new Error(m?.muzic ? tr("Source uses version {v}, version 1 is supported", { v: m.muzic }) : tr("This is not a Muzic source (muzic.json is missing or invalid)"));
+  if (!Array.isArray(m.features) || !m.features.includes("search")) throw new Error(tr("The source does not offer search"));
   return { url: u, manifest: m };
 }
 
 export async function add(url, password) {
   const { url: u, manifest: m } = await inspect(url);
-  if (list.some((s) => s.url === u)) throw new Error("Diese Quelle ist schon hinzugefügt");
+  if (list.some((s) => s.url === u)) throw new Error(tr("This source has already been added"));
   const src = {
     id: "s" + Math.random().toString(36).slice(2, 8),
     url: u,
@@ -129,9 +130,9 @@ export async function add(url, password) {
     formats: Array.isArray(m.formats) ? m.formats.slice(0, 5) : undefined,
   };
   if (src.auth === "password") {
-    if (!password) throw Object.assign(new Error("Diese Quelle braucht ein Passwort"), { needsPassword: true });
+    if (!password) throw Object.assign(new Error(tr("This source needs a password")), { needsPassword: true });
     await call(src, "search?q=test", { timeout: 10000 }).catch((e) => {
-      if (e.status === 401) throw Object.assign(new Error("Passwort falsch"), { needsPassword: true });
+      if (e.status === 401) throw Object.assign(new Error(tr("Wrong password")), { needsPassword: true });
     });
   }
   list.push(src);
@@ -139,7 +140,7 @@ export async function add(url, password) {
   return src;
 }
 
-// Vorgeschlagene Quellen (suggested-sources.json): nur angezeigt, hinzugefügt wird erst per Klick
+// Suggested sources (suggested-sources.json): only shown, added only on click
 let suggested;
 export async function suggestions() {
   suggested ||= fetch("suggested-sources.json", { cache: "no-cache" })
@@ -157,7 +158,7 @@ export function update(id, patch) {
   if (s) Object.assign(s, patch);
   changed();
 }
-/** Neue Reihenfolge nach Liste von IDs (Drag & Drop) */
+/** New order from a list of IDs (drag & drop) */
 export function reorder(ids) {
   const pos = new Map(ids.map((id, i) => [id, i]));
   list.sort((a, b) => (pos.get(a.id) ?? 999) - (pos.get(b.id) ?? 999));
@@ -171,8 +172,8 @@ export function move(id, toIndex) {
   changed();
 }
 
-// Kurzname für Kennzeichen in Listen (max. 6 Zeichen). Quelle kann ihn als „short“ vorgeben,
-// sonst: Großbuchstaben des Namens („YouTube Music“ → „YTM“) oder der Anfang des Namens.
+// Short name for tags in lists (max. 6 characters). A source can set it as "short",
+// otherwise: the capital letters of the name ("YouTube Music" → "YTM") or the start of the name.
 const cleanShort = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 6) : undefined);
 export function shortName(src) {
   if (src.short) return src.short;
@@ -183,7 +184,7 @@ export function shortName(src) {
   return src.name.slice(0, 6);
 }
 
-/** Lädt das Manifest neu (Name, Kurzname, Formate, Kontakt). true, wenn sich etwas geändert hat. */
+/** Reloads the manifest (name, short name, formats, contact). true if something changed. */
 export async function refreshManifest(src) {
   try {
     const m = await call(src, "muzic.json", { timeout: 10000, cache: "no-cache" });
@@ -201,7 +202,7 @@ export async function refreshManifest(src) {
   }
 }
 
-/** Prüft Erreichbarkeit und Passwort, misst die Antwortzeit, übernimmt Änderungen am Manifest */
+/** Checks reachability and password, measures the response time, applies manifest changes */
 export async function check(src) {
   const t0 = performance.now();
   refreshManifest(src);
@@ -209,12 +210,12 @@ export async function check(src) {
     await call(src, "search?q=a", { timeout: 10000 });
     src.status = { ok: true, ms: Math.round(performance.now() - t0) };
   } catch (e) {
-    src.status = { ok: false, error: e.status === 401 ? "Passwort falsch" : e.message.replace(/^[^:]*: /, "") };
+    src.status = { ok: false, error: e.status === 401 ? tr("Wrong password") : e.message.replace(/^[^:]*: /, "") };
   }
   return src.status;
 }
 
-// ---------- Umwandlung Quelle → Oberfläche ----------
+// ---------- Conversion source → UI ----------
 const fmtDur = (s) => {
   if (s == null || !isFinite(s)) return undefined;
   s = Math.round(s);
@@ -259,16 +260,16 @@ function inItem(src, x) {
     case "playlist":
       return { type: "playlist", ref: ref("playlist", src, x.id), title: x.title, subtitle: x.subtitle || "", label: "Playlist", thumb: x.cover, src: src.id };
     case "artist":
-      return { type: "artist", ref: ref("artist", src, x.id), title: x.name, subtitle: "", label: "Künstler", thumb: x.cover, src: src.id };
+      return { type: "artist", ref: ref("artist", src, x.id), title: x.name, subtitle: "", label: tr("Artist"), thumb: x.cover, src: src.id };
     default:
       return null;
   }
 }
 
-// Song als Vergleichsobjekt für match.js
+// Song as comparison object for match.js
 const asMatch = (t) => ({ title: t.title, artists: t.artists, duration: t.dur, isrc: t.isrc, ytId: t.ytId });
 
-/** Führt Songs aus mehreren Quellen zusammen (Reihenfolge = Rangfolge der Quellen) */
+/** Merges songs from several sources (order = ranking of the sources) */
 export function mergeTracks(tracks) {
   const out = [];
   const buckets = new Map();
@@ -302,7 +303,7 @@ function mergeOthers(items) {
   });
 }
 
-// Alle aktiven Quellen mit Feature parallel abfragen, Fehler einsammeln statt abbrechen
+// Query all active sources with the feature in parallel, collect errors instead of aborting
 async function fanout(feature, fn) {
   const srcs = active().filter((s) => s.features.includes(feature));
   const res = await Promise.allSettled(srcs.map((s) => fn(s)));
@@ -312,7 +313,7 @@ async function fanout(feature, fn) {
   return { ok, errors, asked: srcs.length };
 }
 
-// ---------- Daten für die Seiten ----------
+// ---------- Data for the pages ----------
 export async function home() {
   const { ok, errors, asked } = await fanout("home", (s) => call(s, "home"));
   const sections = [];
@@ -321,7 +322,7 @@ export async function home() {
       const items = (sec.items || []).map((x) => inItem(src, x)).filter(Boolean);
       if (!items.length) continue;
       const songs = items.filter((i) => i.type === "song").length;
-      sections.push({ title: sec.title || "", items, src: src.id, layout: songs > items.length / 2 ? "list" : "carousel" });
+      sections.push({ title: tr(sec.title || ""), items, src: src.id, layout: songs > items.length / 2 ? "list" : "carousel" });
     }
   }
   return { sections, errors, asked };
@@ -336,8 +337,8 @@ export async function search(q) {
   const playlists = pick("playlists", (s, x) => inItem(s, { ...x, type: "playlist" }));
   const sections = [];
   if (tracks.length) sections.push({ title: "Songs", layout: "list", items: tracks });
-  if (artists.length) sections.push({ title: "Künstler", layout: "carousel", items: artists });
-  if (albums.length) sections.push({ title: "Alben", layout: "carousel", items: albums });
+  if (artists.length) sections.push({ title: tr("Artists"), layout: "carousel", items: artists });
+  if (albums.length) sections.push({ title: tr("Albums"), layout: "carousel", items: albums });
   if (playlists.length) sections.push({ title: "Playlists", layout: "carousel", items: playlists });
   return { sections, errors };
 }
@@ -352,9 +353,9 @@ export async function suggest(q) {
 export async function browse(refStr) {
   const { type, srcId, id } = parseRef(refStr);
   const src = byId(srcId);
-  if (!src) throw new Error("Diese Quelle ist nicht mehr hinzugefügt");
-  if (!src.enabled) throw new Error(`Die Quelle „${src.name}“ ist deaktiviert`);
-  if (!src.features.includes(type)) throw new Error(`„${src.name}“ bietet keine ${type === "album" ? "Alben" : type === "artist" ? "Künstlerseiten" : "Playlists"} an`);
+  if (!src) throw new Error(tr("This source is no longer added"));
+  if (!src.enabled) throw new Error(tr("The source “{name}” is disabled", { name: src.name }));
+  if (!src.features.includes(type)) throw new Error(tr(type === "album" ? "“{name}” does not offer albums" : type === "artist" ? "“{name}” does not offer artist pages" : "“{name}” does not offer playlists", { name: src.name }));
   const d = await call(src, `${type}/${enc(id)}`);
   const tracks = (d.tracks || []).map((t) => inTrack(src, t)).filter(Boolean);
   if (type === "album") {
@@ -362,26 +363,26 @@ export async function browse(refStr) {
     return {
       kind: "album",
       src,
-      header: { title: a.title, artists: (a.artists || []).map((x) => ({ name: x.name, ref: x.id ? ref("artist", src, x.id) : undefined })), subtitle: ["Album", a.year, tracks.length ? `${tracks.length} Titel` : ""].filter(Boolean).join(" • "), thumb: a.cover },
+      header: { title: a.title, artists: (a.artists || []).map((x) => ({ name: x.name, ref: x.id ? ref("artist", src, x.id) : undefined })), subtitle: ["Album", a.year, tracks.length ? tr("{n} tracks", { n: tracks.length }) : ""].filter(Boolean).join(" • "), thumb: a.cover },
       sections: [{ title: "", layout: "list", items: tracks.map((t, i) => ({ ...t, index: String(i + 1) })) }],
     };
   }
   if (type === "playlist") {
     const p = d.playlist || {};
-    return { kind: "playlist", src, header: { title: p.title, subtitle: [p.subtitle, tracks.length ? `${tracks.length} Titel` : ""].filter(Boolean).join(" • "), thumb: p.cover }, sections: [{ title: "", layout: "list", items: tracks }] };
+    return { kind: "playlist", src, header: { title: p.title, subtitle: [p.subtitle, tracks.length ? tr("{n} tracks", { n: tracks.length }) : ""].filter(Boolean).join(" • "), thumb: p.cover }, sections: [{ title: "", layout: "list", items: tracks }] };
   }
   const ar = d.artist || {};
   const sections = (d.sections || [])
     .map((sec) => {
       const items = (sec.items || []).map((x) => inItem(src, x)).filter(Boolean);
       const songs = items.filter((i) => i.type === "song").length;
-      return { title: sec.title || "", items, layout: songs > items.length / 2 ? "list" : "carousel" };
+      return { title: tr(sec.title || ""), items, layout: songs > items.length / 2 ? "list" : "carousel" };
     })
     .filter((s) => s.items.length);
   return { kind: "artist", src, header: { title: ar.name, thumb: ar.cover }, sections };
 }
 
-/** Ähnliche Songs („Radio“) aus der ersten Quelle, die den Song hat und Radio kann */
+/** Similar songs ("radio") from the first source that has the song and supports radio */
 export async function radio(item) {
   for (const a of item.alts || []) {
     const src = byId(a.src);
@@ -394,7 +395,7 @@ export async function radio(item) {
   return [];
 }
 
-// ---------- Fundstellen in anderen Quellen suchen ----------
+// ---------- Finding matches in other sources ----------
 const lookupCache = new Map(); // `${srcId}|${bucketKey}|${dur}` → alt | null
 
 async function lookupIn(src, items) {
@@ -407,7 +408,7 @@ async function lookupIn(src, items) {
     }
     return out;
   }
-  // Ohne lookup: einzeln suchen
+  // Without lookup: search one by one
   return Promise.all(
     items.map(async (t) => {
       try {
@@ -423,8 +424,8 @@ async function lookupIn(src, items) {
 const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}|${t.isrc || t.ytId || ""}`;
 
 /**
- * Ergänzt bei Songs die Fundstellen in allen aktiven Quellen, in denen noch
- * nicht gesucht wurde. Gibt die Songs (mit erweiterten alts) zurück.
+ * Adds to the songs their matches in all active sources that have not been
+ * searched yet. Returns the songs (with extended alts).
  */
 export async function resolveAlts(items, { timeout = 8000 } = {}) {
   const jobs = active().map(async (src) => {
@@ -434,7 +435,7 @@ export async function resolveAlts(items, { timeout = 8000 } = {}) {
         const res = await lookupIn(src, todo);
         todo.forEach((t, i) => lookupCache.set(cacheKey(src.id, t), res[i]?.id ? { src: src.id, id: String(res[i].id) } : null));
       } catch {
-        // Quelle nicht erreichbar: nichts cachen, später erneut versuchen
+        // Source unreachable: cache nothing, try again later
       }
     }
     for (const t of items) {
@@ -447,7 +448,7 @@ export async function resolveAlts(items, { timeout = 8000 } = {}) {
   return items;
 }
 
-/** true = in einer aktiven Quelle vorhanden, false = sicher nicht, null = unbekannt */
+/** true = available in an active source, false = certainly not, null = unknown */
 export function availability(t) {
   const act = active();
   if (!act.length) return false;
@@ -456,7 +457,7 @@ export function availability(t) {
   return checked ? false : null;
 }
 
-// ---------- Abspielen ----------
+// ---------- Playback ----------
 const qualityScore = (f) => {
   if (!f) return 0;
   if (f.codec === "flac" || f.codec === "alac") return 10000;
@@ -467,21 +468,21 @@ const qualityScore = (f) => {
 async function streamFrom(alt, signal) {
   const src = byId(alt.src);
   const s = await call(src, "stream/" + enc(alt.id), { method: "POST", body: {}, timeout: 20000, signal });
-  if (!okUrl(s.url || "")) throw new SourceError(src, 0, "liefert keine HTTPS-Audio-URL");
+  if (!okUrl(s.url || "")) throw new SourceError(src, 0, tr("does not return an HTTPS audio URL"));
   return { ...s, src: src.id, id: alt.id, srcName: src.name };
 }
 
 /**
- * Wählt die Quelle für einen Song und liefert die Audio-URL.
- * opts.only: nur diese Quelle (manuelle Wahl); opts.skip: Quellen, die schon versagt haben
+ * Picks the source for a song and returns the audio URL.
+ * opts.only: only this source (manual choice); opts.skip: sources that already failed
  */
 export async function resolve(item, { only, skip = [] } = {}) {
   const m = mode();
-  // In „Rangfolge“ reicht es, höher gerankte Quellen kurz zu prüfen; sonst alle
+  // In "ranking" mode a quick check of higher-ranked sources is enough; otherwise all
   if (!only) await resolveAlts([item], { timeout: m === "rank" ? 2500 : 4000 });
   let alts = (item.alts || []).filter((a) => byId(a.src)?.enabled && !skip.includes(a.src));
   if (only) alts = alts.filter((a) => a.src === only);
-  if (!alts.length) throw new Error("In keiner aktiven Quelle verfügbar");
+  if (!alts.length) throw new Error(tr("Not available in any active source"));
 
   if (m === "fast" && !only && alts.length > 1) {
     const ctrl = new AbortController();
@@ -489,9 +490,9 @@ export async function resolve(item, { only, skip = [] } = {}) {
       const winner = await Promise.any(
         alts.map(async (a) => {
           const s = await streamFrom(a, ctrl.signal);
-          // Wer liefert zuerst Audio-Bytes?
+          // Who delivers audio bytes first?
           const r = await fetch(s.url, { headers: { Range: "bytes=0-1" }, signal: ctrl.signal });
-          if (!r.ok) throw new Error("kein Audio");
+          if (!r.ok) throw new Error("no audio");
           await r.body?.cancel();
           return s;
         })
@@ -499,7 +500,7 @@ export async function resolve(item, { only, skip = [] } = {}) {
       ctrl.abort();
       return winner;
     } catch {
-      // alle gescheitert → unten der Reihe nach probieren
+      // all failed → try one after another below
     }
   }
 
@@ -525,5 +526,5 @@ export async function resolve(item, { only, skip = [] } = {}) {
       last = e;
     }
   }
-  throw last || new Error("Keine Quelle konnte den Song liefern");
+  throw last || new Error(tr("No source could deliver the song"));
 }

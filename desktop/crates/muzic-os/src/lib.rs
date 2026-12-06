@@ -1,12 +1,12 @@
-//! System-Integration: Medientasten und Now-Playing-Anzeige des Betriebssystems
-//! (Windows SMTC, macOS Now Playing, Linux MPRIS) sowie ein Tray-Symbol.
+//! System integration: the OS media keys and now-playing display
+//! (Windows SMTC, macOS Now Playing, Linux MPRIS) plus a tray icon.
 
 use std::ffi::c_void;
 use std::time::Duration;
 
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection};
 
-/// Befehle, die vom System (Medientasten, Tray) an die App gehen.
+/// Commands sent from the system (media keys, tray) to the app.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Command {
     Play,
@@ -15,21 +15,21 @@ pub enum Command {
     Next,
     Prev,
     Stop,
-    /// Absolute Position in Sekunden.
+    /// Absolute position in seconds.
     SeekTo(f64),
-    /// Relativ, in Sekunden (+/-).
+    /// Relative, in seconds (+/-).
     SeekBy(f64),
     Show,
     Quit,
 }
 
-/// Medientasten und Now-Playing.
+/// Media keys and now playing.
 pub struct MediaKeys {
     controls: MediaControls,
 }
 
 impl MediaKeys {
-    /// `hwnd`: Fensterhandle (nur unter Windows nötig).
+    /// `hwnd`: window handle (only needed on Windows).
     pub fn new(hwnd: Option<*mut c_void>, on: impl Fn(Command) + Send + 'static) -> Option<MediaKeys> {
         if cfg!(windows) && hwnd.is_none() {
             return None;
@@ -81,7 +81,7 @@ impl MediaKeys {
     }
 }
 
-/// Tray-Symbol mit kleinem Menü. Muss auf dem Haupt-Thread erstellt werden.
+/// Tray icon with a small menu. Must be created on the main thread.
 #[cfg(any(windows, target_os = "macos"))]
 pub struct Tray {
     _icon: tray_icon::TrayIcon,
@@ -95,11 +95,11 @@ impl Tray {
     pub fn new(on: impl Fn(Command) + Send + Sync + 'static) -> Option<Tray> {
         use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
         let menu = Menu::new();
-        let show = MenuItem::new("Muzic öffnen", true, None);
-        let toggle = MenuItem::new("Abspielen / Pause", true, None);
-        let next = MenuItem::new("Nächster Titel", true, None);
-        let prev = MenuItem::new("Vorheriger Titel", true, None);
-        let quit = MenuItem::new("Beenden", true, None);
+        let show = MenuItem::new("Open Muzic", true, None);
+        let toggle = MenuItem::new("Play / Pause", true, None);
+        let next = MenuItem::new("Next track", true, None);
+        let prev = MenuItem::new("Previous track", true, None);
+        let quit = MenuItem::new("Quit", true, None);
         menu.append_items(&[&show, &PredefinedMenuItem::separator(), &toggle, &next, &prev, &PredefinedMenuItem::separator(), &quit]).ok()?;
         let ids = [
             (show.id().clone(), Command::Show),
@@ -136,7 +136,7 @@ impl Tray {
     pub fn set_tooltip(&self, _text: &str) {}
 }
 
-/// Einfaches App-Symbol: roter Kreis mit Notenzeichen-artigem Balken (ohne Bilddatei).
+/// Simple app icon: red circle with music-note-like bars (no image file).
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 fn icon_rgba(n: u32) -> Vec<u8> {
     let mut v = Vec::with_capacity((n * n * 4) as usize);
@@ -146,7 +146,7 @@ fn icon_rgba(n: u32) -> Vec<u8> {
             let (dx, dy) = (x as f32 - c, y as f32 - c);
             let d = (dx * dx + dy * dy).sqrt();
             let inside = d <= c;
-            // weiße „Klangbalken“ in der Mitte
+            // white “sound bars” in the middle
             let bar = [(-6.0, 5.0), (-2.0, 9.0), (2.0, 7.0), (6.0, 4.0)]
                 .iter()
                 .any(|(bx, h): &(f32, f32)| (dx - bx).abs() <= 1.2 && dy.abs() <= *h);

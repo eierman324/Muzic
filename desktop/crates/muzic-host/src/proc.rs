@@ -1,7 +1,7 @@
-//! Kindprozesse (Deno, cloudflared …) dürfen die App nicht überleben, auch
-//! nicht nach einem Absturz. Unter Windows hängen sie deshalb an einem
-//! Job-Objekt, das beim Prozessende alle Mitglieder beendet. Unter macOS/Linux
-//! reicht `kill_on_drop` beim normalen Beenden.
+//! Child processes (Deno, cloudflared …) must not outlive the app, not even
+//! after a crash. On Windows they are therefore attached to a job object
+//! that kills all members when the process ends. On macOS/Linux
+//! `kill_on_drop` is enough for a normal exit.
 
 use tokio::process::Child;
 
@@ -17,7 +17,7 @@ mod job {
     };
 
     struct Job(HANDLE);
-    // Das Handle wird nur gelesen und lebt bis zum Prozessende.
+    // The handle is only read and lives until the process ends.
     unsafe impl Send for Job {}
     unsafe impl Sync for Job {}
 
@@ -51,7 +51,7 @@ mod job {
     }
 }
 
-/// Bindet den Prozess an die Lebensdauer der App.
+/// Ties the process to the app's lifetime.
 pub fn tie_to_app(child: &Child) {
     #[cfg(windows)]
     job::assign(child);

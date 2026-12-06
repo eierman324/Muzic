@@ -1,32 +1,34 @@
-# Quelle „Wikimedia Commons“
+**English** | [Deutsch](README.de.md)
+
+# Source “Wikimedia Commons”
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons)
 
-Musik-Audiodateien von Wikimedia Commons: Klassik, Volkslieder, historische Aufnahmen, Militär- und Blasmusik. Läuft als **Cloudflare Worker** oder lokal.
+Music audio files from Wikimedia Commons: classical music, folk songs, historical recordings, military and brass band music. Runs as a **Cloudflare Worker** or locally.
 
-Die Quelle fragt die öffentliche MediaWiki-API ab und gibt bei `/stream` die Adresse der Datei bei upload.wikimedia.org zurück. Das Audio läuft direkt von Wikimedia zum Player, nie über den Worker.
+The source queries the public MediaWiki API and, on `/stream`, returns the file's address at upload.wikimedia.org. The audio goes straight from Wikimedia to the player, never through the Worker.
 
-- **Lizenz:** nur gemeinfrei oder CC0. Alles andere (CC BY, BY-SA …) und Dateien unter 30 Sekunden filtert die Quelle heraus. Jeder Track hat `license` (`"PD"` oder `"CC0"`) und `origin` (Link zur Dateiseite).
-- **Funktionen:** Suche, Startseite („Zufällig aus dem Archiv“), Abgleich (`lookup`)
-- **Formate:** Original (oft Ogg/FLAC) und die MP3/Ogg-Umwandlungen von Wikimedia
+- **License:** public domain or CC0 only. The source filters out everything else (CC BY, BY-SA …) and files shorter than 30 seconds. Every track has `license` (`"PD"` or `"CC0"`) and `origin` (link to the file page).
+- **Features:** search, home page (“Random from the archive”), matching (`lookup`)
+- **Formats:** original (often Ogg/FLAC) and Wikimedia's MP3/Ogg transcodes
 
-## Grenzen
+## Limits
 
-- Der Lizenzstatus stammt aus den Metadaten von Wikimedia Commons. Ist dort etwas falsch eingetragen, liefert die Quelle es trotzdem aus.
-- Commons findet nur, was im Dateinamen oder in der Beschreibung steht. Viele Treffer sind CC BY und fallen weg, deshalb liefert eine Suche manchmal nur wenige Titel.
-- Wikimedia begrenzt sehr viele Anfragen von einer IP (`429`).
+- The license status comes from the Wikimedia Commons metadata. If something is tagged wrong there, the source serves it anyway.
+- Commons only finds what's in the file name or description. Many hits are CC BY and get dropped, so a search sometimes returns only a few titles.
+- Wikimedia rate-limits lots of requests from one IP (`429`).
 
-## Selbst betreiben
+## Run it yourself
 
-### Mit einem Klick
+### With one click
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons)
 
-Der Button kopiert diesen Ordner in ein eigenes GitHub-Repo und veröffentlicht ihn als Worker in deinem Cloudflare-Konto. Der kostenlose Plan reicht (100.000 Anfragen pro Tag). Beim ersten Build installiert Cloudflare Rust, das dauert ein paar Minuten. Die Adresse (`https://muzic-commons.<konto>.workers.dev`) trägst du danach in Muzic unter „Quellen“ ein.
+The button copies this folder into a GitHub repo of your own and publishes it as a Worker in your Cloudflare account. The free plan is enough (100,000 requests per day). On the first build Cloudflare installs Rust, which takes a few minutes. Then add the address (`https://muzic-commons.<account>.workers.dev`) in Muzic under “Sources”.
 
-### Von Hand
+### By hand
 
-Braucht [Rust](https://rustup.rs) und Node.
+Needs [Rust](https://rustup.rs) and Node.
 
 ```bash
 cd sources/commons
@@ -35,20 +37,20 @@ npx wrangler login
 npm run deploy
 ```
 
-Lokal: `cargo run --release` startet die Quelle als normalen Server unter `http://localhost:8787` (ohne Cloudflare), `npx wrangler dev` als Worker.
+Locally: `cargo run --release` starts the source as a normal server at `http://localhost:8787` (without Cloudflare), `npx wrangler dev` as a Worker.
 
-### Einstellungen
+### Settings
 
-Im Cloudflare-Dashboard unter *Settings → Variables* (oder `[vars]` in `wrangler.toml`):
+In the Cloudflare dashboard under *Settings → Variables* (or `[vars]` in `wrangler.toml`):
 
-| Variable | Bedeutung |
+| Variable | Meaning |
 |---|---|
-| `SOURCE_NAME`, `SOURCE_SHORT` | Anzeigename und Kurzname (optional) |
-| `SOURCE_CONTACT` | Link zu Impressum/Kontakt des Betreibers |
-| `SOURCE_PASSWORD` | Passwort (als *Secret*), leer = offen |
+| `SOURCE_NAME`, `SOURCE_SHORT` | Display name and short name (optional) |
+| `SOURCE_CONTACT` | Link to the operator's legal notice/contact |
+| `SOURCE_PASSWORD` | Password (as a *secret*), empty = open |
 
-`[env.eierman]` in `wrangler.toml` ist die öffentliche Instanz unter `muzic-wikimedia.eierman.cc`. Die GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) veröffentlicht sie bei jedem Push auf `main` (Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`).
+`[env.eierman]` in `wrangler.toml` is the public instance at `muzic-wikimedia.eierman.cc`. The GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) publishes it on every push to `main` (secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 
 ## Code
 
-Die ganze Quelle steht in [`commons.rs`](./commons.rs), aufgebaut wie jede Quelle hier (siehe [Übersicht](../README.md#aufbau-einer-quelle)). Tests: `cargo test`.
+The whole source is in [`commons.rs`](./commons.rs), laid out like every source here (see [overview](../README.md#how-a-source-is-built)). Tests: `cargo test`.

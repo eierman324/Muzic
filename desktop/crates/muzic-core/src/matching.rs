@@ -1,5 +1,5 @@
-//! Abgleich „Ist das derselbe Song?“ – Port von `web/match.js`
-//! (docs/SOURCE-API.md, Abschnitt 7).
+//! Matching “is this the same song?” – port of `web/match.js`
+//! (docs/SOURCE-API.md, section 7).
 
 use std::sync::LazyLock;
 
@@ -17,12 +17,12 @@ static FEAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s(feat\.?|ft\.?|fe
 static NON_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N} ]+").unwrap());
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
-/// Normalisiert Titel und Künstlernamen für den Vergleich.
+/// Normalizes titles and artist names for comparison.
 pub fn norm(text: &str) -> String {
     let lower = text.to_lowercase();
-    // NFKD und Akzente (U+0300–U+036F) entfernen
+    // NFKD and strip accents (U+0300–U+036F)
     let s: String = lower.nfkd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).collect();
-    // Klammerzusätze: Versionen behalten, Beiwerk entfernen, sonst Inhalt behalten
+    // Bracketed additions: keep versions, drop filler, otherwise keep the content
     let s = BRACKET.replace_all(&s, |caps: &regex::Captures| {
         let inner = &caps[1];
         if KEEP.is_match(inner) || !DROP.is_match(inner) {
@@ -37,7 +37,7 @@ pub fn norm(text: &str) -> String {
     SPACES.replace_all(&s, " ").trim().to_string()
 }
 
-/// Was der Abgleich von einem Song braucht.
+/// What matching needs from a song.
 pub trait Matchable {
     fn title(&self) -> &str;
     fn primary_artist(&self) -> &str;
@@ -46,7 +46,7 @@ pub trait Matchable {
     fn yt_id(&self) -> Option<&str>;
 }
 
-/// Sind `a` und `b` derselbe Song?
+/// Are `a` and `b` the same song?
 pub fn same_track(a: &impl Matchable, b: &impl Matchable) -> bool {
     if let (Some(x), Some(y)) = (nonempty(a.isrc()), nonempty(b.isrc())) {
         return x.eq_ignore_ascii_case(y);
@@ -66,7 +66,7 @@ pub fn same_track(a: &impl Matchable, b: &impl Matchable) -> bool {
     }
 }
 
-/// Grober Schlüssel zum Vorsortieren (Titel + Hauptkünstler).
+/// Rough key for pre-sorting (title + primary artist).
 pub fn bucket_key(t: &impl Matchable) -> String {
     format!("{}|{}", norm(t.title()), norm(t.primary_artist()))
 }

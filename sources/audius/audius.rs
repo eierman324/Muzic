@@ -8,7 +8,7 @@
 pub mod manifest {
     pub const NAME: &str = "Audius";
     pub const SHORT: &str = "AUD";
-    pub const DESCRIPTION: &str = "Aktuelle Musik unabhängiger Künstler von Audius. Nicht gemeinfrei: Die Rechte liegen bei den Künstlern, abgespielt wird über die offene Audius-API.";
+    pub const DESCRIPTION: &str = "Current music by independent artists on Audius. Not public domain: the artists keep their rights, playback goes through the open Audius API.";
     pub const FEATURES: &[&str] = &["search", "home", "album", "artist", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[("mp3", Some(320))];
@@ -110,8 +110,8 @@ pub mod catalog {
     pub async fn home(_cx: &Ctx<'_>) -> Result<Value> {
         let (top, underground) = futures_util::join!(get("/tracks/trending", "&limit=30"), get("/tracks/trending/underground", "&limit=30"));
         Ok(json!([
-            { "title": "Gerade angesagt", "items": tracks(&top?, None) },
-            { "title": "Neu entdecken", "items": tracks(&underground?, None) },
+            { "title": "Trending now", "items": tracks(&top?, None) },
+            { "title": "Discover something new", "items": tracks(&underground?, None) },
         ]))
     }
 
@@ -150,7 +150,7 @@ pub mod catalog {
         }
         let (tracks_path, albums_path) = (format!("/users/{}/tracks", enc(id)), format!("/users/{}/albums", enc(id)));
         let (t, albums) = futures_util::join!(get(&tracks_path, "&limit=30&sort=plays"), get(&albums_path, "&limit=20"));
-        let sections: Vec<Value> = [("Beliebte Songs", tracks(&t?, None)), ("Alben", list(&albums.unwrap_or(Value::Null)).iter().map(to_album).collect())]
+        let sections: Vec<Value> = [("Popular songs", tracks(&t?, None)), ("Albums", list(&albums.unwrap_or(Value::Null)).iter().map(to_album).collect())]
             .into_iter()
             .filter(|(_, items)| !items.is_empty())
             .map(|(title, items)| json!({ "title": title, "items": items }))
@@ -762,14 +762,14 @@ pub mod shared {
         let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
-            "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{name} – Muzic-Quelle</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>{name} – Muzic source</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
 main{{max-width:560px;padding:32px;background:#243650;border-radius:13.5px;margin:16px}}h1{{color:#f0484e;font-size:24px;margin:0 0 8px}}\
 code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}}p{{color:#c8d2df}}</style></head>\
-<body><main><h1>{name}</h1><p>Das ist eine <b>Muzic-Quelle</b>, keine Website zum Ansehen.</p>\
-<p>Füge diese Adresse in Muzic unter „Quellen“ hinzu:</p><p><code>{}</code></p>{}</main></body></html>",
+<body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
+<p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
-            if cx.password().is_some() { "<p>Diese Quelle ist mit einem Passwort geschützt.</p>" } else { "" }
+            if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
         )
     }
 

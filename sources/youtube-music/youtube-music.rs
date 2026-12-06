@@ -13,7 +13,7 @@
 pub mod manifest {
     pub const NAME: &str = "YouTube Music";
     pub const SHORT: &str = "YTM";
-    pub const DESCRIPTION: &str = "Musik aus YouTube Music, abgespielt über diese Quelle (yt-dlp + bgutil).";
+    pub const DESCRIPTION: &str = "Music from YouTube Music, played through this source (yt-dlp + bgutil).";
     pub const FEATURES: &[&str] = &["search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[("aac", Some(128))];
@@ -44,7 +44,7 @@ pub mod catalog {
     const FILTER_SONGS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
     const FILTER_VIDEOS: &str = "EgWKAQIQAWoKEAkQChAFEAMQBA==";
     const LABELS: &[&str] = &["Song", "Titel", "Video", "Album", "Single", "EP", "Künstler", "Artist", "Playlist", "Episode", "Podcast", "Profil"];
-    const UNKNOWN: &str = "Unbekannt";
+    const UNKNOWN: &str = "Unknown";
 
     // ---------- InnerTube client ----------
 
@@ -310,14 +310,14 @@ pub mod catalog {
                             "musicCardShelfRenderer" => {
                                 let mut items: Vec<Value> = card_shelf(v).into_iter().collect();
                                 items.extend(items_of(&v["contents"]));
-                                out.push(json!({ "title": "Top-Ergebnis", "layout": "top", "items": items }));
+                                out.push(json!({ "title": "Top result", "layout": "top", "items": items }));
                             }
                             "itemSectionRenderer" if arr(&v["contents"]).iter().any(is_item) => {
                                 // Newer search layout: loose results without a shelf title
                                 let items = items_of(&v["contents"]);
                                 match out.last_mut().filter(|l| l["layout"] == "loose") {
                                     Some(last) => last["items"].as_array_mut().unwrap().extend(items),
-                                    None => out.push(json!({ "title": "Ergebnisse", "layout": "loose", "items": items })),
+                                    None => out.push(json!({ "title": "Results", "layout": "loose", "items": items })),
                                 }
                                 let rest: Vec<Value> = arr(&v["contents"]).iter().filter(|c| !is_item(c)).cloned().collect();
                                 walk(&Value::Array(rest), out);
@@ -432,8 +432,8 @@ pub mod catalog {
         type Test = fn(&Value) -> bool;
         let groups: [(&str, Test); 5] = [
             ("Songs", |i| i["type"] == "song" && i["label"] != "Video"),
-            ("Künstler", |i| i["type"] == "artist"),
-            ("Alben", |i| i["type"] == "album"),
+            ("Artists", |i| i["type"] == "artist"),
+            ("Albums", |i| i["type"] == "album"),
             ("Playlists", |i| i["type"] == "playlist"),
             ("Videos", |i| i["type"] == "song" && i["label"] == "Video"),
         ];
@@ -1662,14 +1662,14 @@ pub mod shared {
         let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
-            "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{name} – Muzic-Quelle</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>{name} – Muzic source</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
 main{{max-width:560px;padding:32px;background:#243650;border-radius:13.5px;margin:16px}}h1{{color:#f0484e;font-size:24px;margin:0 0 8px}}\
 code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}}p{{color:#c8d2df}}</style></head>\
-<body><main><h1>{name}</h1><p>Das ist eine <b>Muzic-Quelle</b>, keine Website zum Ansehen.</p>\
-<p>Füge diese Adresse in Muzic unter „Quellen“ hinzu:</p><p><code>{}</code></p>{}</main></body></html>",
+<body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
+<p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
-            if cx.password().is_some() { "<p>Diese Quelle ist mit einem Passwort geschützt.</p>" } else { "" }
+            if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
         )
     }
 

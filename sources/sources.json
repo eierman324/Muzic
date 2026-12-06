@@ -3,7 +3,7 @@
     "id": "audius",
     "name": "Audius",
     "short": "AUD",
-    "description": "Aktuelle Musik unabhängiger Künstler von Audius. Nicht gemeinfrei: Die Rechte liegen bei den Künstlern, abgespielt wird über die offene Audius-API.",
+    "description": "Current music by independent artists on Audius. Not public domain: the artists keep their rights, playback goes through the open Audius API.",
     "features": [
       "search",
       "home",
@@ -18,9 +18,9 @@
   },
   {
     "id": "commons",
-    "name": "Wikimedia Commons (gemeinfrei)",
+    "name": "Wikimedia Commons (public domain)",
     "short": "WIKI",
-    "description": "Gemeinfreie und CC0-Aufnahmen von Wikimedia Commons: Klassik, Volkslieder, historische Aufnahmen.",
+    "description": "Public domain and CC0 recordings from Wikimedia Commons: classical music, folk songs, historical recordings.",
     "features": [
       "search",
       "home",
@@ -33,9 +33,9 @@
   },
   {
     "id": "library",
-    "name": "Eigene Musik",
-    "short": "MEINE",
-    "description": "Deine eigenen Audiodateien aus einem Ordner, mit Titeln, Alben und Covern aus den Tags.",
+    "name": "My music",
+    "short": "MINE",
+    "description": "Your own audio files from a folder, with titles, albums and covers from the tags.",
     "features": [
       "search",
       "home",
@@ -51,9 +51,9 @@
   },
   {
     "id": "musopen",
-    "name": "Musopen (gemeinfrei)",
+    "name": "Musopen (public domain)",
     "short": "MUSO",
-    "description": "Klassik-Aufnahmen der gemeinnützigen Organisation Musopen, gemeinfrei oder CC0, über Wikimedia Commons.",
+    "description": "Classical recordings from the non-profit Musopen, public domain or CC0, via Wikimedia Commons.",
     "features": [
       "search",
       "home",
@@ -68,7 +68,7 @@
     "id": "youtube-music",
     "name": "YouTube Music",
     "short": "YTM",
-    "description": "Musik aus YouTube Music, abgespielt über diese Quelle (yt-dlp + bgutil).",
+    "description": "Music from YouTube Music, played through this source (yt-dlp + bgutil).",
     "features": [
       "search",
       "home",

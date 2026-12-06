@@ -1,4 +1,4 @@
-name: Desktop-App
+name: Desktop app
 
 on:
   push:
@@ -24,7 +24,7 @@ defaults:
     working-directory: desktop
 
 jobs:
-  # Tests, Clippy und Release-Build auf allen drei Systemen
+  # Tests, Clippy and release build on all three systems
   build:
     strategy:
       fail-fast: false
@@ -48,8 +48,8 @@ jobs:
         with:
           workspaces: desktop
 
-      # GPUI (Fenster, Schrift, Audio), MPRIS (D-Bus) und AppImage-Werkzeuge
-      - name: Linux-Pakete
+      # GPUI (windows, fonts, audio), MPRIS (D-Bus) and AppImage tools
+      - name: Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -58,7 +58,7 @@ jobs:
             libx11-xcb-dev libxcb1-dev libvulkan1 libssl-dev libzstd-dev \
             libdbus-1-dev libmpv-dev libfuse2
 
-      - name: macOS-Pakete
+      - name: macOS packages
         if: runner.os == 'macOS'
         run: brew install mpv
 
@@ -68,26 +68,26 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --locked -- -D warnings
 
-      - name: Release-Build
+      - name: Release build
         run: cargo build --release --locked -p muzic-app
 
-      # Installer nur für Tags desktop-v*
-      - name: Laufzeit-Dateien laden (Windows)
+      # Installers only for desktop-v* tags
+      - name: Fetch runtime files (Windows)
         if: startsWith(github.ref, 'refs/tags/desktop-v') && runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/fetch-vendor.ps1
 
-      - name: Laufzeit-Dateien laden (macOS/Linux)
+      - name: Fetch runtime files (macOS/Linux)
         if: startsWith(github.ref, 'refs/tags/desktop-v') && runner.os != 'Windows'
         run: bash scripts/fetch-vendor.sh
 
-      - name: Installer bauen
+      - name: Build installers
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         run: |
           cargo install cargo-packager --locked
           cargo packager --release -p muzic-app --formats ${{ matrix.formats }}
 
-      - name: Installer hochladen
+      - name: Upload installers
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: actions/upload-artifact@v4
         with:
@@ -99,7 +99,7 @@ jobs:
             desktop/target/packages/*.AppImage
           if-no-files-found: error
 
-  # GitHub Release mit allen Installern
+  # GitHub release with all installers
   release:
     if: startsWith(github.ref, 'refs/tags/desktop-v')
     needs: build

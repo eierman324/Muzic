@@ -1,4 +1,4 @@
-//! Lokaler Speicher (SQLite): Quellen, Einstellungen, Favoriten, Verlauf, Queue.
+//! Local storage (SQLite): sources, settings, favorites, history, queue.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS history (
 CREATE INDEX IF NOT EXISTS history_played ON history(played_at DESC);
 ";
 
-/// Wie viele Einträge der Verlauf höchstens behält.
+/// Maximum number of entries the history keeps.
 const HISTORY_MAX: i64 = 2000;
 
 pub fn now() -> i64 {
@@ -44,8 +44,8 @@ pub fn now() -> i64 {
 }
 
 impl Store {
-    /// Datenordner der App, z. B. `%APPDATA%\eierman\Muzic\data` unter Windows.
-    /// `MUZIC_DATA` setzt einen anderen Ordner (z. B. zum Testen).
+    /// The app's data folder, e.g. `%APPDATA%\eierman\Muzic\data` on Windows.
+    /// `MUZIC_DATA` sets a different folder (e.g. for testing).
     pub fn default_dir() -> Option<PathBuf> {
         if let Some(d) = std::env::var_os("MUZIC_DATA").filter(|d| !d.is_empty()) {
             return Some(PathBuf::from(d));
@@ -72,7 +72,7 @@ impl Store {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    // ---------- Schlüssel/Wert ----------
+    // ---------- Key/value ----------
 
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
         let v: Option<String> = self
@@ -93,7 +93,7 @@ impl Store {
         Ok(())
     }
 
-    // ---------- Favoriten ----------
+    // ---------- Favorites ----------
 
     pub fn add_favorite(&self, song: &Song) -> Result<(), Error> {
         let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
@@ -119,7 +119,7 @@ impl Store {
             .is_some()
     }
 
-    /// Neueste zuerst.
+    /// Newest first.
     pub fn favorites(&self) -> Result<Vec<Song>, Error> {
         let conn = self.conn();
         let mut st = conn.prepare("SELECT song FROM favorites ORDER BY added_at DESC, rowid DESC")?;
@@ -127,7 +127,7 @@ impl Store {
         Ok(rows.filter_map(|r| r.ok()).filter_map(|s| serde_json::from_str(&s).ok()).collect())
     }
 
-    // ---------- Verlauf ----------
+    // ---------- History ----------
 
     pub fn push_history(&self, song: &Song) -> Result<(), Error> {
         let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
@@ -140,7 +140,7 @@ impl Store {
         Ok(())
     }
 
-    /// Zuletzt gehörte Songs, neueste zuerst, jeder Song nur einmal.
+    /// Recently played songs, newest first, each song only once.
     pub fn history(&self, limit: usize) -> Result<Vec<(Song, i64)>, Error> {
         let conn = self.conn();
         let mut st = conn.prepare(
@@ -169,7 +169,7 @@ mod tests {
     fn song(key: &str) -> Song {
         Song {
             key: key.into(),
-            title: format!("Titel {key}"),
+            title: format!("Title {key}"),
             artists: vec![Link { name: "X".into(), r#ref: None }],
             album: None,
             dur: Some(100.0),

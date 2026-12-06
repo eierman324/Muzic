@@ -1,6 +1,6 @@
-//! Muzic-Kern ohne Oberfläche: Source-API-Client, Abgleich, Rangfolge und
-//! lokaler Speicher. Bewusst ohne Desktop-Abhängigkeiten, damit ihn später
-//! auch die Mobile-Apps (über UniFFI) nutzen können.
+//! Muzic core without UI: Source API client, matching, ranking and
+//! local storage. Deliberately free of desktop dependencies so the
+//! mobile apps (via UniFFI) can use it later.
 
 pub mod api;
 pub mod matching;
@@ -14,14 +14,14 @@ pub use store::Store;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Fehler einer bestimmten Quelle (HTTP-Status 0 = nicht erreichbar).
+    /// Error from a specific source (HTTP status 0 = unreachable).
     #[error("{name}: {message}")]
     Source { src: String, name: String, status: u16, message: String },
     #[error("{0}")]
     NeedsPassword(String),
     #[error("{0}")]
     Invalid(String),
-    #[error("Speicher: {0}")]
+    #[error("Storage: {0}")]
     Store(String),
 }
 

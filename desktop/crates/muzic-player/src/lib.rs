@@ -1,5 +1,5 @@
-//! Audio-Wiedergabe für Muzic über libmpv: nur Audio, kein Video,
-//! kleine Puffer, Ereignisse gedrosselt – damit die App sparsam bleibt.
+//! Audio playback for Muzic via libmpv: audio only, no video,
+//! small buffers, throttled events – so the app stays lightweight.
 
 mod ffi;
 
@@ -19,23 +19,23 @@ pub enum Error {
     Mpv(String),
 }
 
-/// Was der Player meldet.
+/// What the player reports.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// Ein neuer Titel wird geladen.
+    /// A new track is loading.
     Loading,
-    /// Titel geladen, Wiedergabe kann starten.
+    /// Track loaded, playback can start.
     Loaded,
-    /// Wiedergabeposition in Sekunden (höchstens ~4× pro Sekunde).
+    /// Playback position in seconds (at most ~4× per second).
     Position(f64),
-    /// Gesamtdauer in Sekunden.
+    /// Total duration in seconds.
     Duration(f64),
     Paused(bool),
-    /// Wartet auf Daten aus dem Netz.
+    /// Waiting for data from the network.
     Buffering(bool),
-    /// Titel regulär zu Ende.
+    /// Track finished normally.
     Ended,
-    /// Titel konnte nicht (weiter) abgespielt werden.
+    /// Track could not be played (any further).
     Failed(String),
 }
 
@@ -44,7 +44,7 @@ const ID_DURATION: u64 = 2;
 const ID_PAUSE: u64 = 3;
 const ID_BUFFERING: u64 = 4;
 
-/// Mindestabstand zwischen zwei `Position`-Ereignissen.
+/// Minimum interval between two `Position` events.
 const POSITION_INTERVAL: Duration = Duration::from_millis(250);
 
 struct Mpv {
@@ -52,7 +52,7 @@ struct Mpv {
     handle: *mut std::ffi::c_void,
 }
 
-// SAFETY: Die libmpv-Client-API ist laut Dokumentation thread-sicher.
+// SAFETY: the libmpv client API is thread-safe according to its documentation.
 unsafe impl Send for Mpv {}
 unsafe impl Sync for Mpv {}
 
@@ -63,13 +63,13 @@ impl Mpv {
 
     fn option(&self, name: &str, value: &str) -> Result<(), Error> {
         let (n, v) = (cstr(name), cstr(value));
-        // SAFETY: gültiger Handle, nullterminierte Strings.
+        // SAFETY: valid handle, null-terminated strings.
         self.check(unsafe { (self.api.set_option_string)(self.handle, n.as_ptr(), v.as_ptr()) })
     }
 
     fn property(&self, name: &str, value: &str) -> Result<(), Error> {
         let (n, v) = (cstr(name), cstr(value));
-        // SAFETY: wie oben.
+        // SAFETY: as above.
         self.check(unsafe { (self.api.set_property_string)(self.handle, n.as_ptr(), v.as_ptr()) })
     }
 
@@ -77,43 +77,43 @@ impl Mpv {
         let owned: Vec<_> = args.iter().map(|a| cstr(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(ptr::null());
-        // SAFETY: nullterminiertes Array gültiger C-Strings, lebt bis nach dem Aufruf.
+        // SAFETY: null-terminated array of valid C strings, lives until after the call.
         self.check(unsafe { (self.api.command)(self.handle, ptrs.as_mut_ptr()) })
     }
 
     fn observe(&self, id: u64, name: &str, format: c_int) -> Result<(), Error> {
         let n = cstr(name);
-        // SAFETY: gültiger Handle.
+        // SAFETY: valid handle.
         self.check(unsafe { (self.api.observe_property)(self.handle, id, n.as_ptr(), format) })
     }
 }
 
 impl Drop for Mpv {
     fn drop(&mut self) {
-        // SAFETY: Handle wird nur hier freigegeben, der Ereignis-Thread ist dann beendet.
+        // SAFETY: the handle is only freed here, the event thread has finished by then.
         unsafe { (self.api.terminate_destroy)(self.handle) }
     }
 }
 
-/// Der Player. Befehle dürfen aus jedem Thread kommen.
+/// The player. Commands may come from any thread.
 pub struct Player {
     mpv: Arc<Mpv>,
     events: Option<JoinHandle<()>>,
 }
 
 impl Player {
-    /// Lädt libmpv und startet den Player. `on_event` wird aus einem eigenen
-    /// Thread aufgerufen.
+    /// Loads libmpv and starts the player. `on_event` is called from a separate
+    /// thread.
     pub fn new(on_event: impl Fn(Event) + Send + 'static) -> Result<Player, Error> {
         let api = Api::load().map_err(Error::Load)?;
-        // SAFETY: mpv_create hat keine Vorbedingungen.
+        // SAFETY: mpv_create has no preconditions.
         let handle = unsafe { (api.create)() };
         if handle.is_null() {
-            return Err(Error::Mpv("mpv_create fehlgeschlagen".into()));
+            return Err(Error::Mpv("mpv_create failed".into()));
         }
         let mpv = Mpv { api, handle };
 
-        // Nur Audio, keine Konfigdateien/Skripte, kleine Netzpuffer.
+        // Audio only, no config files/scripts, small network buffers.
         for (k, v) in [
             ("config", "no"),
             ("load-scripts", "no"),
@@ -136,7 +136,7 @@ impl Player {
         ] {
             mpv.option(k, v)?;
         }
-        // SAFETY: gültiger Handle, noch nicht initialisiert.
+        // SAFETY: valid handle, not initialized yet.
         mpv.check(unsafe { (mpv.api.initialize)(mpv.handle) })?;
 
         mpv.observe(ID_TIME_POS, "time-pos", FORMAT_DOUBLE)?;
@@ -153,7 +153,7 @@ impl Player {
         Ok(Player { mpv, events: Some(events) })
     }
 
-    /// Spielt eine URL (oder Datei) ab, optional ab `start` Sekunden.
+    /// Plays a URL (or file), optionally from `start` seconds.
     pub fn load(&self, url: &str, start: f64, paused: bool) -> Result<(), Error> {
         self.mpv.property("pause", if paused { "yes" } else { "no" })?;
         if start > 0.5 {
@@ -175,12 +175,12 @@ impl Player {
         self.mpv.command(&["stop"])
     }
 
-    /// Springt an eine absolute Position in Sekunden.
+    /// Seeks to an absolute position in seconds.
     pub fn seek(&self, secs: f64) -> Result<(), Error> {
         self.mpv.command(&["seek", &format!("{:.2}", secs.max(0.0)), "absolute"])
     }
 
-    /// Lautstärke 0–100.
+    /// Volume 0–100.
     pub fn set_volume(&self, volume: f64) -> Result<(), Error> {
         self.mpv.property("volume", &format!("{:.0}", volume.clamp(0.0, 100.0)))
     }
@@ -193,7 +193,7 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = self.mpv.command(&["quit"]);
-        // SAFETY: gültiger Handle; weckt den Ereignis-Thread.
+        // SAFETY: valid handle; wakes the event thread.
         unsafe { (self.mpv.api.wakeup)(self.mpv.handle) };
         if let Some(t) = self.events.take() {
             let _ = t.join();
@@ -204,7 +204,7 @@ impl Drop for Player {
 fn event_loop(mpv: &Mpv, emit: impl Fn(Event)) {
     let mut last_pos = Instant::now() - POSITION_INTERVAL;
     loop {
-        // SAFETY: gültiger Handle; das Ereignis lebt bis zum nächsten wait_event.
+        // SAFETY: valid handle; the event lives until the next wait_event.
         let ev = unsafe { &*(mpv.api.wait_event)(mpv.handle, -1.0) };
         match ev.event_id {
             EVENT_NONE => {}
@@ -213,7 +213,7 @@ fn event_loop(mpv: &Mpv, emit: impl Fn(Event)) {
             EVENT_FILE_LOADED => emit(Event::Loaded),
             EVENT_PLAYBACK_RESTART => emit(Event::Buffering(false)),
             EVENT_END_FILE if !ev.data.is_null() => {
-                // SAFETY: Bei END_FILE zeigt data auf mpv_event_end_file.
+                // SAFETY: for END_FILE, data points to mpv_event_end_file.
                 let end = unsafe { &*(ev.data as *const MpvEventEndFile) };
                 match end.reason {
                     END_FILE_REASON_EOF => emit(Event::Ended),
@@ -222,16 +222,16 @@ fn event_loop(mpv: &Mpv, emit: impl Fn(Event)) {
                 }
             }
             EVENT_PROPERTY_CHANGE if !ev.data.is_null() => {
-                // SAFETY: Bei PROPERTY_CHANGE zeigt data auf mpv_event_property.
+                // SAFETY: for PROPERTY_CHANGE, data points to mpv_event_property.
                 let prop = unsafe { &*(ev.data as *const MpvEventProperty) };
                 if prop.data.is_null() {
-                    continue; // Eigenschaft gerade nicht verfügbar
+                    continue; // property not available right now
                 }
                 match (ev.reply_userdata, prop.format) {
                     (ID_TIME_POS, FORMAT_DOUBLE) => {
                         if last_pos.elapsed() >= POSITION_INTERVAL {
                             last_pos = Instant::now();
-                            // SAFETY: FORMAT_DOUBLE → data zeigt auf f64.
+                            // SAFETY: FORMAT_DOUBLE → data points to f64.
                             emit(Event::Position(unsafe { *(prop.data as *const f64) }));
                         }
                     }

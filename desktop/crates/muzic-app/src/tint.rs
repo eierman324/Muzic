@@ -1,9 +1,9 @@
-//! Grundfarbe eines Covers für den Farbschimmer hinter Seiten und Player.
-//! Das Bild wird auf 24×24 Pixel verkleinert, gesättigte Pixel zählen stärker.
+//! A cover's base color for the glow behind pages and the player.
+//! The image is scaled down to 24×24 pixels; saturated pixels count more.
 
 use gpui_kit::{Hsla, hsla};
 
-/// Lädt das Bild und liefert eine dunkle, gesättigte Grundfarbe.
+/// Loads the image and returns a dark, saturated base color.
 pub async fn of(url: String) -> Option<Hsla> {
     let bytes = crate::rt::run(async move {
         let r = reqwest::get(&url).await.ok()?.error_for_status().ok()?;
@@ -17,7 +17,7 @@ pub async fn of(url: String) -> Option<Hsla> {
         let max = pr.max(pg).max(pb);
         let min = pr.min(pg).min(pb);
         let sat = if max > 0.0 { (max - min) / max } else { 0.0 };
-        // Sehr dunkle und sehr helle Pixel tragen kaum Farbe
+        // Very dark and very bright pixels carry hardly any color
         let w = 0.05 + sat * sat * (1.0 - (max - 0.6).abs());
         r += pr * w;
         g += pg * w;
@@ -31,7 +31,7 @@ pub async fn of(url: String) -> Option<Hsla> {
     }
     let c: Hsla = gpui_kit::Rgba { r: r / w_sum, g: g / w_sum, b: b / w_sum, a: 1.0 }.into();
     if sat_sum / n < 0.08 {
-        // Schwarzweiß-Cover: neutrales Grau
+        // Black-and-white cover: neutral gray
         return Some(hsla(0., 0., 0.32, 1.));
     }
     Some(hsla(c.h, c.s.clamp(0.35, 0.7), c.l.clamp(0.3, 0.42), 1.))

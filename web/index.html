@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -43,24 +43,26 @@
 <header>
   <div class="wrap nav" id="nav">
     <a class="logo" href="#/"><svg class="play"><use href="#i-play"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
-    <!-- mittlere Gruppe: Suche und Navigation (zentriert zwischen Logo und rechter Seite) -->
+    <!-- middle group: search and navigation (centered between logo and right side) -->
     <div class="navmid">
-      <button class="ico-btn" id="searchBtn" title="Suchen (/ oder Strg+K)" aria-haspopup="dialog"><svg><use href="#i-search"/></svg></button>
+      <button class="ico-btn" id="searchBtn" title="Search (/ or Ctrl+K)" aria-haspopup="dialog"><svg><use href="#i-search"/></svg></button>
       <nav class="links" id="links">
-        <a href="#/" data-nav="home">Startseite</a>
-        <a href="#/library" data-nav="library">Bibliothek</a>
-        <a href="#/sources" data-nav="sources">Quellen</a>
+        <a href="#/" data-nav="home">Home</a>
+        <a href="#/library" data-nav="library">Library</a>
+        <a href="#/sources" data-nav="sources">Sources</a>
       </nav>
     </div>
     <div class="right">
-      <a class="lib" href="#/sources" id="srcPill" title="Quellen"><i class="dot"></i><span id="srcPillTxt">Keine Quelle</span></a>
-      <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
+      <a class="lib" href="#/sources" id="srcPill" title="Sources"><i class="dot"></i><span id="srcPillTxt">No source</span></a>
+      <button class="lib" type="button" data-lang-switch>DE</button>
+      <button class="toggler" id="menuBtn" title="Menu" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
     </div>
   </div>
   <nav class="mnav" id="mnav">
-    <a href="#/" data-nav="home">Startseite</a>
-    <a href="#/library" data-nav="library">Bibliothek</a>
-    <a href="#/sources" data-nav="sources">Quellen</a>
+    <a href="#/" data-nav="home">Home</a>
+    <a href="#/library" data-nav="library">Library</a>
+    <a href="#/sources" data-nav="sources">Sources</a>
+    <a href="#" data-lang-switch="long">Deutsch</a>
   </nav>
 </header>
 
@@ -68,56 +70,56 @@
 
 <footer class="site-footer">
   <div class="fcols">
-    <div><h5>Musik</h5><ul><li><a href="#/library/songs">Lieblingssongs</a></li><li><a href="#/library/saved">Alben &amp; Playlists</a></li><li><a href="#/library/artists">Künstler</a></li><li><a href="#/library/history">Verlauf</a></li></ul></div>
-    <div><h5>Entdecken</h5><ul><li><a href="#/">Startseite</a></li><li><a href="#/sources">Quellen</a></li><li><a href="https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Eigene Quelle erstellen</a></li><li><a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Quellcode</a> <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">(MIT)</a></li></ul></div>
-    <div><h5>Über uns</h5><ul><li><a href="urheberrecht.html">Copyright</a></li><li><a href="impressum.html">Impressum</a></li><li><a href="datenschutz.html">Datenschutz</a></li></ul></div>
+    <div><h5>Music</h5><ul><li><a href="#/library/songs">Favorite songs</a></li><li><a href="#/library/saved">Albums &amp; playlists</a></li><li><a href="#/library/artists">Artists</a></li><li><a href="#/library/history">History</a></li></ul></div>
+    <div><h5>Discover</h5><ul><li><a href="#/">Home</a></li><li><a href="#/sources">Sources</a></li><li><a href="https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Create your own source</a></li><li><a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Source code</a> <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">(MIT)</a></li></ul></div>
+    <div><h5>About</h5><ul><li><a href="urheberrecht.html">Copyright</a></li><li><a href="impressum.html">Legal notice</a></li><li><a href="datenschutz.html">Privacy</a></li><li><a href="#" data-lang-switch="long">Deutsch</a></li></ul></div>
   </div>
   <p class="fnote">© 2026 Muzic</p>
 </footer>
 
 <aside class="queue" id="queue" aria-hidden="true">
   <div class="q-head">
-    <h3>Warteschlange</h3>
-    <button class="q-clear" id="qClear">Leeren</button>
-    <button class="ic" id="qClose" title="Schließen"><svg><use href="#i-x"/></svg></button>
+    <h3>Queue</h3>
+    <button class="q-clear" id="qClear">Clear</button>
+    <button class="ic" id="qClose" title="Close"><svg><use href="#i-x"/></svg></button>
   </div>
   <div class="q-list" id="qList"></div>
 </aside>
 
 <div class="player" id="player">
   <div class="now">
-    <button class="art" id="pArt" title="Vollbild-Player"></button>
-    <div class="now-txt"><b class="ell" id="pTitle">Nichts läuft</b><span class="ell" id="pArtist">Such dir einen Song aus</span></div>
-    <button class="ic" id="pFav" title="Merken"><svg><use href="#i-heart-o"/></svg></button>
+    <button class="art" id="pArt" title="Full-screen player"></button>
+    <div class="now-txt"><b class="ell" id="pTitle">Nothing playing</b><span class="ell" id="pArtist">Pick a song</span></div>
+    <button class="ic" id="pFav" title="Like"><svg><use href="#i-heart-o"/></svg></button>
   </div>
   <div class="center">
     <div class="ctrls">
-      <button class="ic hm" id="bShuffle" title="Zufällig"><svg><use href="#i-shuffle"/></svg></button>
-      <button class="ic" id="bPrev" title="Zurück"><svg><use href="#i-prev"/></svg></button>
-      <button class="pp" id="bPlay" title="Abspielen (Leertaste)"><svg><use href="#i-play"/></svg></button>
-      <button class="ic" id="bNext" title="Weiter"><svg><use href="#i-next"/></svg></button>
-      <button class="ic hm" id="bRepeat" title="Wiederholen"><svg><use href="#i-repeat"/></svg><i class="one">1</i></button>
+      <button class="ic hm" id="bShuffle" title="Shuffle"><svg><use href="#i-shuffle"/></svg></button>
+      <button class="ic" id="bPrev" title="Previous"><svg><use href="#i-prev"/></svg></button>
+      <button class="pp" id="bPlay" title="Play (Space)"><svg><use href="#i-play"/></svg></button>
+      <button class="ic" id="bNext" title="Next"><svg><use href="#i-next"/></svg></button>
+      <button class="ic hm" id="bRepeat" title="Repeat"><svg><use href="#i-repeat"/></svg><i class="one">1</i></button>
     </div>
     <div class="bar"><span id="tCur">0:00</span><div class="track" id="seek"><div class="buf" id="buf"></div><div class="fill" id="seekFill"></div></div><span id="tDur">0:00</span></div>
   </div>
   <div class="pright">
       <div class="srcwrap">
-        <button class="srcchip" id="pSrc" hidden title="Quelle wählen"></button>
+        <button class="srcchip" id="pSrc" hidden title="Choose source"></button>
         <div class="srcpop" id="srcPop" role="menu"></div>
       </div>
-    <button class="ic" id="bQueue" title="Warteschlange"><svg><use href="#i-queue"/></svg></button>
-    <button class="ic" id="bMute" title="Stumm"><svg><use href="#i-vol"/></svg></button>
+    <button class="ic" id="bQueue" title="Queue"><svg><use href="#i-queue"/></svg></button>
+    <button class="ic" id="bMute" title="Mute"><svg><use href="#i-vol"/></svg></button>
     <div class="track vol" id="vol"><div class="fill" id="volFill"></div></div>
   </div>
   <div class="mbar"><i id="mFill"></i></div>
 </div>
 
-<!-- Vollbild-Player -->
-<div class="fsp" id="fsp" hidden role="dialog" aria-modal="true" aria-label="Wiedergabe">
+<!-- Full-screen player -->
+<div class="fsp" id="fsp" hidden role="dialog" aria-modal="true" aria-label="Playback">
   <div class="fsp-bg" id="fsBg"></div>
   <div class="fsp-top" id="fsTop">
-    <button class="ic" id="fsClose" title="Schließen (Esc)"><svg><use href="#i-down2"/></svg></button>
-    <span class="fsp-label">Läuft gerade</span>
+    <button class="ic" id="fsClose" title="Close (Esc)"><svg><use href="#i-down2"/></svg></button>
+    <span class="fsp-label">Now playing</span>
     <div class="fsp-src" id="fsSrc"></div>
   </div>
   <div class="fsp-body">
@@ -125,34 +127,34 @@
       <div class="fsp-art" id="fsArt"></div>
       <div class="fsp-meta">
         <div class="fsp-txt"><h2 class="ell" id="fsTitle"></h2><div class="ell" id="fsArtist"></div><div class="ell fsp-album" id="fsAlbum"></div></div>
-        <button class="ic" id="fsFav" title="Merken"><svg><use href="#i-heart-o"/></svg></button>
+        <button class="ic" id="fsFav" title="Like"><svg><use href="#i-heart-o"/></svg></button>
       </div>
       <div class="bar fsp-bar"><span id="fsCur">0:00</span><div class="track" id="fsSeek"><div class="buf" id="fsBuf"></div><div class="fill" id="fsFill"></div></div><span id="fsDur">0:00</span></div>
       <div class="ctrls fsp-ctrls">
-        <button class="ic" id="fsShuffle" title="Zufällig"><svg><use href="#i-shuffle"/></svg></button>
-        <button class="ic" id="fsPrev" title="Zurück"><svg><use href="#i-prev"/></svg></button>
-        <button class="pp" id="fsPlay" title="Abspielen (Leertaste)"><svg><use href="#i-play"/></svg></button>
-        <button class="ic" id="fsNext" title="Weiter"><svg><use href="#i-next"/></svg></button>
-        <button class="ic" id="fsRepeat" title="Wiederholen"><svg><use href="#i-repeat"/></svg><i class="one">1</i></button>
+        <button class="ic" id="fsShuffle" title="Shuffle"><svg><use href="#i-shuffle"/></svg></button>
+        <button class="ic" id="fsPrev" title="Previous"><svg><use href="#i-prev"/></svg></button>
+        <button class="pp" id="fsPlay" title="Play (Space)"><svg><use href="#i-play"/></svg></button>
+        <button class="ic" id="fsNext" title="Next"><svg><use href="#i-next"/></svg></button>
+        <button class="ic" id="fsRepeat" title="Repeat"><svg><use href="#i-repeat"/></svg><i class="one">1</i></button>
       </div>
     </div>
     <aside class="fsp-queue">
-      <h3>Als Nächstes</h3>
+      <h3>Up next</h3>
       <div id="fsQueue"></div>
     </aside>
   </div>
 </div>
 
-<!-- Such-Modal -->
+<!-- Search modal -->
 <div class="smodal" id="smodal" hidden>
   <div class="smodal-bd" data-sclose></div>
-  <div class="smodal-dlg" role="dialog" aria-modal="true" aria-label="Suche">
+  <div class="smodal-dlg" role="dialog" aria-modal="true" aria-label="Search">
     <div class="smodal-top">
       <div class="sfield">
         <svg class="sfield-ico"><use href="#i-search"/></svg>
-        <input id="q" type="search" placeholder="Suchen nach…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sresults">
+        <input id="q" type="search" placeholder="Search for…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sresults">
         <span class="shint"><kbd>/</kbd><kbd>Ctrl</kbd><kbd>K</kbd></span>
-        <button class="sclose" type="button" data-sclose aria-label="Schließen"><svg><use href="#i-x"/></svg></button>
+        <button class="sclose" type="button" data-sclose aria-label="Close"><svg><use href="#i-x"/></svg></button>
       </div>
       <div class="schips" id="schips"></div>
     </div>

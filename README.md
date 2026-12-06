@@ -1,57 +1,60 @@
+**English** | [Deutsch](README.de.md)
+
 # Muzic
 
-Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. Die Songs kommen aus **Quellen**, die jeder selbst hinzufügt – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.
+An ad-free music player in the browser that **brings no music of its own**. The songs come from **sources** that everyone adds themselves – their own or other people's. Each source is hosted by its operator, who is responsible for its content.
 
-Zum Start schlägt Muzic drei eigene, öffentliche Quellen vor ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons und Musopen (gemeinfrei/CC0) sowie Audius (Rechte bei den Künstlern). Hinzugefügt werden sie nur per Klick, danach sind sie ganz normale Quellen. Die Liste steht in [`web/suggested-sources.json`](web/suggested-sources.json).
+To get started, Muzic suggests three public sources of its own ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons and Musopen (public domain/CC0) and Audius (rights stay with the artists). They are only added with a click and are ordinary sources after that. The list lives in [`web/suggested-sources.json`](web/suggested-sources.json).
 
-- **Mehrere Quellen gleichzeitig:** Suchergebnisse werden zusammengeführt, doppelte Songs nur einmal angezeigt.
-- **Rangfolge per Drag & Drop:** Welche Quelle bevorzugt wird, legst du selbst fest.
-- **Drei Wiedergabe-Modi:** Rangfolge, schnellste Quelle oder beste Audioqualität. Beim Abspielen kannst du die Quelle auch manuell wechseln.
-- **Bibliothek unabhängig von Quellen:** Lieblingssongs und Verlauf bleiben erhalten. Songs, die keine aktive Quelle hat, werden ausgegraut.
-- **Keine Accounts:** Quellen, Favoriten und Verlauf liegen nur im Browser (`localStorage`).
+- **Several sources at once:** search results are merged, duplicate songs are shown only once.
+- **Ranking by drag & drop:** you decide which source is preferred.
+- **Three playback modes:** ranking, fastest source or best audio quality. While playing you can also switch the source manually.
+- **Library independent of sources:** favorite songs and history are kept. Songs no active source has are greyed out.
+- **No accounts:** sources, favorites and history live only in the browser (`localStorage`).
+- **English and German:** website and desktop app follow the system language and can be switched anytime.
 
-## Aufbau des Repos
+## Repository layout
 
-| Ordner | Inhalt |
+| Folder | Contents |
 |---|---|
-| [`web/`](web/) | Die Website (statisch, kein Build-Schritt). Wird per GitHub Pages unter https://muzic.eierman.cc veröffentlicht. |
-| [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **Der Standard:** wie eine Quelle aussehen muss |
-| [`sources/`](sources/) | Fertige Quellen zum Selbsthosten und Anleitung zum Erstellen eigener Quellen. Jede Quelle ist eine einzige Rust-Datei, alle gleich aufgebaut. |
-| [`desktop/`](desktop/) | Die Desktop-App (Rust), startet die Quellen aus `sources/` auch mit einem Klick |
+| [`web/`](web/) | The website (static, no build step). Published via GitHub Pages at https://muzic.eierman.cc. |
+| [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **The standard:** what a source has to look like |
+| [`sources/`](sources/) | Ready-made sources for self-hosting and a guide to creating your own. Each source is a single Rust file, all built the same way. |
+| [`desktop/`](desktop/) | The desktop app (Rust); it can also start the sources from `sources/` with one click |
 
-## Eigene Quelle mit einem Klick
+## Your own source with one click
 
-Diese Quellen laufen als Cloudflare Worker im kostenlosen Plan, ohne eigenen Server:
+These sources run as Cloudflare Workers on the free plan, without a server of your own:
 
-| Quelle | |
+| Source | |
 |---|---|
-| [Wikimedia Commons](sources/commons/) (gemeinfrei/CC0) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
-| [Musopen](sources/musopen/) (klassische Musik, gemeinfrei) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
-| [Audius](sources/audius/) (unabhängige Künstler) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
+| [Wikimedia Commons](sources/commons/) (public domain/CC0) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
+| [Musopen](sources/musopen/) (classical music, public domain) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
+| [Audius](sources/audius/) (independent artists) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
 
-[YouTube Music](sources/youtube-music/) und [eigene Audiodateien](sources/library/) brauchen einen eigenen Rechner (Docker oder die Desktop-App), siehe [`sources/`](sources/).
+[YouTube Music](sources/youtube-music/) and [your own audio files](sources/library/) need a machine of your own (Docker or the desktop app), see [`sources/`](sources/).
 
-Website, Standard und Quellen liegen bewusst in einem Repo: Ändert sich der Standard, werden Website und Quellen im selben Commit angepasst.
+Website, standard and sources live in one repo on purpose: when the standard changes, website and sources are updated in the same commit.
 
-## Website lokal starten
+## Run the website locally
 
-Irgendein statischer Webserver reicht, z. B.:
+Any static web server will do, e.g.:
 
 ```powershell
 cd web
 python -m http.server 8100
 ```
 
-Dann <http://localhost:8100> öffnen und unter **Quellen** eine Quelle hinzufügen. Für lokale Tests sind `http://localhost`-Quellen erlaubt, sonst nur HTTPS.
+Then open <http://localhost:8100> and add a source under **Sources**. For local testing, `http://localhost` sources are allowed; otherwise only HTTPS.
 
-## Veröffentlichung
+## Publishing
 
-Ein Push auf `main` veröffentlicht `web/` automatisch über GitHub Pages (siehe [`.github/workflows/pages.yml`](.github/workflows/pages.yml)). CSS und JavaScript bekommen dabei den Commit-Hash als Versions-Parameter, damit kein Cache alte Dateien ausliefert.
+A push to `main` publishes `web/` automatically via GitHub Pages (see [`.github/workflows/pages.yml`](.github/workflows/pages.yml)). CSS and JavaScript get the commit hash as a version parameter so no cache serves old files.
 
-## Eine eigene Quelle betreiben
+## Running your own source
 
-Siehe [`sources/README.md`](sources/README.md).
+See [`sources/README.md`](sources/README.md).
 
-## Lizenz
+## License
 
-[MIT](LICENSE) – gilt für Website, Standard und Quellen in diesem Repo. Die Quelle „YouTube Music“ installiert beim Bauen zusätzlich yt-dlp (Unlicense) und bgutil-ytdlp-pot-provider (GPL-3.0) und nutzt das Docker-Image von bgutil; deren Lizenzen gelten für diese Teile.
+[MIT](LICENSE) – applies to the website, standard and sources in this repo. The “YouTube Music” source additionally installs yt-dlp (Unlicense) and bgutil-ytdlp-pot-provider (GPL-3.0) at build time and uses bgutil's Docker image; their licenses apply to those parts.

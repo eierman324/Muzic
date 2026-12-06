@@ -1,17 +1,19 @@
-// Muzic – Oberfläche und Player
-// Die Musik kommt aus Quellen, die der Nutzer selbst hinzufügt (siehe sources.js
-// und docs/SOURCE-API.md). Alles Persönliche (Quellen, Favoriten, Verlauf,
-// Warteschlange) liegt nur im localStorage des Browsers.
+// Muzic – UI and player
+// The music comes from sources the user adds themselves (see sources.js
+// and docs/SOURCE-API.md). Everything personal (sources, favorites, history,
+// queue) lives only in the browser's localStorage.
 
 import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
+import { t as tr, lang, translateDom } from "./i18n.js";
 
 const DOCS_URL = "https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const audio = $("audio");
+translateDom(); // static text in index.html, before the first render
 
-// ---------- Speicher ----------
+// ---------- Storage ----------
 const store = {
   get(key, def) {
     try {
@@ -28,7 +30,7 @@ const store = {
   },
 };
 
-// Alte Einträge (vor dem Quellen-System) haben keine „alts“ → verwerfen
+// Old entries (from before the source system) have no "alts" → drop them
 const valid = (t) => t && Array.isArray(t.alts);
 const lib = {
   songs: store.get("favSongs", []).filter(valid),
@@ -41,7 +43,7 @@ const saveLib = () => {
   store.set("history", lib.history);
 };
 
-// Nur die Felder speichern, die die Oberfläche braucht
+// Store only the fields the UI needs
 const slim = (i) => ({
   type: i.type,
   key: i.key,
@@ -68,10 +70,10 @@ const isSaved = (ref) => lib.saved.some((s) => s.ref === ref);
 function toggleFavSong(item) {
   if (findFav(item)) {
     lib.songs = lib.songs.filter((s) => !same(s, item));
-    toast("Aus der Bibliothek entfernt");
+    toast(tr("Removed from library"));
   } else {
     lib.songs.unshift(slim(item));
-    toast("Zur Bibliothek hinzugefügt");
+    toast(tr("Added to library"));
   }
   saveLib();
   syncFavs();
@@ -79,15 +81,15 @@ function toggleFavSong(item) {
 function toggleSaved(item) {
   if (isSaved(item.ref)) {
     lib.saved = lib.saved.filter((s) => s.ref !== item.ref);
-    toast("Aus der Bibliothek entfernt");
+    toast(tr("Removed from library"));
   } else {
     lib.saved.unshift(slim(item));
-    toast("In der Bibliothek gespeichert");
+    toast(tr("Saved to library"));
   }
   saveLib();
 }
 
-// ---------- Hilfen ----------
+// ---------- Helpers ----------
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const icon = (id) => `<svg><use href="#i-${id}"/></svg>`;
@@ -114,14 +116,14 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 3000);
 }
 
-// Registry: jedes gerenderte Item bekommt eine Nummer, Klicks werden zentral verteilt
+// Registry: every rendered item gets a number, clicks are dispatched centrally
 let REG = [];
 const reg = (item) => REG.push(item) - 1;
-// Listen (für „alles abspielen“ ab einem Song)
+// Lists (for "play everything" starting at a song)
 let LISTS = [];
 const regList = (items) => LISTS.push(items) - 1;
 
-// Kurzer Cache für Seiten (Zurück-Navigation ohne Neuladen)
+// Short-lived page cache (back navigation without reloading)
 const pageCache = new Map();
 async function cachedPage(key, fn, ttl = 5 * 60_000) {
   const hit = pageCache.get(key);
@@ -132,23 +134,23 @@ async function cachedPage(key, fn, ttl = 5 * 60_000) {
 }
 S.onChange(() => pageCache.clear());
 
-// ---------- Bausteine ----------
+// ---------- Building blocks ----------
 function sectionHead(title, link, strap) {
-  const more = link ? `<a href="${esc(link.href)}">${esc(link.text || "mehr anzeigen")}</a>` : "";
+  const more = link ? `<a href="${esc(link.href)}">${esc(link.text || tr("show more"))}</a>` : "";
   return `<div class="sh"><h2>${strap ? `<span class="strap">${esc(strap)}</span>` : ""}${esc(title)}</h2>${more}</div>`;
 }
 
-// Quelle(n) eines Songs als kleines Kennzeichen: Kurzname der bevorzugten Quelle, „+n“ für weitere,
-// alle Quellen mit Format im Tooltip
+// A song's source(s) as a small tag: short name of the preferred source, "+n" for more,
+// all sources with their format in the tooltip
 const fmtFormat = (f) => [f.codec, f.bitrate ? f.bitrate + " kbit/s" : ""].filter(Boolean).join(" ");
 function srcTag(item) {
   const srcs = (item.alts || []).map((a) => S.byId(a.src)).filter((s) => s?.enabled);
-  if (!srcs.length) return `<span class="tg na" title="In keiner aktiven Quelle verfügbar">–</span>`;
-  const tip = ["Verfügbar in:", ...srcs.map((s) => "• " + s.name + (s.formats?.[0] ? ` (${fmtFormat(s.formats[0])})` : ""))].join("\n");
+  if (!srcs.length) return `<span class="tg na" title="${tr("Not available in any active source")}">–</span>`;
+  const tip = [tr("Available in:"), ...srcs.map((s) => "• " + s.name + (s.formats?.[0] ? ` (${fmtFormat(s.formats[0])})` : ""))].join("\n");
   return `<span class="tg src" title="${esc(tip)}">${esc(S.shortName(srcs[0]))}${srcs.length > 1 ? `<i>+${srcs.length - 1}</i>` : ""}</span>`;
 }
 
-// Cover-Karte. sm = Cover-Reihe (--cover-w), sonst „Weiterhören“-Größe (--cont-w)
+// Cover card. sm = cover row (--cover-w), otherwise "keep listening" size (--cont-w)
 function card(item, sm = true) {
   const r = reg(item);
   const round = item.type === "artist";
@@ -163,7 +165,7 @@ function carousel(section, sm = true, link) {
   if (!section.items.length) return "";
   return `${sectionHead(section.title, link, section.strapline)}
   <div class="crow"><div class="scroller">${section.items.map((it) => card(it, sm)).join("")}</div>
-  <div class="vbtns"><button data-scroll="1" title="Weiter">${icon("r")}</button><button data-scroll="-1" title="Zurück">${icon("l")}</button></div></div>`;
+  <div class="vbtns"><button data-scroll="1" title="${tr("Next")}">${icon("r")}</button><button data-scroll="-1" title="${tr("Back")}">${icon("l")}</button></div></div>`;
 }
 
 function ranked(section, n = 10) {
@@ -175,18 +177,18 @@ function ranked(section, n = 10) {
       return `<div class="rcard ${it.type === "artist" ? "round" : ""}" data-r="${r}" tabindex="0"><div class="side"><span class="vt">${esc(it.title)}</span><span class="n">${pad2(i + 1)}</span></div><div class="cv">${img(it.thumb, "", it.title)}${it.type !== "artist" ? `<div class="pl"><i>${icon("play")}</i></div>` : ""}</div></div>`;
     })
     .join("")}</div>
-  <div class="vbtns"><button data-scroll="1" title="Weiter">${icon("r")}</button><button data-scroll="-1" title="Zurück">${icon("l")}</button></div></div>`;
+  <div class="vbtns"><button data-scroll="1" title="${tr("Next")}">${icon("r")}</button><button data-scroll="-1" title="${tr("Back")}">${icon("l")}</button></div></div>`;
 }
 
-// Eine Song-Zeile im Listenstil
+// A song row in list style
 function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false, queueIdx } = {}) {
   const r = reg(item);
   const playing = item.type === "song" && same(current(), item);
-  const fav = item.type === "song" ? `<button class="ic ${findFav(item) ? "on" : ""}" data-act="fav" title="Merken">${icon(findFav(item) ? "heart" : "heart-o")}</button>` : "";
+  const fav = item.type === "song" ? `<button class="ic ${findFav(item) ? "on" : ""}" data-act="fav" title="${tr("Like")}">${icon(findFav(item) ? "heart" : "heart-o")}</button>` : "";
   const acts =
     queueIdx != null
-      ? `<span class="acts"><button class="ic" data-act="qremove" data-q="${queueIdx}" title="Entfernen">${icon("x")}</button></span>`
-      : `<span class="acts">${item.type === "song" ? `<button class="ic hide-m" data-act="queue" title="Zur Warteschlange">${icon("add")}</button>` : ""}${fav}</span>`;
+      ? `<span class="acts"><button class="ic" data-act="qremove" data-q="${queueIdx}" title="${tr("Remove")}">${icon("x")}</button></span>`
+      : `<span class="acts">${item.type === "song" ? `<button class="ic hide-m" data-act="queue" title="${tr("Add to queue")}">${icon("add")}</button>` : ""}${fav}</span>`;
   return `<div class="row ${playing ? "playing" : ""} ${extra ? "extra" : ""}" data-r="${r}" ${list != null ? `data-l="${list}" data-p="${pos}"` : ""} ${queueIdx != null ? `data-qi="${queueIdx}"` : ""} tabindex="0">
     ${lead != null ? `<span class="time">${esc(lead)}</span>` : ""}
     ${thumbs ? img(item.thumb, "mini", item.title) : ""}
@@ -197,7 +199,7 @@ function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false,
   </div>`;
 }
 
-// Panel mit Liste (zweispaltig, mit „mehr anzeigen“)
+// Panel with a list (two columns, with "show more")
 function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day } = {}) {
   if (!items.length) return "";
   const songs = items.filter((i) => i.type === "song");
@@ -214,9 +216,9 @@ function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day
 }
 
 const moreBar = (n) =>
-  `<div class="fade"></div><div class="morebar"><button data-act="expand">mehr anzeigen <span>+${n}</span>${icon("down")}</button></div>`;
+  `<div class="fade"></div><div class="morebar"><button data-act="expand">${tr("show more")} <span>+${n}</span>${icon("down")}</button></div>`;
 
-// „Top-Liste“ mit Rang, Cover und Trennlinien
+// "Top list" with rank, cover and dividers
 function topList(items, start = 1) {
   return `<div class="toplist">${items
     .map((it, i) => {
@@ -232,30 +234,30 @@ const skeleton = () =>
    <div class="sk" style="height:220px"></div>`;
 
 const errorBox = (e) =>
-  `<div class="err"><b>Das hat nicht geklappt</b><span>${esc(e.message)}</span><br><button class="cta" data-act="retry">Nochmal versuchen</button></div>`;
+  `<div class="err"><b>${tr("That didn't work")}</b><span>${esc(e.message)}</span><br><button class="cta" data-act="retry">${tr("Try again")}</button></div>`;
 
-// Hinweis, wenn einzelne Quellen nicht geantwortet haben
+// Notice when individual sources did not respond
 function sourceErrors(errors) {
   if (!errors?.length) return;
-  toast(errors.length === 1 ? errors[0].message : `${errors.length} Quellen haben nicht geantwortet`);
+  toast(errors.length === 1 ? errors[0].message : tr("{n} sources did not respond", { n: errors.length }));
 }
 
-// ---------- Verfügbarkeit (ausgegraute Songs) ----------
-// Prüft Songs aus Bibliothek/Verlauf gegen die aktiven Quellen und graut nicht verfügbare aus.
+// ---------- Availability (greyed-out songs) ----------
+// Checks songs from library/history against the active sources and greys out unavailable ones.
 async function markAvailability(root = view) {
   const els = [...root.querySelectorAll("[data-r]")].filter((el) => REG[+el.dataset.r]?.type === "song");
   const apply = () =>
     els.forEach((el) => {
       const v = S.availability(REG[+el.dataset.r]);
       el.classList.toggle("na", v === false);
-      if (v === false) el.title = "In keiner aktiven Quelle verfügbar";
+      if (v === false) el.title = tr("Not available in any active source");
     });
   apply();
   const items = [...new Set(els.map((el) => REG[+el.dataset.r]))].filter((t) => S.availability(t) === null);
   if (!items.length) return;
   await S.resolveAlts(items, { timeout: 15000 });
   apply();
-  // Neu gefundene Fundstellen auch dauerhaft merken
+  // Also persist newly found matches
   for (const t of items) {
     const fav = findFav(t);
     if (fav && t.alts.length > fav.alts.length) fav.alts = t.alts.slice(0, 8);
@@ -263,7 +265,7 @@ async function markAvailability(root = view) {
   saveLib();
 }
 
-// ---------- Seiten ----------
+// ---------- Pages ----------
 let heroItems = [];
 let heroIdx = 0;
 let heroTimer;
@@ -301,9 +303,9 @@ function historyGroups(limit = 60) {
     const today = new Date();
     const y = new Date(today);
     y.setDate(today.getDate() - 1);
-    if (d.toDateString() === today.toDateString()) return "Heute";
-    if (d.toDateString() === y.toDateString()) return "Gestern";
-    return d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" });
+    if (d.toDateString() === today.toDateString()) return tr("Today");
+    if (d.toDateString() === y.toDateString()) return tr("Yesterday");
+    return d.toLocaleDateString(lang === "de" ? "de-DE" : "en-US", { weekday: "short", day: "numeric", month: "long" });
   };
   const groups = [];
   for (const h of lib.history.slice(0, limit)) {
@@ -317,7 +319,7 @@ function historyGroups(limit = 60) {
 }
 
 function historyPanel(limit = 12) {
-  if (!lib.history.length) return `<section class="panel flat"><div class="empty"><b>Noch nichts gehört</b>Such oben nach einem Song oder starte eine Playlist.</div></section>`;
+  if (!lib.history.length) return `<section class="panel flat"><div class="empty"><b>${tr("Nothing played yet")}</b>${tr("Search for a song above or start a playlist.")}</div></section>`;
   const groups = historyGroups(limit > 100 ? 500 : 60);
   const all = groups.flatMap((g) => g.items.map((h) => h.item));
   const L = regList(all);
@@ -338,19 +340,19 @@ function historyPanel(limit = 12) {
   return `<section class="panel ${all.length > limit ? "collapsed" : "flat"}"><div class="grid2">${html}</div>${all.length > limit ? moreBar(all.length - limit) : ""}</section>`;
 }
 
-// Vorgeschlagene Quellen mit Ein-Klick-Hinzufügen. Nie automatisch: erst der Klick fügt sie hinzu.
+// Suggested sources with one-click add. Never automatic: only the click adds them.
 async function showSuggestions(el, onAdded) {
   const list = await S.suggestions();
   if (!el?.isConnected) return;
   el.innerHTML = list.length
-    ? `<h4 class="colhead">Vorgeschlagene Quellen</h4>
-    <p class="lead small">Diese Quellen betreibt Muzic selbst. Du kannst sie wie jede andere Quelle jederzeit wieder entfernen.</p>
+    ? `<h4 class="colhead">${tr("Suggested sources")}</h4>
+    <p class="lead small">${tr("Muzic runs these sources itself. Like any other source, you can remove them at any time.")}</p>
     <div class="srclist">${list
       .map(
         (x) => `<div class="sugcard">
-      <div class="sinfo"><b>${esc(x.name)}</b><small class="ell">${esc(x.url)}</small><small class="desc">${esc(x.what)}</small>
-        <div class="feats"><span>${esc(x.license)}</span><span>${esc(x.formats)}</span></div></div>
-      <button class="cta" data-sugg="${esc(x.url)}">${icon("add")}Hinzufügen</button>
+      <div class="sinfo"><b>${esc(x.name)}</b><small class="ell">${esc(x.url)}</small><small class="desc">${esc(tr(x.what))}</small>
+        <div class="feats"><span>${esc(tr(x.license))}</span><span>${esc(x.formats)}</span></div></div>
+      <button class="cta" data-sugg="${esc(x.url)}">${icon("add")}${tr("Add")}</button>
     </div>`
       )
       .join("")}</div>`
@@ -361,7 +363,7 @@ async function showSuggestions(el, onAdded) {
     b.disabled = true;
     try {
       const src = await S.add(b.dataset.sugg);
-      toast(`„${src.name}“ hinzugefügt`);
+      toast(tr("“{name}” added", { name: src.name }));
       onAdded(src);
     } catch (err) {
       toast(err.message);
@@ -373,12 +375,12 @@ async function showSuggestions(el, onAdded) {
 function welcome() {
   queueMicrotask(() => showSuggestions($("welcomeSugg"), route));
   return `<section class="welcome">
-    <h1>Willkommen bei Muzic</h1>
-    <p>Die Songs kommen aus <b>Quellen</b>. Zum Start kannst du mit einem Klick eine der vorgeschlagenen Quellen hinzufügen. Oder du fügst eigene Quellen oder Quellen von anderen hinzu; die betreibt dann jemand anderes, der für ihre Inhalte verantwortlich ist.</p>
-    <div class="btnrow"><a class="cta ghost" href="#/sources">${icon("add")}Andere Quelle hinzufügen</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}Eigene Quelle erstellen</a></div>
+    <h1>${tr("Welcome to Muzic")}</h1>
+    <p>${tr("Songs come from <b>sources</b>. To get started, you can add one of the suggested sources with one click. Or you add your own sources or sources from other people; those are run by someone else, who is responsible for their content.")}</p>
+    <div class="btnrow"><a class="cta ghost" href="#/sources">${icon("add")}${tr("Add another source")}</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}${tr("Create your own source")}</a></div>
     <div id="welcomeSugg"></div>
   </section>
-  ${lib.history.length ? `<div class="sh"><h2>Zuletzt gehört</h2></div>${historyPanel()}` : ""}`;
+  ${lib.history.length ? `<div class="sh"><h2>${tr("Recently played")}</h2></div>${historyPanel()}` : ""}`;
 }
 
 async function pageHome() {
@@ -398,12 +400,12 @@ async function pageHome() {
   const used = new Set([heroSec, artistSec, playlistSec, ...songSecs]);
   const rest = secs.filter((s) => !used.has(s));
 
-  // „Angesagt“: Songs, wenn eine Quelle welche liefert, sonst Künstler
+  // "Trending": songs if a source provides some, otherwise artists
   const trendFromSongs = !!songSecs.length;
   const trend = trendFromSongs ? songSecs[0].items.filter((i) => i.type === "song").slice(0, 10) : artistSec?.items.slice(0, 10) || [];
   const topItems = artistSec ? (trendFromSongs ? artistSec.items.slice(0, 20) : artistSec.items.slice(10, 30)) : [];
 
-  const tabs = [...songSecs.map((s) => ({ title: s.title || "Songs", html: () => listPanel(s.items.filter((i) => i.type === "song")) })), { title: "Zuletzt gehört", html: () => historyPanel() }];
+  const tabs = [...songSecs.map((s) => ({ title: s.title || "Songs", html: () => listPanel(s.items.filter((i) => i.type === "song")) })), { title: tr("Recently played"), html: () => historyPanel() }];
   const seen = new Set();
   const recent = lib.history.map((h) => h.item).filter((t) => t.key && !seen.has(t.key) && seen.add(t.key)).slice(0, 20);
   const nothing = !secs.length;
@@ -415,23 +417,23 @@ async function pageHome() {
         ? `<section class="hero" style="--hero-ms:${HERO_MS}ms">
       <div class="hero-bg"><img alt="" referrerpolicy="no-referrer"></div>
       <div class="hero-info">
-        <div class="hero-meta"><span class="hb">Empfohlen</span><span class="rating"><b>★</b>${esc(heroSec.title)}</span></div>
+        <div class="hero-meta"><span class="hb">${tr("Featured")}</span><span class="rating"><b>★</b>${esc(heroSec.title)}</span></div>
         <h1></h1><div class="sub"></div>
-        <button class="cta" data-act="open">${icon("ext")}Jetzt anhören</button>
+        <button class="cta" data-act="open">${icon("ext")}${tr("Listen now")}</button>
       </div>
       <div class="hero-timer"><i></i></div>
       <div class="hero-rail">
-        <div class="hero-arrows"><button class="sq" data-act="hero" data-d="-1" title="Zurück">${icon("l")}</button><button class="sq" data-act="hero" data-d="1" title="Weiter">${icon("r")}</button></div>
+        <div class="hero-arrows"><button class="sq" data-act="hero" data-d="-1" title="${tr("Back")}">${icon("l")}</button><button class="sq" data-act="hero" data-d="1" title="${tr("Next")}">${icon("r")}</button></div>
         <div class="thumbs">${heroItems.map((h, i) => `<div class="thumb-slide"><div class="thumb" data-act="hero-go" data-i="${i}">${img(h.thumb, "", h.title)}<span>${esc(h.title)}</span></div></div>`).join("")}</div>
       </div>
     </section>`
         : ""
     }
-    ${nothing ? `<section class="welcome"><h1>Deine Quellen haben keine Startseite</h1><p>Nutze die Suche oben, um Songs zu finden.</p></section>` : ""}
-    ${recent.length ? carousel({ title: "Weiterhören", items: recent }, false, { href: "#/library/history", text: "Verlauf" }) : ""}
+    ${nothing ? `<section class="welcome"><h1>${tr("Your sources have no home page")}</h1><p>${tr("Use the search above to find songs.")}</p></section>` : ""}
+    ${recent.length ? carousel({ title: tr("Keep listening"), items: recent }, false, { href: "#/library/history", text: tr("History") }) : ""}
     ${rest.map((s) => carousel(s)).join("")}
     ${topItems.length ? `${sectionHead(artistSec.title)}${topList(topItems, trendFromSongs ? 1 : 11)}` : ""}
-    ${trend.length ? ranked({ title: "Angesagt", items: trend }) : ""}
+    ${trend.length ? ranked({ title: tr("Trending"), items: trend }) : ""}
     <section class="block">
       <div class="tabs" id="homeTabs">${tabs.map((t, i) => `<button class="${i === 0 ? "on" : ""}" data-tab="${i}">${esc(t.title)}</button>`).join("")}</div>
       <div id="tabBody">${tabs[0].html()}</div>
@@ -449,15 +451,15 @@ async function pageHome() {
           : ""
       }</div>
       <div>
-        <h4 class="colhead">Deine Lieblingssongs</h4>
+        <h4 class="colhead">${tr("Your favorite songs")}</h4>
         <div class="widget">${
           lib.songs.length
             ? (() => {
                 const L = regList(lib.songs.slice(0, 8));
                 return lib.songs.slice(0, 8).map((s, i) => row(s, { lead: pad2(i + 1), list: L, pos: i, tag: false })).join("");
               })()
-            : `<div class="empty"><b>Noch keine Favoriten</b>Klick bei einem Song auf das Herz.</div>`
-        }<div class="foot"><a href="#/library">Ganze Bibliothek anzeigen</a></div></div>
+            : `<div class="empty"><b>${tr("No favorites yet")}</b>${tr("Click the heart on a song.")}</div>`
+        }<div class="foot"><a href="#/library">${tr("View whole library")}</a></div></div>
       </div>
     </div>`
         : ""
@@ -482,9 +484,9 @@ async function pageSearch(q) {
   }
   const data = await cachedPage("search:" + q.toLowerCase(), () => S.search(q));
   sourceErrors(data.errors);
-  let html = `<div class="sh"><h2>Suche: ${esc(q)}</h2></div>`;
+  let html = `<div class="sh"><h2>${tr("Search: {q}", { q: esc(q) })}</h2></div>`;
   if (!data.sections.length) {
-    view.innerHTML = html + `<section class="panel flat"><div class="empty"><b>Keine Treffer</b>In deinen aktiven Quellen gibt es dazu nichts.</div></section>`;
+    view.innerHTML = html + `<section class="panel flat"><div class="empty"><b>${tr("No results")}</b>${tr("Your active sources have nothing for this.")}</div></section>`;
     return;
   }
   for (const s of data.sections) {
@@ -500,7 +502,7 @@ async function pageBrowse(ref) {
   const tracks = data.sections.flatMap((s) => s.items).filter((i) => i.type === "song");
   const isArtist = data.kind === "artist";
   const isAlbum = data.kind === "album";
-  const subj = { type: data.kind, ref, title: h.title, subtitle: h.artists?.map((a) => a.name).join(", ") || h.subtitle, thumb: h.thumb, label: isArtist ? "Künstler" : isAlbum ? "Album" : "Playlist" };
+  const subj = { type: data.kind, ref, title: h.title, subtitle: h.artists?.map((a) => a.name).join(", ") || h.subtitle, thumb: h.thumb, label: isArtist ? tr("Artist") : isAlbum ? "Album" : "Playlist" };
   const L = regList(tracks);
   let html = `<section class="detail ${isArtist ? "artist" : ""}">
       ${h.thumb ? `<img class="bgimg" src="${esc(h.thumb)}" alt="" referrerpolicy="no-referrer">` : ""}
@@ -509,10 +511,10 @@ async function pageBrowse(ref) {
         <span class="hb">${esc(subj.label)}</span>
         <h1>${esc(h.title || "")}</h1>
         ${h.artists?.length ? `<div class="by">${h.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ")}</div>` : ""}
-        ${h.subtitle ? `<div class="meta">${esc(h.subtitle)} · Quelle: ${esc(data.src.name)}</div>` : `<div class="meta">Quelle: ${esc(data.src.name)}</div>`}
+        ${h.subtitle ? `<div class="meta">${esc(h.subtitle)} · ${tr("Source: {name}", { name: esc(data.src.name) })}</div>` : `<div class="meta">${tr("Source: {name}", { name: esc(data.src.name) })}</div>`}
         <div class="btns">
-          ${tracks.length ? `<button class="cta" data-act="playall" data-l="${L}">${icon("play")}${isArtist ? "Top-Songs abspielen" : "Abspielen"}</button><button class="cta ghost" data-act="shuffleall" data-l="${L}">${icon("shuffle")}Zufällig</button>` : ""}
-          ${h.title ? `<button class="cta ghost ${isSaved(ref) ? "on" : ""}" data-act="save" data-r="${reg(subj)}">${icon(isSaved(ref) ? "heart" : "heart-o")}${isSaved(ref) ? "Gespeichert" : "Speichern"}</button>` : ""}
+          ${tracks.length ? `<button class="cta" data-act="playall" data-l="${L}">${icon("play")}${isArtist ? tr("Play top songs") : tr("Play")}</button><button class="cta ghost" data-act="shuffleall" data-l="${L}">${icon("shuffle")}${tr("Shuffle")}</button>` : ""}
+          ${h.title ? `<button class="cta ghost ${isSaved(ref) ? "on" : ""}" data-act="save" data-r="${reg(subj)}">${icon(isSaved(ref) ? "heart" : "heart-o")}${isSaved(ref) ? tr("Saved") : tr("Save")}</button>` : ""}
         </div>
       </div>
     </section>`;
@@ -527,48 +529,48 @@ async function pageBrowse(ref) {
 function pageLibrary(tab = "songs") {
   const tabs = [
     ["songs", `Songs (${lib.songs.length})`],
-    ["saved", `Alben & Playlists (${lib.saved.filter((s) => s.type !== "artist").length})`],
-    ["artists", `Künstler (${lib.saved.filter((s) => s.type === "artist").length})`],
-    ["history", "Verlauf"],
+    ["saved", tr("Albums & playlists ({n})", { n: lib.saved.filter((s) => s.type !== "artist").length })],
+    ["artists", tr("Artists ({n})", { n: lib.saved.filter((s) => s.type === "artist").length })],
+    ["history", tr("History")],
   ];
   let body = "";
   if (tab === "songs")
     body = lib.songs.length
-      ? `<div class="btnrow"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}Alle abspielen</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}Zufällig</button></div>` +
+      ? `<div class="btnrow"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}${tr("Play all")}</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}${tr("Shuffle")}</button></div>` +
         listPanel(lib.songs, { cols: 1, thumbs: true, limit: 500 })
-      : `<section class="panel flat"><div class="empty"><b>Noch keine Lieblingssongs</b>Klick bei einem Song auf das Herz, dann landet er hier. Gespeichert wird nur in diesem Browser.</div></section>`;
+      : `<section class="panel flat"><div class="empty"><b>${tr("No favorite songs yet")}</b>${tr("Click the heart on a song and it lands here. It is only saved in this browser.")}</div></section>`;
   else if (tab === "saved" || tab === "artists") {
     const items = lib.saved.filter((s) => (tab === "artists" ? s.type === "artist" : s.type !== "artist"));
     body = items.length
       ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
-      : `<section class="panel flat"><div class="empty"><b>Noch nichts gespeichert</b>Auf Album-, Playlist- und Künstlerseiten gibt es den Button „Speichern“.</div></section>`;
-  } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">Verlauf löschen</button></div>` : "");
+      : `<section class="panel flat"><div class="empty"><b>${tr("Nothing saved yet")}</b>${tr("Album, playlist and artist pages have a “Save” button.")}</div></section>`;
+  } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">${tr("Clear history")}</button></div>` : "");
   view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/library/${k}">${esc(t)}</button>`).join("")}</div>${body}</section>`;
   markAvailability();
 }
 
-// ---------- Seite „Quellen“ ----------
+// ---------- "Sources" page ----------
 function srcCard(s, i) {
   const st = s.status;
   const state = !s.enabled ? "off" : !st ? "wait" : st.ok ? "ok" : "bad";
-  const stTxt = !s.enabled ? "deaktiviert" : !st ? "prüfe …" : st.ok ? `online · ${st.ms} ms` : st.error;
-  const feats = { home: "Startseite", album: "Alben", artist: "Künstler", playlist: "Playlists", radio: "Radio", lookup: "Abgleich" };
+  const stTxt = !s.enabled ? tr("disabled") : !st ? tr("checking …") : st.ok ? `online · ${st.ms} ms` : st.error;
+  const feats = { home: tr("Home page"), album: tr("Albums"), artist: tr("Artists"), playlist: "Playlists", radio: "Radio", lookup: tr("Matching") };
   return `<div class="srccard ${s.enabled ? "" : "disabled"}" draggable="true" data-sid="${esc(s.id)}">
-    <span class="grip" title="Ziehen zum Sortieren">${icon("grip")}</span>
+    <span class="grip" title="${tr("Drag to reorder")}">${icon("grip")}</span>
     <span class="srk">${i + 1}</span>
     <div class="sinfo">
-      <b>${esc(s.name)}${s.auth === "password" ? ` <span class="lock" title="Mit Passwort">${icon("lock")}</span>` : ""}</b>
+      <b>${esc(s.name)}${s.auth === "password" ? ` <span class="lock" title="${tr("Password protected")}">${icon("lock")}</span>` : ""}</b>
       <small class="ell">${esc(s.url)}</small>
       ${s.description ? `<small class="desc">${esc(s.description)}</small>` : ""}
-      <div class="feats">${s.features.filter((f) => feats[f]).map((f) => `<span>${feats[f]}</span>`).join("")}${(s.formats || []).map((f) => `<span>${esc(f.codec)} ${f.bitrate ? esc(f.bitrate) + "k" : ""}</span>`).join("")}${s.contact ? `<a href="${esc(s.contact)}" target="_blank" rel="noopener">Kontakt</a>` : ""}</div>
+      <div class="feats">${s.features.filter((f) => feats[f]).map((f) => `<span>${feats[f]}</span>`).join("")}${(s.formats || []).map((f) => `<span>${esc(f.codec)} ${f.bitrate ? esc(f.bitrate) + "k" : ""}</span>`).join("")}${s.contact ? `<a href="${esc(s.contact)}" target="_blank" rel="noopener">${tr("Contact")}</a>` : ""}</div>
     </div>
     <span class="sst ${state}"><i></i>${esc(stTxt)}</span>
     <div class="sacts">
-      <button class="ic" data-sact="up" title="Nach oben" ${i === 0 ? "disabled" : ""}>${icon("up")}</button>
-      <button class="ic" data-sact="down" title="Nach unten" ${i === S.all().length - 1 ? "disabled" : ""}>${icon("down2")}</button>
-      ${s.auth === "password" ? `<button class="ic" data-sact="pw" title="Passwort ändern">${icon("lock")}</button>` : ""}
-      <label class="switch" title="${s.enabled ? "Deaktivieren" : "Aktivieren"}"><input type="checkbox" data-sact="toggle" ${s.enabled ? "checked" : ""}><span></span></label>
-      <button class="ic" data-sact="remove" title="Entfernen">${icon("x")}</button>
+      <button class="ic" data-sact="up" title="${tr("Move up")}" ${i === 0 ? "disabled" : ""}>${icon("up")}</button>
+      <button class="ic" data-sact="down" title="${tr("Move down")}" ${i === S.all().length - 1 ? "disabled" : ""}>${icon("down2")}</button>
+      ${s.auth === "password" ? `<button class="ic" data-sact="pw" title="${tr("Change password")}">${icon("lock")}</button>` : ""}
+      <label class="switch" title="${s.enabled ? tr("Disable") : tr("Enable")}"><input type="checkbox" data-sact="toggle" ${s.enabled ? "checked" : ""}><span></span></label>
+      <button class="ic" data-sact="remove" title="${tr("Remove")}">${icon("x")}</button>
     </div>
   </div>`;
 }
@@ -577,34 +579,34 @@ function renderSourceList() {
   const el = $("srcList");
   if (!el) return;
   const list = S.all();
-  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>Noch keine Quellen</b>Füge oben die Adresse einer Muzic-Quelle ein.</div>`;
+  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>${tr("No sources yet")}</b>${tr("Paste the address of a Muzic source above.")}</div>`;
 }
 
 function pageSources() {
   const m = S.mode();
   view.innerHTML = `<section class="block srcpage">
-    <div class="sh" style="margin-top:0"><h2>Quellen</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">Eigene Quelle erstellen</a></div>
-    <p class="lead">Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.</p>
+    <div class="sh" style="margin-top:0"><h2>${tr("Sources")}</h2><a href="${DOCS_URL}" target="_blank" rel="noopener">${tr("Create your own source")}</a></div>
+    <p class="lead">${tr("Add the addresses of sources here – your own or other people's. Each source is hosted by its operator, who is responsible for its content. Sources must be reachable over <b>HTTPS</b>.")}</p>
     <form class="addsrc" id="addSrc" autocomplete="off">
-      <input id="srcUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://quelle.example.org" required>
-      <input id="srcPw" type="password" placeholder="Passwort" hidden autocomplete="new-password">
-      <button class="cta" type="submit">${icon("add")}Hinzufügen</button>
+      <input id="srcUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("https://source.example.org")}" required>
+      <input id="srcPw" type="password" placeholder="${tr("Password")}" hidden autocomplete="new-password">
+      <button class="cta" type="submit">${icon("add")}${tr("Add")}</button>
     </form>
     <div class="srcmsg" id="srcMsg"></div>
-    <h4 class="colhead">Deine Quellen <small>oben = bevorzugt, per Ziehen sortieren</small></h4>
+    <h4 class="colhead">${tr("Your sources")} <small>${tr("top = preferred, drag to reorder")}</small></h4>
     <div class="srclist" id="srcList"></div>
     <div id="srcSugg"></div>
-    <h4 class="colhead">Welche Quelle beim Abspielen?</h4>
+    <h4 class="colhead">${tr("Which source to play from?")}</h4>
     <div class="modes" id="modes">
       ${[
-        ["rank", "Rangfolge", "Nimmt die oberste Quelle, die den Song hat."],
-        ["fast", "Schnellste Quelle", "Fragt alle Quellen gleichzeitig und nimmt die, die zuerst Audio liefert."],
-        ["quality", "Beste Qualität", "Nimmt die Quelle mit der höchsten Audioqualität. Bei Gleichstand zählt die Rangfolge."],
+        ["rank", S.MODES.rank, tr("Takes the top source that has the song.")],
+        ["fast", S.MODES.fast, tr("Asks all sources at once and takes the one that delivers audio first.")],
+        ["quality", S.MODES.quality, tr("Takes the source with the highest audio quality. On a tie, the ranking decides.")],
       ]
         .map(([k, t, d]) => `<label class="mode ${m === k ? "on" : ""}"><input type="radio" name="mode" value="${k}" ${m === k ? "checked" : ""}><b>${t}</b><small>${d}</small></label>`)
         .join("")}
     </div>
-    <p class="lead small">Während ein Song läuft, kannst du im Player über das Quellen-Kennzeichen manuell zu einer anderen Quelle wechseln.</p>
+    <p class="lead small">${tr("While a song is playing, you can switch to another source manually via the source tag in the player.")}</p>
   </section>`;
   renderSourceList();
   S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
@@ -624,10 +626,10 @@ function pageSources() {
     e.preventDefault();
     const btn = e.submitter || $("addSrc").querySelector("button");
     btn.disabled = true;
-    msg("Prüfe Quelle …");
+    msg(tr("Checking source …"));
     try {
       const src = await S.add($("srcUrl").value, $("srcPw").hidden ? undefined : $("srcPw").value);
-      msg(`„${src.name}“ hinzugefügt`);
+      msg(tr("“{name}” added", { name: src.name }));
       $("srcUrl").value = "";
       $("srcPw").value = "";
       $("srcPw").hidden = true;
@@ -648,7 +650,7 @@ function pageSources() {
     if (e.target.name !== "mode") return;
     S.setMode(e.target.value);
     document.querySelectorAll(".mode").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked));
-    toast(`Modus: ${S.MODES[e.target.value]}`);
+    toast(tr("Mode: {name}", { name: S.MODES[e.target.value] }));
   };
 
   const list = $("srcList");
@@ -661,11 +663,11 @@ function pageSources() {
     if (b.dataset.sact === "up") S.move(id, i - 1);
     else if (b.dataset.sact === "down") S.move(id, i + 1);
     else if (b.dataset.sact === "remove") {
-      if (!confirm(`Quelle „${s.name}“ entfernen?`)) return;
+      if (!confirm(tr("Remove source “{name}”?", { name: s.name }))) return;
       S.remove(id);
       sugg();
     } else if (b.dataset.sact === "pw") {
-      const pw = prompt(`Passwort für „${s.name}“`);
+      const pw = prompt(tr("Password for “{name}”", { name: s.name }));
       if (pw == null) return;
       S.update(id, { password: pw || undefined, status: undefined });
       renderSourceList();
@@ -680,7 +682,7 @@ function pageSources() {
     renderSourceList();
     if (e.target.checked) S.check(S.byId(id)).then(renderSourceList);
   };
-  // Drag & Drop zum Sortieren
+  // Drag & drop to reorder
   let dragEl = null;
   list.addEventListener("dragstart", (e) => {
     dragEl = e.target.closest(".srccard");
@@ -706,10 +708,10 @@ function pageSources() {
   });
 }
 
-// Anzeige oben rechts: Anzahl aktiver Quellen
+// Indicator top right: number of active sources
 function syncSourcePill() {
   const n = S.active().length;
-  $("srcPillTxt").textContent = n ? `${n} ${n === 1 ? "Quelle" : "Quellen"}` : "Keine Quelle";
+  $("srcPillTxt").textContent = n ? tr(n === 1 ? "{n} source" : "{n} sources", { n }) : tr("No source");
   $("srcPill").classList.toggle("none", !n);
 }
 S.onChange(syncSourcePill);
@@ -721,7 +723,7 @@ async function route() {
   const [, page = "", ...rest] = hash.split("/");
   const arg = decodeURIComponent(rest.join("/"));
   if (page === "suche") {
-    // Link von den Rechtsseiten: Startseite mit offener Suche
+    // Link from the legal pages: home page with the search open
     history.replaceState(null, "", location.pathname + "#/");
     route();
     return openSearch();
@@ -736,11 +738,11 @@ async function route() {
   window.scrollTo(0, 0);
 
   if (page === "library") {
-    document.title = "Bibliothek – Muzic";
+    document.title = `${tr("Library")} – Muzic`;
     return pageLibrary(arg || "songs");
   }
   if (page === "sources") {
-    document.title = "Quellen – Muzic";
+    document.title = `${tr("Sources")} – Muzic`;
     return pageSources();
   }
   view.innerHTML = skeleton();
@@ -762,11 +764,11 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 
-// ---------- Klicks ----------
+// ---------- Clicks ----------
 function openItem(item, el) {
   if (!item) return;
   if (item.type === "song") {
-    if (S.availability(item) === false) return toast("Dieser Song ist in keiner aktiven Quelle verfügbar");
+    if (S.availability(item) === false) return toast(tr("This song is not available in any active source"));
     const l = el?.dataset.l;
     if (l != null && LISTS[l]) return playList(LISTS[l], +el.dataset.p);
     return playRadio(item);
@@ -819,13 +821,13 @@ document.addEventListener("click", (e) => {
         toggleSaved(item);
         const on = isSaved(item.ref);
         actEl.classList.toggle("on", on);
-        actEl.innerHTML = icon(on ? "heart" : "heart-o") + (on ? "Gespeichert" : "Speichern");
+        actEl.innerHTML = icon(on ? "heart" : "heart-o") + (on ? tr("Saved") : tr("Save"));
         return;
       }
       case "retry":
         return route();
       case "clearhistory":
-        if (confirm("Verlauf wirklich löschen?")) {
+        if (confirm(tr("Really clear history?"))) {
           lib.history = [];
           saveLib();
           route();
@@ -848,13 +850,13 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches?.("[data-r]")) e.target.click();
 });
 
-// ---------- Suche (Modal mit Live-Ergebnissen) ----------
+// ---------- Search (modal with live results) ----------
 const smodal = $("smodal");
 const q = $("q");
 const sres = $("sresults");
 const schips = $("schips");
-const SK = { song: "Songs", artist: "Künstler", album: "Alben", playlist: "Playlists" };
-let sItems = []; // aktuell angezeigte Treffer
+const SK = { song: "Songs", artist: tr("Artists"), album: tr("Albums"), playlist: "Playlists" };
+let sItems = []; // results currently shown
 let sAll = { song: [], artist: [], album: [], playlist: [] };
 let sFilter = "all";
 let sActive = -1;
@@ -886,7 +888,7 @@ smodal.addEventListener("click", (e) => {
   if (e.target.closest("[data-sclose]")) closeSearch();
 });
 
-// Mobil-Menü (unter 992 px)
+// Mobile menu (below 992 px)
 function toggleMenu(force) {
   const open = force ?? !$("mnav").classList.contains("open");
   $("mnav").classList.toggle("open", open);
@@ -902,7 +904,7 @@ document.addEventListener("keydown", (e) => {
   $("srcPop").classList.remove("open");
 });
 
-// Suchwörter im Treffer fett
+// Search words in bold in the result
 function mark(text, term) {
   const out = esc(text);
   const words = term.toLowerCase().split(/\s+/).filter(Boolean);
@@ -916,16 +918,16 @@ function renderSearchIdle() {
   sItems = [];
   sActive = -1;
   if (!S.active().length) {
-    sres.innerHTML = `<div class="sempty"><b>Keine Quelle aktiv</b>Füge zuerst eine Quelle hinzu, unten mit einem Klick oder unter <a href="#/sources" data-sclose>Quellen</a>.</div><div class="ssugg" id="sSugg"></div>`;
+    sres.innerHTML = `<div class="sempty"><b>${tr("No source active")}</b>${tr('Add a source first, below with one click or under <a href="#/sources" data-sclose>Sources</a>.')}</div><div class="ssugg" id="sSugg"></div>`;
     showSuggestions($("sSugg"), route);
     return;
   }
   const recent = lib.history.slice(0, 5).map((h) => h.item);
   if (!recent.length) {
-    sres.innerHTML = `<div class="sempty">Suche nach Songs, Künstlern, Alben und Playlists.</div>`;
+    sres.innerHTML = `<div class="sempty">${tr("Search for songs, artists, albums and playlists.")}</div>`;
     return;
   }
-  sres.innerHTML = `<div class="sgroup"><div class="sgh">Zuletzt gehört</div>${recent.map((it) => sRow(it, sItems.push(it) - 1, "")).join("")}</div>`;
+  sres.innerHTML = `<div class="sgroup"><div class="sgh">${tr("Recently played")}</div>${recent.map((it) => sRow(it, sItems.push(it) - 1, "")).join("")}</div>`;
 }
 
 function sRow(it, i, term) {
@@ -933,7 +935,7 @@ function sRow(it, i, term) {
     it.type === "song"
       ? [artistName(it), it.album?.name].filter(Boolean).join(" · ")
       : it.type === "artist"
-        ? "Künstler"
+        ? tr("Artist")
         : [it.type === "album" ? "Album" : "Playlist", it.subtitle].filter(Boolean).join(" · ");
   const na = it.type === "song" && S.availability(it) === false;
   return `<a class="sitem${it.type === "artist" ? " round" : ""}${na ? " na" : ""}" role="option" data-si="${i}" href="${it.type === "song" ? "#" : browseHref(it.ref)}">
@@ -947,13 +949,13 @@ function renderSearchResults(term) {
   const kinds = Object.keys(SK).filter((k) => sAll[k].length);
   const total = kinds.reduce((n, k) => n + sAll[k].length, 0);
   schips.innerHTML = total
-    ? `<button type="button" class="schip${sFilter === "all" ? " on" : ""}" data-sf="all">Alle <span>${total}</span></button>` +
+    ? `<button type="button" class="schip${sFilter === "all" ? " on" : ""}" data-sf="all">${tr("All")} <span>${total}</span></button>` +
       kinds.map((k) => `<button type="button" class="schip${sFilter === k ? " on" : ""}" data-sf="${k}">${SK[k]} <span>${sAll[k].length}</span></button>`).join("")
     : "";
   sItems = [];
   sActive = -1;
   if (!total) {
-    sres.innerHTML = `<div class="sempty"><b>Keine Treffer</b>Zu „${esc(term)}“ gibt es in deinen aktiven Quellen nichts.</div>`;
+    sres.innerHTML = `<div class="sempty"><b>${tr("No results")}</b>${tr("Nothing for “{term}” in your active sources.", { term: esc(term) })}</div>`;
     return;
   }
   let html = "";
@@ -961,7 +963,7 @@ function renderSearchResults(term) {
     const list = sAll[k].slice(0, sFilter === "all" ? (k === "song" ? 5 : 3) : 40);
     html += `<div class="sgroup"><div class="sgh">${SK[k]}</div>${list.map((it) => sRow(it, sItems.push(it) - 1, term)).join("")}</div>`;
   }
-  html += `<a class="sall" data-si="${sItems.push({ type: "all", term }) - 1}" href="#/search/${encodeURIComponent(term)}">Alle Ergebnisse für „${esc(term)}“ anzeigen</a>`;
+  html += `<a class="sall" data-si="${sItems.push({ type: "all", term }) - 1}" href="#/search/${encodeURIComponent(term)}">${tr("Show all results for “{term}”", { term: esc(term) })}</a>`;
   sres.innerHTML = html;
   sres.scrollTop = 0;
 }
@@ -978,7 +980,7 @@ async function runSearch(term) {
     if (sFilter !== "all" && !sAll[sFilter].length) sFilter = "all";
     renderSearchResults(term);
   } catch (e) {
-    if (token === sToken) sres.innerHTML = `<div class="sempty"><b>Suche fehlgeschlagen</b>${esc(e.message)}</div>`;
+    if (token === sToken) sres.innerHTML = `<div class="sempty"><b>${tr("Search failed")}</b>${esc(e.message)}</div>`;
   } finally {
     if (token === sToken) sres.classList.remove("loading");
   }
@@ -1006,7 +1008,7 @@ function setActive(i) {
 function chooseSearch(i) {
   const it = sItems[i];
   if (!it) return;
-  if (it.type === "song" && S.availability(it) === false) return toast("Dieser Song ist in keiner aktiven Quelle verfügbar");
+  if (it.type === "song" && S.availability(it) === false) return toast(tr("This song is not available in any active source"));
   closeSearch(false);
   if (it.type === "all") location.hash = "#/search/" + encodeURIComponent(it.term);
   else if (it.type === "song") playRadio(it);
@@ -1054,7 +1056,7 @@ smodal.addEventListener("keydown", (e) => {
     e.stopPropagation();
     closeSearch();
   } else if (e.key === "Tab") {
-    // Fokus im Dialog halten
+    // Keep focus inside the dialog
     const f = [...smodal.querySelectorAll("input, button, a[href]")].filter((x) => x.offsetParent);
     if (!f.length) return;
     const first = f[0];
@@ -1086,7 +1088,7 @@ const P = {
   errors: 0,
   restoreAt: 0,
   cur: null, // { src, id, srcName, codec, bitrate, url }
-  failedSrcs: [], // Quellen, die beim aktuellen Song versagt haben
+  failedSrcs: [], // sources that failed for the current song
   prefetch: null, // { key, promise }
 };
 const current = () => P.queue[P.index];
@@ -1140,7 +1142,7 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   }
 }
 
-// Holt die Stream-URL des nächsten Songs schon vorab (die Quelle kann sich dann vorbereiten)
+// Fetches the next song's stream URL in advance (lets the source prepare)
 function prefetchNext() {
   if (P.shuffle) return;
   const n = P.queue[P.index + 1];
@@ -1152,9 +1154,9 @@ function prefetchNext() {
 function failed(t, why) {
   setLoading(false);
   P.errors++;
-  toast(`„${t.title}“: ${why || "konnte nicht geladen werden"}`);
+  toast(tr("“{title}”: {why}", { title: t.title, why: why || tr("could not be loaded") }));
   if (P.errors < 3) setTimeout(next, 1500);
-  else toast("Mehrere Songs hintereinander fehlgeschlagen – prüfe deine Quellen");
+  else toast(tr("Several songs in a row failed – check your sources"));
 }
 
 function playList(items, start = 0) {
@@ -1186,7 +1188,7 @@ async function extendWithRadio(item, replaceRest = false) {
   }
 }
 
-// Autoplay: kurz vor Ende der Warteschlange ähnliche Songs anhängen
+// Autoplay: append similar songs shortly before the queue ends
 function maybeExtend() {
   if (P.repeat !== "off") return;
   if (P.queue.length - P.index <= 2 && current()) extendWithRadio(current());
@@ -1215,7 +1217,7 @@ function prev() {
   load(P.index - 1);
 }
 function togglePlay() {
-  if (!current()) return toast("Wähle zuerst einen Song aus");
+  if (!current()) return toast(tr("Pick a song first"));
   if (!audio.getAttribute("src")) return load(P.index, true, { keepTime: true });
   audio.paused ? audio.play().catch(() => {}) : audio.pause();
 }
@@ -1224,7 +1226,7 @@ function addToQueue(item) {
   P.queue.splice(P.index + 1, 0, slim(item));
   renderQueue();
   persistQueue();
-  toast(`„${item.title}“ wird als Nächstes gespielt`);
+  toast(tr("“{title}” plays next", { title: item.title }));
 }
 function removeFromQueue(i) {
   if (i === P.index) return;
@@ -1238,7 +1240,7 @@ function jumpTo(i) {
   load(i);
 }
 
-// Manuell zu einer anderen Quelle wechseln (an derselben Stelle weiter)
+// Manually switch to another source (continue at the same position)
 function switchSource(srcId) {
   if (!current()) return;
   P.restoreAt = audio.currentTime || 0;
@@ -1246,15 +1248,15 @@ function switchSource(srcId) {
   load(P.index, !audio.paused || true, { only: srcId, keepTime: true });
 }
 
-// ---------- Player-Anzeige ----------
+// ---------- Player display ----------
 function renderNow() {
   const t = current();
-  $("pTitle").textContent = t ? t.title : "Nichts läuft";
+  $("pTitle").textContent = t ? t.title : tr("Nothing playing");
   $("pArtist").innerHTML = t
     ? t.artists?.length
       ? t.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ")
       : esc(artistName(t))
-    : "Such dir einen Song aus";
+    : tr("Pick a song");
   $("pArt").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
   showDuration();
   syncFavs();
@@ -1282,9 +1284,9 @@ function renderSourcePop() {
   if (!t) return;
   const alts = (t.alts || []).filter((a) => S.byId(a.src)?.enabled);
   pop.innerHTML =
-    `<div class="sp-head">Quelle für diesen Song</div>` +
-    alts.map((a) => `<button data-src="${esc(a.src)}" class="${P.cur?.src === a.src ? "on" : ""}">${esc(S.byId(a.src).name)}${P.failedSrcs.includes(a.src) ? " <small>(Fehler)</small>" : ""}</button>`).join("") +
-    `<button data-act-src="search" class="more">In allen Quellen suchen …</button>`;
+    `<div class="sp-head">${tr("Source for this song")}</div>` +
+    alts.map((a) => `<button data-src="${esc(a.src)}" class="${P.cur?.src === a.src ? "on" : ""}">${esc(S.byId(a.src).name)}${P.failedSrcs.includes(a.src) ? ` <small>${tr("(error)")}</small>` : ""}</button>`).join("") +
+    `<button data-act-src="search" class="more">${tr("Search all sources …")}</button>`;
 }
 
 $("pSrc").onclick = (e) => {
@@ -1297,7 +1299,7 @@ $("srcPop").onclick = async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.dataset.actSrc === "search") {
-    b.textContent = "Suche …";
+    b.textContent = tr("Searching …");
     await S.resolveAlts([current()], { timeout: 8000 });
     renderSourcePop();
     renderSourceChip();
@@ -1307,7 +1309,7 @@ $("srcPop").onclick = async (e) => {
   if (b.dataset.src !== P.cur?.src) switchSource(b.dataset.src);
 };
 
-// ---------- Vollbild-Player ----------
+// ---------- Full-screen player ----------
 const fsp = $("fsp");
 const playerSrcWrap = document.querySelector(".player .srcwrap");
 function setLoading(on) {
@@ -1317,10 +1319,10 @@ function setLoading(on) {
 
 function renderFs() {
   const t = current();
-  $("fsTitle").textContent = t ? t.title : "Nichts läuft";
+  $("fsTitle").textContent = t ? t.title : tr("Nothing playing");
   $("fsArtist").innerHTML = $("pArtist").innerHTML;
   $("fsAlbum").innerHTML = t?.album?.name ? (t.album.ref ? `<a href="${browseHref(t.album.ref)}">${esc(t.album.name)}</a>` : esc(t.album.name)) : "";
-  // größeres Cover anfordern, wenn die Adresse eine Größenangabe hat (YouTube-Music-Bilder)
+  // request a larger cover if the URL contains a size (YouTube Music images)
   const big = t?.thumb ? t.thumb.replace(/=w\d+-h\d+/, "=w1200-h1200") : "";
   $("fsArt").style.backgroundImage = big ? `url("${big}")` : "";
   $("fsBg").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
@@ -1331,14 +1333,14 @@ function renderFsQueue() {
   const after = P.queue.slice(P.index + 1, P.index + 51);
   $("fsQueue").innerHTML = after.length
     ? after.map((t, i) => row(t, { lead: null, thumbs: true, tag: false, queueIdx: P.index + 1 + i })).join("")
-    : `<div class="empty">Nach diesem Song ist nichts mehr in der Warteschlange.</div>`;
+    : `<div class="empty">${tr("Nothing left in the queue after this song.")}</div>`;
 }
 
 function openFs() {
   if (!current() || !fsp.hidden) return;
   fsp.hidden = false;
   document.body.classList.add("fsp-open");
-  $("fsSrc").append(playerSrcWrap); // Quellenwahl in den Vollbild-Player holen
+  $("fsSrc").append(playerSrcWrap); // move the source picker into the full-screen player
   renderFs();
   renderFsQueue();
   requestAnimationFrame(() => fsp.classList.add("open"));
@@ -1354,7 +1356,7 @@ function closeFs(fromHistory = false) {
   document.querySelector(".player .pright").prepend(playerSrcWrap);
   if (!fromHistory && history.state?.fsp) history.back();
 }
-// Zurück-Taste (Handy) schließt den Vollbild-Player statt die Seite zu wechseln
+// Back button (phone) closes the full-screen player instead of changing the page
 window.addEventListener("popstate", () => closeFs(true));
 
 $("fsClose").onclick = () => closeFs();
@@ -1365,7 +1367,7 @@ $("fsShuffle").onclick = () => $("bShuffle").click();
 $("fsRepeat").onclick = () => $("bRepeat").click();
 $("fsFav").onclick = () => current() && toggleFavSong(current());
 fsp.addEventListener("click", (e) => {
-  // Link zu Künstler/Album: Vollbild schließen, Seite öffnen
+  // Link to artist/album: close full screen, open the page
   if (e.target.closest("#fsArtist a, #fsAlbum a")) closeFs(true);
 });
 fsp.addEventListener("keydown", (e) => {
@@ -1375,7 +1377,7 @@ document.querySelector(".now-txt").addEventListener("click", (e) => {
   if (!e.target.closest("a")) openFs();
 });
 
-// Wischen: auf der Player-Leiste nach oben öffnet, im Vollbild nach unten schließt
+// Swipe: up on the player bar opens, down in full screen closes
 function swipe(el, dir, fn) {
   let y0 = null;
   let x0 = 0;
@@ -1413,16 +1415,16 @@ function renderQueue() {
   const list = $("qList");
   if (!P.queue.length) {
     renderFsQueue();
-    list.innerHTML = `<div class="empty"><b>Leer</b>Spiel einen Song ab, dann füllt sich die Warteschlange automatisch mit ähnlicher Musik.</div>`;
+    list.innerHTML = `<div class="empty"><b>${tr("Empty")}</b>${tr("Play a song and the queue fills up automatically with similar music.")}</div>`;
     return;
   }
   const before = P.queue.slice(0, P.index);
   const after = P.queue.slice(P.index + 1);
   let html = "";
   const r = (t, i) => row(t, { lead: null, thumbs: true, tag: false, queueIdx: i });
-  if (before.length) html += `<div class="daylabel">Zuvor</div>` + before.map((t, i) => r(t, i)).join("");
-  html += `<div class="daylabel">Läuft gerade</div>` + r(current(), P.index);
-  if (after.length) html += `<div class="daylabel">Als Nächstes</div>` + after.map((t, i) => r(t, P.index + 1 + i)).join("");
+  if (before.length) html += `<div class="daylabel">${tr("Earlier")}</div>` + before.map((t, i) => r(t, i)).join("");
+  html += `<div class="daylabel">${tr("Now playing")}</div>` + r(current(), P.index);
+  if (after.length) html += `<div class="daylabel">${tr("Up next")}</div>` + after.map((t, i) => r(t, P.index + 1 + i)).join("");
   list.innerHTML = html;
   renderFsQueue();
   list.querySelectorAll(".row").forEach((el) => {
@@ -1448,7 +1450,7 @@ function syncModes() {
   $("bShuffle").classList.toggle("on", P.shuffle);
   $("bRepeat").classList.toggle("on", P.repeat !== "off");
   $("bRepeat").classList.toggle("one", P.repeat === "one");
-  $("bRepeat").title = { off: "Wiederholen: aus", all: "Alle wiederholen", one: "Einen Song wiederholen" }[P.repeat];
+  $("bRepeat").title = { off: tr("Repeat: off"), all: tr("Repeat all"), one: tr("Repeat one song") }[P.repeat];
   audio.loop = P.repeat === "one";
   $("fsShuffle").classList.toggle("on", P.shuffle);
   $("fsRepeat").classList.toggle("on", P.repeat !== "off");
@@ -1463,7 +1465,7 @@ $("bShuffle").onclick = () => {
   P.shuffle = !P.shuffle;
   store.set("shuffle", P.shuffle);
   syncModes();
-  toast(P.shuffle ? "Zufallswiedergabe an" : "Zufallswiedergabe aus");
+  toast(P.shuffle ? tr("Shuffle on") : tr("Shuffle off"));
 };
 $("bRepeat").onclick = () => {
   P.repeat = { off: "all", all: "one", one: "off" }[P.repeat];
@@ -1482,7 +1484,7 @@ $("qClear").onclick = () => {
 };
 $("pFav").onclick = () => current() && toggleFavSong(current());
 
-// Audio-Events
+// Audio events
 const setPlayIcon = () => {
   $("bPlay").innerHTML = $("fsPlay").innerHTML = icon(audio.paused ? "play" : "pause");
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
@@ -1512,17 +1514,17 @@ audio.addEventListener("ended", () => {
   if (n >= 0) load(n);
   else setPlayIcon();
 });
-// Fehler beim Laden/Abspielen: nächste Quelle an derselben Stelle versuchen
+// Error while loading/playing: try the next source at the same position
 audio.addEventListener("error", () => {
   if (!audio.getAttribute("src") || !current() || !P.cur) return;
   P.failedSrcs.push(P.cur.src);
   P.restoreAt = audio.currentTime || P.restoreAt;
   const left = (current().alts || []).filter((a) => S.byId(a.src)?.enabled && !P.failedSrcs.includes(a.src));
   if (left.length) {
-    toast(`${P.cur.srcName} hat abgebrochen, wechsle zu ${S.byId(left[0].src).name}`);
+    toast(tr("{from} stopped, switching to {to}", { from: P.cur.srcName, to: S.byId(left[0].src).name }));
     return load(P.index, true, { keepTime: true });
   }
-  failed(current(), "keine Quelle konnte ihn abspielen");
+  failed(current(), tr("no source could play it"));
 });
 
 let lastSave = 0;
@@ -1546,13 +1548,13 @@ audio.addEventListener("durationchange", () => {
   fillDuration(current(), audio.duration);
 });
 
-// Länge in der Wiedergabeleiste: echte Audio-Länge, solange keine da ist die Angabe der Quelle
+// Length in the player bar: the real audio length, until there is one the source's value
 function showDuration() {
   const d = isFinite(audio.duration) && audio.duration > 0 && P.audioKey === current()?.key ? audio.duration : current()?.dur;
   $("tDur").textContent = $("fsDur").textContent = d ? fmt(d) : current()?.duration || "0:00";
 }
 
-// Fehlt einem Song die Länge (Quelle hat keine geliefert), sie aus dem Audio nachtragen
+// If a song has no length (the source did not provide one), fill it in from the audio
 function fillDuration(t, secs) {
   if (!t || t.dur || !isFinite(secs) || secs <= 0) return;
   const d = Math.round(secs);
@@ -1578,7 +1580,7 @@ function paintSeek(t) {
   $("tCur").textContent = $("fsCur").textContent = fmt(t);
 }
 
-// Slider (Fortschritt + Lautstärke)
+// Sliders (progress + volume)
 let dragging = null;
 function slider(el, name, onMove, onEnd) {
   const val = (e) => {
@@ -1629,7 +1631,7 @@ $("bMute").onclick = () => {
   } else setVolume(lastVol || 0.8);
 };
 
-// Tastatur
+// Keyboard
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea")) return;
   if (e.key === "/") {
@@ -1645,7 +1647,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") toggleQueue(false);
 });
 
-// Medientasten / Sperrbildschirm
+// Media keys / lock screen
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler("play", () => audio.play());
@@ -1673,7 +1675,7 @@ if (savedQ?.queue?.length && savedQ.queue.every(valid)) {
 }
 renderQueue();
 route();
-// Manifeste der Quellen einmal pro Start frisch laden (z. B. neuer Kurzname); bei Änderung neu zeichnen
+// Reload the sources' manifests once per start (e.g. new short name); redraw on change
 Promise.all(S.active().map(S.refreshManifest)).then((r) => {
   if (!r.some(Boolean)) return;
   pageCache.clear();

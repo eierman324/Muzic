@@ -1,6 +1,6 @@
 [package]
 name = "muzic-app"
-description = "Muzic – native Desktop-App"
+description = "Muzic – native desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -26,16 +26,17 @@ async-channel = "2"
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sys-locale = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
-# Installer: `cargo packager --release` im Ordner desktop/crates/muzic-app.
-# Vorher die Laufzeit-Dateien holen: scripts/fetch-vendor.ps1 bzw. scripts/fetch-vendor.sh.
-# Alles in desktop/vendor/ (libmpv, cloudflared) wird mitgeliefert.
+# Installer: `cargo packager --release` in desktop/crates/muzic-app.
+# Fetch the runtime files first: scripts/fetch-vendor.ps1 or scripts/fetch-vendor.sh.
+# Everything in desktop/vendor/ (libmpv, cloudflared) is bundled.
 [package.metadata.packager]
 productName = "Muzic"
 identifier = "cc.eierman.muzic"
 category = "Music"
-description = "Muzic – Musik aus vielen Quellen, nativ und sparsam"
+description = "Muzic – music from many sources, native and lightweight"
 homepage = "https://github.com/eierman324/Muzic"
 authors = ["eierman324"]
 outDir = "../../target/packages"
@@ -43,8 +44,8 @@ beforePackagingCommand = "cargo build --release -p muzic-app"
 binaries = [{ path = "muzic", main = true }]
 binariesDir = "../../target/release"
 icons = ["../../assets/icon-32.png", "../../assets/icon-128.png", "../../assets/icon-256.png", "../../assets/icon-512.png"]
-# vendor/: libmpv (Windows), cloudflared, deno, yt-dlp (+ Plugin), bgutil-Server.
-# Die Repo-Quellen sind als Rust-Crates in die App kompiliert.
+# vendor/: libmpv (Windows), cloudflared, deno, yt-dlp (+ plugin), bgutil server.
+# The repo sources are compiled into the app as Rust crates.
 resources = ["../../vendor/*"]
 licenseFile = "../../../LICENSE"
 

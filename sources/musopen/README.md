@@ -1,25 +1,27 @@
-# Quelle „Musopen“
+**English** | [Deutsch](README.de.md)
+
+# Source “Musopen”
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen)
 
-Rund 1.000 Studio-Aufnahmen klassischer Musik der gemeinnützigen Organisation Musopen, viele als FLAC. Sie liegen auf Wikimedia Commons (Kategorie „Musopen“). Läuft als **Cloudflare Worker** oder lokal.
+About 1,000 studio recordings of classical music by the non-profit Musopen, many as FLAC. They live on Wikimedia Commons (category “Musopen”). Runs as a **Cloudflare Worker** or locally.
 
-Der Code ist fast derselbe wie bei [Wikimedia Commons](../commons/), nur mit Filter auf die Musopen-Kategorie und eigener Startseite („Aus dem Musopen-Archiv“).
+The code is almost the same as for [Wikimedia Commons](../commons/), just filtered to the Musopen category and with its own home page (“From the Musopen archive”).
 
-- **Lizenz:** nur gemeinfrei oder CC0, gleicher Filter wie bei Commons
-- **Funktionen:** Suche, Startseite, Abgleich (`lookup`)
+- **License:** public domain or CC0 only, same filter as Commons
+- **Features:** search, home page, matching (`lookup`)
 
-## Selbst betreiben
+## Run it yourself
 
-### Mit einem Klick
+### With one click
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen)
 
-Der Button kopiert diesen Ordner in ein eigenes GitHub-Repo und veröffentlicht ihn als Worker in deinem Cloudflare-Konto. Der kostenlose Plan reicht (100.000 Anfragen pro Tag). Beim ersten Build installiert Cloudflare Rust, das dauert ein paar Minuten. Die Adresse (`https://muzic-musopen.<konto>.workers.dev`) trägst du danach in Muzic unter „Quellen“ ein.
+The button copies this folder into a GitHub repo of your own and publishes it as a Worker in your Cloudflare account. The free plan is enough (100,000 requests per day). On the first build Cloudflare installs Rust, which takes a few minutes. Then add the address (`https://muzic-musopen.<account>.workers.dev`) in Muzic under “Sources”.
 
-### Von Hand
+### By hand
 
-Braucht [Rust](https://rustup.rs) und Node.
+Needs [Rust](https://rustup.rs) and Node.
 
 ```bash
 cd sources/musopen
@@ -28,20 +30,20 @@ npx wrangler login
 npm run deploy
 ```
 
-Lokal: `cargo run --release` startet die Quelle als normalen Server unter `http://localhost:8787` (ohne Cloudflare), `npx wrangler dev` als Worker.
+Locally: `cargo run --release` starts the source as a normal server at `http://localhost:8787` (without Cloudflare), `npx wrangler dev` as a Worker.
 
-### Einstellungen
+### Settings
 
-Im Cloudflare-Dashboard unter *Settings → Variables* (oder `[vars]` in `wrangler.toml`):
+In the Cloudflare dashboard under *Settings → Variables* (or `[vars]` in `wrangler.toml`):
 
-| Variable | Bedeutung |
+| Variable | Meaning |
 |---|---|
-| `SOURCE_NAME`, `SOURCE_SHORT` | Anzeigename und Kurzname (optional) |
-| `SOURCE_CONTACT` | Link zu Impressum/Kontakt des Betreibers |
-| `SOURCE_PASSWORD` | Passwort (als *Secret*), leer = offen |
+| `SOURCE_NAME`, `SOURCE_SHORT` | Display name and short name (optional) |
+| `SOURCE_CONTACT` | Link to the operator's legal notice/contact |
+| `SOURCE_PASSWORD` | Password (as a *secret*), empty = open |
 
-`[env.eierman]` in `wrangler.toml` ist die öffentliche Instanz unter `muzic-musopen.eierman.cc`. Die GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) veröffentlicht sie bei jedem Push auf `main` (Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`).
+`[env.eierman]` in `wrangler.toml` is the public instance at `muzic-musopen.eierman.cc`. The GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) publishes it on every push to `main` (secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 
 ## Code
 
-Die ganze Quelle steht in [`musopen.rs`](./musopen.rs), aufgebaut wie jede Quelle hier (siehe [Übersicht](../README.md#aufbau-einer-quelle)). Tests: `cargo test`.
+The whole source is in [`musopen.rs`](./musopen.rs), laid out like every source here (see [overview](../README.md#how-a-source-is-built)). Tests: `cargo test`.

@@ -1,4 +1,4 @@
-//! Zustand und Logik der App: Seiten, Wiedergabe, Quellen.
+//! App state and logic: pages, playback, sources.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use muzic_core::{BrowsePage, Item, Muzic, Ref, Section, Song, SourceConfig};
 use muzic_player::{Event as PlayerEvent, Player};
 
 use crate::rt::run;
+use crate::t;
 
 actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward]);
 
@@ -46,7 +47,7 @@ pub struct PlayerUi {
     pub dur: f64,
     pub paused: bool,
     pub loading: bool,
-    pub src: Option<(String, String)>, // (Quell-ID, Name)
+    pub src: Option<(String, String)>, // (source ID, name)
     pub failed: Vec<String>,
     pub volume: f64,
     pub shuffle: bool,
@@ -92,12 +93,12 @@ pub struct MuzicApp {
     pub volume: Entity<SliderState>,
     pub scrubbing: bool,
     pub show_queue: bool,
-    /// Vollbild-Ansicht „Läuft gerade“
+    /// Full-screen “Now playing” view
     pub now_playing: bool,
     pub forward: Vec<Page>,
-    /// Grundfarben der Cover (None = lädt oder keine Farbe)
+    /// Base colors of covers (None = loading or no color)
     pub tints: std::collections::HashMap<String, Option<Hsla>>,
-    /// Aufgeklappte Songlisten („Alle anzeigen“), Schlüssel `bereich-index`
+    /// Expanded song lists (“Show all”), key `scope-index`
     pub expanded: std::collections::HashSet<String>,
 
     pub repo: crate::repo::RepoUi,
@@ -112,9 +113,10 @@ const KEY_VOLUME: &str = "volume";
 
 impl MuzicApp {
     pub fn new(core: Muzic, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Songs, Alben, Künstler suchen"));
-        let add_url = cx.new(|cx| InputState::new(window, cx).placeholder("Adresse der Quelle, z. B. music.example.org"));
-        let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder("Passwort (falls nötig)").masked(true));
+        crate::i18n::init(core.store());
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search songs, albums, artists")));
+        let add_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org")));
+        let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password (if needed)")).masked(true));
         let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
         let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
@@ -162,7 +164,7 @@ impl MuzicApp {
             cx.notify();
         }));
 
-        // Player starten; Ereignisse kommen über einen Kanal in die Oberfläche.
+        // Start the player; events reach the UI through a channel.
         let (tx, rx) = async_channel::unbounded::<PlayerEvent>();
         let (player, player_error) = match Player::new(move |e| {
             let _ = tx.send_blocking(e);
@@ -182,7 +184,7 @@ impl MuzicApp {
             }
         }));
 
-        // Bei Änderungen an den Quellen neu zeichnen
+        // Redraw when sources change
         let mut changes = core.subscribe();
         tasks.push(cx.spawn(async move |this, cx| {
             loop {
@@ -198,7 +200,7 @@ impl MuzicApp {
             }
         }));
 
-        // Medientasten, Now-Playing und Tray
+        // Media keys, Now Playing and tray
         let (os_tx, os_rx) = async_channel::unbounded::<muzic_os::Command>();
         let tx2 = os_tx.clone();
         let media = muzic_os::MediaKeys::new(window_hwnd(window), move |c| {
@@ -217,7 +219,7 @@ impl MuzicApp {
 
         let repo = crate::repo::RepoUi::new(&core, window, cx);
 
-        // Beim Beenden alle Kindprozesse (Quellen, Tunnel) sofort stoppen
+        // On quit, stop all child processes (sources, tunnels) right away
         subs.push(cx.on_app_quit(|this: &mut MuzicApp, _cx| {
             this.repo.kill_all();
             async {}
@@ -257,7 +259,7 @@ impl MuzicApp {
         app.focus.focus(window, cx);
         app.load_page(cx);
         app.init_repo(window, cx);
-        // Erreichbarkeit der Quellen im Hintergrund prüfen
+        // Check source reachability in the background
         for s in app.core.all() {
             let core = app.core.clone();
             cx.background_spawn(run(async move {
@@ -307,7 +309,7 @@ impl MuzicApp {
         }
     }
 
-    /// Grundfarbe eines Covers; lädt sie beim ersten Aufruf im Hintergrund.
+    /// A cover's base color; loaded in the background on first use.
     pub fn tint(&mut self, url: Option<&str>, cx: &mut Context<Self>) -> Option<Hsla> {
         let url = url?;
         if let Some(c) = self.tints.get(url) {
@@ -332,7 +334,7 @@ impl MuzicApp {
         None
     }
 
-    /// Lädt die Daten der aktuellen Seite.
+    /// Loads the current page's data.
     pub fn load_page(&mut self, cx: &mut Context<Self>) {
         self.expanded.clear();
         let core = self.core.clone();
@@ -394,7 +396,7 @@ impl MuzicApp {
         self.history = self.core.store().history(500).unwrap_or_default().into_iter().map(|(s, _)| s).collect();
     }
 
-    // ---------- Favoriten ----------
+    // ---------- Favorites ----------
 
     pub fn is_favorite(&self, song: &Song) -> bool {
         self.core.store().is_favorite(&song.key)
@@ -404,7 +406,7 @@ impl MuzicApp {
         let store = self.core.store();
         let res = if store.is_favorite(&song.key) { store.remove_favorite(&song.key) } else { store.add_favorite(song) };
         if let Err(e) = res {
-            window.push_notification(format!("Speichern fehlgeschlagen: {e}"), cx);
+            window.push_notification(t!("Saving failed: {}", e), cx);
         }
         if matches!(self.page, Page::Library(_)) {
             self.reload_library();
@@ -412,9 +414,9 @@ impl MuzicApp {
         cx.notify();
     }
 
-    // ---------- Wiedergabe ----------
+    // ---------- Playback ----------
 
-    /// Spielt `list` ab Position `start` (die Liste wird zur Warteschlange).
+    /// Plays `list` from position `start` (the list becomes the queue).
     pub fn play_list(&mut self, list: Rc<Vec<Song>>, start: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.pl.queue = (*list).clone();
         self.pl.index = Some(start.min(self.pl.queue.len().saturating_sub(1)));
@@ -447,12 +449,12 @@ impl MuzicApp {
         cx.notify();
     }
 
-    /// Löst den aktuellen Song auf (Quellenwahl) und startet ihn.
-    /// `only`: nur diese Quelle (manuelle Wahl).
+    /// Resolves the current song (source choice) and starts it.
+    /// `only`: only this source (manual choice).
     pub fn load_current(&mut self, only: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut song) = self.pl.current().cloned() else { return };
         let Some(player) = self.player.clone() else {
-            window.push_notification(self.player_error.clone().unwrap_or_else(|| "Kein Player verfügbar".into()), cx);
+            window.push_notification(self.player_error.clone().unwrap_or_else(|| t!("No player available").into()), cx);
             return;
         };
         self.pl.token += 1;
@@ -473,7 +475,7 @@ impl MuzicApp {
             .await;
             this.update_in(cx, |this, window, cx| {
                 if this.pl.token != token {
-                    return; // inzwischen ein anderer Song gewählt
+                    return; // another song was picked in the meantime
                 }
                 let (r, song) = res;
                 if let Some(i) = this.pl.index
@@ -488,13 +490,13 @@ impl MuzicApp {
                             m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
                         }
                         if let Err(e) = player.load(&stream.url, start_at, false) {
-                            window.push_notification(format!("Wiedergabe fehlgeschlagen: {e}"), cx);
+                            window.push_notification(t!("Playback failed: {}", e), cx);
                         }
                         let _ = this.core.store().push_history(&song);
                     }
                     Err(e) => {
                         this.pl.loading = false;
-                        window.push_notification(format!("„{}“: {e}", song.title), cx);
+                        window.push_notification(format!("“{}”: {e}", song.title), cx);
                         this.pl.failed.clear();
                         this.advance(1, false, window, cx);
                     }
@@ -506,11 +508,11 @@ impl MuzicApp {
         .detach();
     }
 
-    /// Weiter/zurück in der Warteschlange.
+    /// Forward/back in the queue.
     pub fn advance(&mut self, delta: i64, user: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(i) = self.pl.index else { return };
         if delta < 0 && self.pl.pos > 3.0 && user {
-            // Wie üblich: erst an den Anfang des Songs
+            // As usual: first back to the start of the song
             if let Some(p) = &self.player {
                 let _ = p.seek(0.0);
             }
@@ -540,7 +542,7 @@ impl MuzicApp {
         self.load_current(None, window, cx);
     }
 
-    /// Zufallswiedergabe: mischt die Songs nach dem aktuellen.
+    /// Shuffle: shuffles the songs after the current one.
     pub fn toggle_shuffle(&mut self, cx: &mut Context<Self>) {
         self.pl.shuffle = !self.pl.shuffle;
         if self.pl.shuffle {
@@ -551,7 +553,7 @@ impl MuzicApp {
         cx.notify();
     }
 
-    /// Ganze Liste gemischt abspielen.
+    /// Play a whole list shuffled.
     pub fn play_shuffled(&mut self, list: Rc<Vec<Song>>, window: &mut Window, cx: &mut Context<Self>) {
         let mut v = (*list).clone();
         shuffle(&mut v);
@@ -581,7 +583,7 @@ impl MuzicApp {
         }
     }
 
-    /// Manuell eine andere Quelle für den aktuellen Song wählen.
+    /// Manually pick another source for the current song.
     pub fn switch_source(&mut self, src: String, window: &mut Window, cx: &mut Context<Self>) {
         self.pl.failed.clear();
         self.load_current(Some(src), window, cx);
@@ -613,7 +615,7 @@ impl MuzicApp {
                 self.seek.update(cx, |s, cx| s.set_value(v, window, cx));
             }
             PlayerEvent::Ended => {
-                // Ende: nächster Song, sonst Radio aus dem letzten Song nachladen
+                // End: next song, otherwise load radio based on the last song
                 let last = self.pl.index.is_some_and(|i| i + 1 >= self.pl.queue.len());
                 if last {
                     self.fill_radio(window, cx);
@@ -622,10 +624,10 @@ impl MuzicApp {
                 }
             }
             PlayerEvent::Failed(msg) => {
-                // Quelle hat versagt: nächste Quelle an derselben Stelle versuchen
+                // Source failed: try the next source at the same position
                 if let Some((src, name)) = self.pl.src.take() {
                     self.pl.failed.push(src);
-                    window.push_notification(format!("{name}: {msg} – versuche nächste Quelle"), cx);
+                    window.push_notification(t!("{}: {} – trying next source", name, msg), cx);
                 }
                 self.load_current(None, window, cx);
             }
@@ -662,7 +664,7 @@ impl MuzicApp {
         }
     }
 
-    /// Ähnliche Songs anhängen, wenn die Warteschlange zu Ende ist.
+    /// Append similar songs when the queue runs out.
     fn fill_radio(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(song) = self.pl.current().cloned() else { return };
         let core = self.core.clone();
@@ -683,7 +685,7 @@ impl MuzicApp {
         .detach();
     }
 
-    // ---------- Quellen ----------
+    // ---------- Sources ----------
 
     pub fn add_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let url = self.add_url.read(cx).value().trim().to_string();
@@ -711,7 +713,7 @@ impl MuzicApp {
                 this.adding = false;
                 match res {
                     Ok(s) => {
-                        window.push_notification(format!("„{}“ hinzugefügt", s.name), cx);
+                        window.push_notification(t!("Added “{}”", s.name), cx);
                         this.add_url.update(cx, |st, cx| st.set_value("", window, cx));
                         this.add_pw.update(cx, |st, cx| st.set_value("", window, cx));
                     }
@@ -743,11 +745,23 @@ impl MuzicApp {
 
     pub fn copy(&self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        window.push_notification("Kopiert", cx);
+        window.push_notification(t!("Copied"), cx);
+    }
+
+    /// Switches the UI language; inputs keep their text, only placeholders change.
+    pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
+        crate::i18n::set_german(self.core.store(), german);
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)"))] {
+            input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
+        }
+        for input in self.repo.passwords.values() {
+            input.update(cx, |s, cx| s.set_placeholder(t!("Password (recommended for the tunnel)"), window, cx));
+        }
+        cx.notify();
     }
 }
 
-/// Fensterhandle für die Medientasten unter Windows.
+/// Window handle for the media keys on Windows.
 fn window_hwnd(window: &Window) -> Option<*mut std::ffi::c_void> {
     #[cfg(windows)]
     {
@@ -764,8 +778,7 @@ fn window_hwnd(window: &Window) -> Option<*mut std::ffi::c_void> {
     }
 }
 
-/// Songs aus einer Sektion für die Warteschlange.
-/// Fisher-Yates mit xorshift, ohne zusätzliche Abhängigkeit.
+/// Fisher-Yates with xorshift, without an extra dependency.
 fn shuffle<T>(v: &mut [T]) {
     let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
     for i in (1..v.len()).rev() {
