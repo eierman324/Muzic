@@ -62,6 +62,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown
+      # wrangler 4 from the lockfile; otherwise the action installs wrangler 3.90, whose esbuild can't read worker-build 0.9 output
+      - run: npm ci
+        working-directory: sources/${{ matrix.source }}
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
