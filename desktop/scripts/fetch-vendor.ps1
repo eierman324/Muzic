@@ -1,7 +1,7 @@
 # Lädt die Laufzeit-Dateien der Desktop-App nach desktop/vendor/ (nicht im Git):
 #   - libmpv-2.dll  (Wiedergabe, LGPL)  aus github.com/shinchiro/mpv-winbuild-cmake
 #   - cloudflared.exe (Quick Tunnel, Apache-2.0) aus github.com/cloudflare/cloudflared
-#   - deno.exe (MIT) für die Quellen aus sources/
+#   - deno.exe (MIT) für den bgutil-Server und yt-dlp (Quelle YouTube Music)
 #   - yt-dlp.exe (Unlicense) + bgutil-ytdlp-pot-provider (GPL-3.0) für YouTube Music
 # Versionen sind fest eingetragen, damit Builds reproduzierbar bleiben.
 
@@ -39,7 +39,7 @@ if (-not (Test-Path (Join-Path $vendor 'cloudflared.exe'))) {
     Write-Host 'cloudflared.exe bereit'
 }
 
-# Quellen aus dem Repo (sources/) per One-Click: Deno führt den JS-Code unverändert aus.
+# Quellen aus dem Repo (sources/) per One-Click: YouTube Music braucht Deno für bgutil und yt-dlp.
 if (-not (Test-Path (Join-Path $vendor 'deno.exe'))) {
     Write-Host "Lade Deno $DenoTag ..."
     $zip = Join-Path $tmp 'deno.zip'

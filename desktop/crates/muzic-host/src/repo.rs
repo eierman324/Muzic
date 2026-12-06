@@ -1,14 +1,13 @@
-//! Die fertigen Quellen aus dem Repo (`sources/`) per One-Click hosten.
+//! Host the ready-made sources from the repo (`sources/`) with one click.
 //!
-//! Der JS-Code der Quellen läuft unverändert unter der mitgelieferten
-//! Deno-Laufzeit: die Cloudflare-Worker aus `sources/open` (Wikimedia Commons,
-//! Musopen, Audius) über `runtime/worker-host.js`, YouTube Music aus
-//! `sources/youtube-music` mit yt-dlp und dem bgutil-PO-Token-Server.
-//! Änderungen an den Quellen im Repo gelten so automatisch auch in der App.
+//! Each source is a Rust crate (one file, see `sources/README.md`) compiled into
+//! the app and served in-process on a local port. YouTube Music additionally
+//! needs yt-dlp and the bgutil PO token server (run under the bundled Deno).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use tokio::task::JoinHandle;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -95,13 +94,10 @@ pub fn new_secret() -> String {
     crate::random_secret().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Wo die Laufzeit-Dateien liegen.
+/// Where the helper programs live. Only YouTube Music needs them.
 #[derive(Debug, Clone)]
 pub struct Runtime {
-    pub deno: PathBuf,
-    pub worker_host: PathBuf,
-    /// Ordner `sources/` (aus dem Repo bzw. im Installer mitgeliefert).
-    pub sources: PathBuf,
+    pub deno: Option<PathBuf>,
     pub yt_dlp: Option<PathBuf>,
     pub bgutil: Option<PathBuf>,
 }
@@ -125,18 +121,16 @@ fn find(rel: &str) -> Option<PathBuf> {
 
 impl Runtime {
     pub fn locate() -> Result<Runtime, Error> {
-        let missing = |what: &str| Error::Server(format!("{what} nicht gefunden (scripts/fetch-vendor ausführen)"));
-        let deno = std::env::var_os("MUZIC_DENO").map(PathBuf::from).filter(|p| p.is_file()).or_else(|| find(&exe("deno"))).ok_or_else(|| missing("Deno"))?;
-        let worker_host = find("runtime/worker-host.js").ok_or_else(|| missing("runtime/worker-host.js"))?;
-        let sources = find("sources/open/src/index.js")
-            .and_then(|p| p.ancestors().nth(3).map(Path::to_path_buf))
-            .ok_or_else(|| missing("Ordner sources/"))?;
-        Ok(Runtime { deno, worker_host, sources, yt_dlp: find(&exe("yt-dlp")), bgutil: find("bgutil/src/main.ts").and_then(|p| p.ancestors().nth(2).map(Path::to_path_buf)) })
+        let deno = std::env::var_os("MUZIC_DENO").map(PathBuf::from).filter(|p| p.is_file()).or_else(|| find(&exe("deno")));
+        Ok(Runtime { deno, yt_dlp: find(&exe("yt-dlp")), bgutil: find("bgutil/src/main.ts").and_then(|p| p.ancestors().nth(2).map(Path::to_path_buf)) })
     }
 
     /// Kann diese Quelle gestartet werden? Sonst: was fehlt.
     pub fn check(&self, kind: RepoKind) -> Result<(), String> {
         if kind == RepoKind::YoutubeMusic {
+            if self.deno.is_none() {
+                return Err("Deno fehlt (scripts/fetch-vendor ausführen)".into());
+            }
             if self.yt_dlp.is_none() {
                 return Err("yt-dlp fehlt".into());
             }
@@ -179,6 +173,14 @@ fn spawn(mut cmd: Command, log: &Log) -> Result<Child, Error> {
     Ok(child)
 }
 
+/// Listener on `want`, otherwise on a port the system picks.
+async fn listen(want: u16) -> Result<tokio::net::TcpListener, Error> {
+    match tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, want)).await {
+        Ok(l) => Ok(l),
+        Err(_) => tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(|e| Error::Server(e.to_string())),
+    }
+}
+
 /// Freier Port: bevorzugt `want`, sonst einer vom System.
 fn free_port(want: u16) -> u16 {
     let bind = |p| std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, p)));
@@ -208,50 +210,47 @@ async fn wait_ready(port: u16, children: &mut [Child], log: &Log, timeout: Durat
     }
 }
 
-/// Eine laufende Repo-Quelle. Beim `Drop` werden alle Prozesse beendet.
+/// A running repo source. Dropping it stops the server and all helper processes.
 pub struct RepoSource {
     kind: RepoKind,
     port: u16,
+    server: JoinHandle<std::io::Result<()>>,
     children: Vec<Child>,
     log: Log,
 }
 
 impl RepoSource {
-    /// Startet die Quelle und wartet, bis sie erreichbar ist. Braucht eine Tokio-Laufzeit.
+    /// Starts the source and waits until it accepts connections. Needs a Tokio runtime.
     pub async fn start(kind: RepoKind, opts: RepoOptions, rt: &Runtime) -> Result<RepoSource, Error> {
         rt.check(kind).map_err(Error::Server)?;
         let log: Log = Default::default();
-        let port = free_port(kind.default_port());
+        let listener = listen(kind.default_port()).await?;
+        let port = listener.local_addr().map_err(|e| Error::Server(e.to_string()))?.port();
         let mut children = Vec::new();
+        let mut vars = HashMap::new();
+        for (k, v) in [("SOURCE_PASSWORD", &opts.password), ("SIGNING_SECRET", &opts.signing_secret)] {
+            if let Some(v) = v.as_deref().filter(|v| !v.is_empty()) {
+                vars.insert(k.to_string(), v.to_string());
+            }
+        }
 
         if kind == RepoKind::YoutubeMusic {
-            let (yt_dlp, bgutil) = (rt.yt_dlp.as_ref().unwrap(), rt.bgutil.as_ref().unwrap());
-            // 1. PO-Token-Server für yt-dlp
+            let (deno, yt_dlp, bgutil) = (rt.deno.as_ref().unwrap(), rt.yt_dlp.as_ref().unwrap(), rt.bgutil.as_ref().unwrap());
+            // PO token server for yt-dlp
             let pot_port = free_port(port + 100);
-            let mut c = Command::new(&rt.deno);
+            let mut c = Command::new(deno);
             c.current_dir(bgutil).args(["run", "--allow-env", "--allow-net", "--allow-ffi=.", "--allow-read=.", "src/main.ts", "--host", "127.0.0.1", "--port"]).arg(pot_port.to_string());
             children.push(spawn(c, &log)?);
             wait_ready(pot_port, &mut children, &log, Duration::from_secs(60)).await?;
 
-            // 2. Die Quelle selbst. yt-dlp und Deno (für die JS-Challenges) müssen im PATH liegen.
-            let mut path = vec![yt_dlp.parent().unwrap().to_path_buf(), rt.deno.parent().unwrap().to_path_buf()];
+            // yt-dlp needs Deno in PATH for YouTube's JS challenges.
+            let mut path = vec![deno.parent().unwrap().to_path_buf()];
             path.extend(std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default());
-            let mut c = Command::new(&rt.deno);
-            c.current_dir(rt.sources.join("youtube-music"))
-                .args(["run", "-A", "server/index.js"])
-                .env("PATH", std::env::join_paths(path).map_err(|e| Error::Server(e.to_string()))?)
-                .env("PORT", port.to_string())
-                .env("BGUTIL_URL", format!("http://127.0.0.1:{pot_port}"))
-                .env("YTDLP_AUTO_UPDATE", "0");
-            if let Some(pw) = opts.password.as_deref().filter(|p| !p.is_empty()) {
-                c.env("SOURCE_PASSWORD", pw);
-            }
-            if let Some(s) = opts.signing_secret.as_deref().filter(|s| !s.is_empty()) {
-                c.env("SIGNING_SECRET", s);
-            }
-            children.push(spawn(c, &log)?);
+            vars.insert("PATH".into(), std::env::join_paths(path).map_err(|e| Error::Server(e.to_string()))?.to_string_lossy().into_owned());
+            vars.insert("YTDLP".into(), yt_dlp.to_string_lossy().into_owned());
+            vars.insert("BGUTIL_URL".into(), format!("http://127.0.0.1:{pot_port}"));
 
-            // yt-dlp entpackt sich beim ersten Aufruf; vorwärmen, damit der erste Song schneller startet.
+            // yt-dlp unpacks itself on first run; warm it up so the first song starts faster.
             let mut warm = Command::new(yt_dlp);
             warm.arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
             #[cfg(windows)]
@@ -261,18 +260,15 @@ impl RepoSource {
                     let _ = w.wait().await;
                 });
             }
-        } else {
-            let mut c = Command::new(&rt.deno);
-            c.args(["run", "--allow-net", "--allow-env", "--allow-read"])
-                .arg(&rt.worker_host)
-                .arg(rt.sources.join("open/src/index.js"))
-                .env("PORT", port.to_string())
-                .env("WORKER_ENV", serde_json::json!({ "CATALOG": kind.id() }).to_string());
-            children.push(spawn(c, &log)?);
         }
 
-        wait_ready(port, &mut children, &log, Duration::from_secs(60)).await?;
-        Ok(RepoSource { kind, port, children, log })
+        let server = match kind {
+            RepoKind::Commons => tokio::spawn(muzic_source_commons::serve(listener, muzic_source_commons::Env::new(vars))),
+            RepoKind::Musopen => tokio::spawn(muzic_source_musopen::serve(listener, muzic_source_musopen::Env::new(vars))),
+            RepoKind::Audius => tokio::spawn(muzic_source_audius::serve(listener, muzic_source_audius::Env::new(vars))),
+            RepoKind::YoutubeMusic => tokio::spawn(muzic_source_youtube_music::serve(listener, muzic_source_youtube_music::Env::new(vars))),
+        };
+        Ok(RepoSource { kind, port, server, children, log })
     }
 
     pub fn kind(&self) -> RepoKind {
@@ -287,9 +283,9 @@ impl RepoSource {
         format!("http://127.0.0.1:{}/", self.port)
     }
 
-    /// Laufen noch alle Prozesse?
+    /// Are the server and all helper processes still running?
     pub fn is_running(&mut self) -> bool {
-        self.children.iter_mut().all(|c| matches!(c.try_wait(), Ok(None)))
+        !self.server.is_finished() && self.children.iter_mut().all(|c| matches!(c.try_wait(), Ok(None)))
     }
 
     /// Letzte Ausgabezeilen (Diagnose).
@@ -298,6 +294,7 @@ impl RepoSource {
     }
 
     pub fn stop(&mut self) {
+        self.server.abort();
         for c in &mut self.children {
             let _ = c.start_kill();
         }

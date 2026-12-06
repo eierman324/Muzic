@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lädt die Laufzeit-Dateien der Desktop-App für macOS/Linux nach desktop/vendor/ (nicht im Git).
 #   - cloudflared (Quick Tunnel, Apache-2.0) aus github.com/cloudflare/cloudflared
-#   - deno, yt-dlp, bgutil-ytdlp-pot-provider für die Quellen aus sources/
+#   - deno, yt-dlp, bgutil-ytdlp-pot-provider für die Quelle YouTube Music
 # libmpv kommt hier aus dem System: macOS `brew install mpv`, Linux `apt install libmpv2`
 # (bzw. libmpv-dev zum Bauen). Windows: scripts/fetch-vendor.ps1.
 set -euo pipefail

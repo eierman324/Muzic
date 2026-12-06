@@ -44,14 +44,8 @@ binaries = [{ path = "muzic", main = true }]
 binariesDir = "../../target/release"
 icons = ["../../assets/icon-32.png", "../../assets/icon-128.png", "../../assets/icon-256.png", "../../assets/icon-512.png"]
 # vendor/: libmpv (Windows), cloudflared, deno, yt-dlp (+ Plugin), bgutil-Server.
-# Dazu der JS-Code der Repo-Quellen, den Deno zur Laufzeit ausführt.
-resources = [
-  "../../vendor/*",
-  { src = "../../runtime", target = "runtime" },
-  { src = "../../../sources/open/src", target = "sources/open/src" },
-  { src = "../../../sources/youtube-music/server", target = "sources/youtube-music/server" },
-  { src = "../../../sources/youtube-music/package.json", target = "sources/youtube-music/package.json" },
-]
+# Die Repo-Quellen sind als Rust-Crates in die App kompiliert.
+resources = ["../../vendor/*"]
 licenseFile = "../../../LICENSE"
 
 [package.metadata.packager.deb]

@@ -1,14 +1,18 @@
 # Quelle „Eigene Musik“
 
-Die kleinstmögliche Muzic-Quelle: ein einzelnes Node-Skript ohne Abhängigkeiten. Sie liest eine `library.json` und liefert die Audiodateien aus einem Ordner aus. Gut geeignet, um den [Standard](../../docs/SOURCE-API.md) zu verstehen oder eigene Aufnahmen und gekaufte Musik bereitzustellen.
+Die kleinste Muzic-Quelle: eine einzelne Rust-Datei, [`library.rs`](library.rs). Sie liest eine `library.json` und liefert die Audiodateien aus einem Ordner aus. Gut geeignet, um den [Standard](../../docs/SOURCE-API.md) zu verstehen oder eigene Aufnahmen und gekaufte Musik bereitzustellen.
 
 ## Start
+
+Braucht [Rust](https://rustup.rs).
 
 ```bash
 cp library.example.json library.json   # Songs eintragen
 mkdir music                            # Audiodateien hier ablegen
-node server.js                         # Node ≥ 20, Port 8090
+cargo run --release                    # Port 8090
 ```
+
+Läuft nur lokal bzw. auf einem eigenen Server, nicht bei Cloudflare: Ein Worker hat kein Dateisystem.
 
 Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die Adresse in Muzic unter „Quellen“ hinzufügen.
 
@@ -39,5 +43,7 @@ Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die
 | `SOURCE_NAME` | `name` aus der library.json | Anzeigename |
 | `SOURCE_PASSWORD` | leer | Passwort für die Quelle |
 | `PUBLIC_URL` | aus Proxy-Headern | Öffentliche Adresse, z. B. `https://musik.example.org` |
+
+Tests: `cargo test`.
 
 **Wichtig:** Stelle nur Musik bereit, an der du die nötigen Rechte hast.
