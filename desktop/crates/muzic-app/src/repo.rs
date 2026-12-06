@@ -194,6 +194,10 @@ impl MuzicApp {
                             this.repo.settings.running.push(kind);
                         }
                         this.save_repo_settings();
+                        // Startseite mit der neuen Quelle neu laden
+                        if this.page == crate::state::Page::Home && !this.now_playing {
+                            this.load_page(cx);
+                        }
                     }
                     Err(err) => {
                         e.error = Some(err.clone());

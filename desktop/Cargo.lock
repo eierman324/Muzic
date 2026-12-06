@@ -4735,6 +4735,7 @@ dependencies = [
  "futures",
  "gpui-kit",
  "gpui-pre-http-client",
+ "image",
  "muzic-core",
  "muzic-host",
  "muzic-os",
