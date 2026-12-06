@@ -40,7 +40,10 @@ CREATE INDEX IF NOT EXISTS history_played ON history(played_at DESC);
 const HISTORY_MAX: i64 = 2000;
 
 pub fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 impl Store {
@@ -59,13 +62,17 @@ impl Store {
         }
         let conn = Connection::open(path)?;
         conn.execute_batch(SCHEMA)?;
-        Ok(Store { conn: Mutex::new(conn) })
+        Ok(Store {
+            conn: Mutex::new(conn),
+        })
     }
 
     pub fn open_in_memory() -> Result<Store, Error> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
-        Ok(Store { conn: Mutex::new(conn) })
+        Ok(Store {
+            conn: Mutex::new(conn),
+        })
     }
 
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
@@ -106,7 +113,8 @@ impl Store {
     }
 
     pub fn remove_favorite(&self, key: &str) -> Result<(), Error> {
-        self.conn().execute("DELETE FROM favorites WHERE key = ?1", [key])?;
+        self.conn()
+            .execute("DELETE FROM favorites WHERE key = ?1", [key])?;
         Ok(())
     }
 
@@ -122,9 +130,13 @@ impl Store {
     /// Newest first.
     pub fn favorites(&self) -> Result<Vec<Song>, Error> {
         let conn = self.conn();
-        let mut st = conn.prepare("SELECT song FROM favorites ORDER BY added_at DESC, rowid DESC")?;
+        let mut st =
+            conn.prepare("SELECT song FROM favorites ORDER BY added_at DESC, rowid DESC")?;
         let rows = st.query_map([], |r| r.get::<_, String>(0))?;
-        Ok(rows.filter_map(|r| r.ok()).filter_map(|s| serde_json::from_str(&s).ok()).collect())
+        Ok(rows
+            .filter_map(|r| r.ok())
+            .filter_map(|s| serde_json::from_str(&s).ok())
+            .collect())
     }
 
     // ---------- History ----------
@@ -132,7 +144,10 @@ impl Store {
     pub fn push_history(&self, song: &Song) -> Result<(), Error> {
         let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
         let conn = self.conn();
-        conn.execute("INSERT INTO history(key, song, played_at) VALUES (?1, ?2, ?3)", params![song.key, json, now()])?;
+        conn.execute(
+            "INSERT INTO history(key, song, played_at) VALUES (?1, ?2, ?3)",
+            params![song.key, json, now()],
+        )?;
         conn.execute(
             "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT ?1)",
             [HISTORY_MAX],
@@ -148,7 +163,9 @@ impl Store {
              JOIN (SELECT key, MAX(id) AS id FROM history GROUP BY key) last ON last.id = h.id
              ORDER BY h.id DESC LIMIT ?1",
         )?;
-        let rows = st.query_map([limit as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        let rows = st.query_map([limit as i64], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?;
         Ok(rows
             .filter_map(|r| r.ok())
             .filter_map(|(s, t)| serde_json::from_str(&s).ok().map(|song| (song, t)))
@@ -170,14 +187,20 @@ mod tests {
         Song {
             key: key.into(),
             title: format!("Title {key}"),
-            artists: vec![Link { name: "X".into(), r#ref: None }],
+            artists: vec![Link {
+                name: "X".into(),
+                r#ref: None,
+            }],
             album: None,
             dur: Some(100.0),
             thumb: None,
             explicit: false,
             isrc: None,
             yt_id: None,
-            alts: vec![Alt { src: "s1".into(), id: key.into() }],
+            alts: vec![Alt {
+                src: "s1".into(),
+                id: key.into(),
+            }],
         }
     }
 
@@ -200,7 +223,12 @@ mod tests {
         for k in ["a", "b", "a", "c"] {
             s.push_history(&song(k)).unwrap();
         }
-        let keys: Vec<String> = s.history(10).unwrap().into_iter().map(|(x, _)| x.key).collect();
+        let keys: Vec<String> = s
+            .history(10)
+            .unwrap()
+            .into_iter()
+            .map(|(x, _)| x.key)
+            .collect();
         assert_eq!(keys, ["c", "a", "b"]);
     }
 }

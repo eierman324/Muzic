@@ -32,41 +32,68 @@ pub struct QuickTunnel {
 }
 
 fn exe_name() -> &'static str {
-    if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" }
+    if cfg!(windows) {
+        "cloudflared.exe"
+    } else {
+        "cloudflared"
+    }
 }
 
 /// Looks for `cloudflared`: `MUZIC_CLOUDFLARED`, next to the executable,
 /// in the `vendor/` folder (development), otherwise in PATH.
 pub fn find_cloudflared() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("MUZIC_CLOUDFLARED").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = std::env::var_os("MUZIC_CLOUDFLARED")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
         return Some(p);
     }
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        let mut dirs = vec![dir.to_path_buf(), dir.join("../Resources"), dir.join("../lib/muzic")];
+        let mut dirs = vec![
+            dir.to_path_buf(),
+            dir.join("../Resources"),
+            dir.join("../lib/muzic"),
+        ];
         dirs.extend(dir.ancestors().skip(1).take(4).map(|a| a.join("vendor")));
-        if let Some(p) = dirs.into_iter().map(|d| d.join(exe_name())).find(|p| p.is_file()) {
+        if let Some(p) = dirs
+            .into_iter()
+            .map(|d| d.join(exe_name()))
+            .find(|p| p.is_file())
+        {
             return Some(p);
         }
     }
-    std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|d| d.join(exe_name())).find(|p| p.is_file()))
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|d| d.join(exe_name()))
+            .find(|p| p.is_file())
+    })
 }
 
 impl QuickTunnel {
     /// Starts a Quick Tunnel to `http://127.0.0.1:<port>` and waits
     /// until Cloudflare has assigned the public address.
     pub async fn start(port: u16) -> Result<QuickTunnel, Error> {
-        let exe = find_cloudflared().ok_or_else(|| Error::Tunnel("cloudflared not found".into()))?;
+        let exe =
+            find_cloudflared().ok_or_else(|| Error::Tunnel("cloudflared not found".into()))?;
         let mut cmd = Command::new(exe);
-        cmd.args(["tunnel", "--no-autoupdate", "--url", &format!("http://127.0.0.1:{port}")])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+        cmd.args([
+            "tunnel",
+            "--no-autoupdate",
+            "--url",
+            &format!("http://127.0.0.1:{port}"),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window
-        let mut child = cmd.spawn().map_err(|e| Error::Tunnel(format!("cloudflared does not start: {e}")))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| Error::Tunnel(format!("cloudflared does not start: {e}")))?;
         crate::proc::tie_to_app(&child);
 
         // cloudflared writes the address to its log (stderr). Read both outputs
@@ -113,11 +140,15 @@ impl QuickTunnel {
             Ok(Ok(url)) => Ok(QuickTunnel { child, url }),
             Ok(Err(log)) => {
                 let _ = child.start_kill();
-                Err(Error::Tunnel(format!("cloudflared exited without an address: {log}")))
+                Err(Error::Tunnel(format!(
+                    "cloudflared exited without an address: {log}"
+                )))
             }
             Err(_) => {
                 let _ = child.start_kill();
-                Err(Error::Tunnel("timed out while setting up the tunnel".into()))
+                Err(Error::Tunnel(
+                    "timed out while setting up the tunnel".into(),
+                ))
             }
         }
     }

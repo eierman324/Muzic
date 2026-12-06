@@ -10,7 +10,10 @@ pub struct SourceDef {
     /// Serves a folder the user picks (variable `FOLDER`).
     pub folder: bool,
     /// Serves the source on the listener with these variables until the task is aborted.
-    pub serve: fn(tokio::net::TcpListener, std::collections::HashMap<String, String>) -> tokio::task::JoinHandle<std::io::Result<()>>,
+    pub serve: fn(
+        tokio::net::TcpListener,
+        std::collections::HashMap<String, String>,
+    ) -> tokio::task::JoinHandle<std::io::Result<()>>,
 }
 
 pub const SOURCES: &[SourceDef] = &[
@@ -19,34 +22,59 @@ pub const SOURCES: &[SourceDef] = &[
         name: muzic_source_audius::manifest::NAME,
         description: muzic_source_audius::manifest::DESCRIPTION,
         folder: muzic_source_audius::manifest::FOLDER,
-        serve: |l, vars| tokio::spawn(muzic_source_audius::serve(l, muzic_source_audius::Env::new(vars))),
+        serve: |l, vars| {
+            tokio::spawn(muzic_source_audius::serve(
+                l,
+                muzic_source_audius::Env::new(vars),
+            ))
+        },
     },
     SourceDef {
         id: "commons",
         name: muzic_source_commons::manifest::NAME,
         description: muzic_source_commons::manifest::DESCRIPTION,
         folder: muzic_source_commons::manifest::FOLDER,
-        serve: |l, vars| tokio::spawn(muzic_source_commons::serve(l, muzic_source_commons::Env::new(vars))),
+        serve: |l, vars| {
+            tokio::spawn(muzic_source_commons::serve(
+                l,
+                muzic_source_commons::Env::new(vars),
+            ))
+        },
     },
     SourceDef {
         id: "library",
         name: muzic_source_library::manifest::NAME,
         description: muzic_source_library::manifest::DESCRIPTION,
         folder: muzic_source_library::manifest::FOLDER,
-        serve: |l, vars| tokio::spawn(muzic_source_library::serve(l, muzic_source_library::Env::new(vars))),
+        serve: |l, vars| {
+            tokio::spawn(muzic_source_library::serve(
+                l,
+                muzic_source_library::Env::new(vars),
+            ))
+        },
     },
     SourceDef {
         id: "musopen",
         name: muzic_source_musopen::manifest::NAME,
         description: muzic_source_musopen::manifest::DESCRIPTION,
         folder: muzic_source_musopen::manifest::FOLDER,
-        serve: |l, vars| tokio::spawn(muzic_source_musopen::serve(l, muzic_source_musopen::Env::new(vars))),
+        serve: |l, vars| {
+            tokio::spawn(muzic_source_musopen::serve(
+                l,
+                muzic_source_musopen::Env::new(vars),
+            ))
+        },
     },
     SourceDef {
         id: "youtube-music",
         name: muzic_source_youtube_music::manifest::NAME,
         description: muzic_source_youtube_music::manifest::DESCRIPTION,
         folder: muzic_source_youtube_music::manifest::FOLDER,
-        serve: |l, vars| tokio::spawn(muzic_source_youtube_music::serve(l, muzic_source_youtube_music::Env::new(vars))),
+        serve: |l, vars| {
+            tokio::spawn(muzic_source_youtube_music::serve(
+                l,
+                muzic_source_youtube_music::Env::new(vars),
+            ))
+        },
     },
 ];

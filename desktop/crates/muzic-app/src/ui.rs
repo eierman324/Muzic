@@ -11,7 +11,9 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, Icon, Sizable, StyledExt, TitleBar, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use muzic_core::model::fmt_duration;
@@ -24,7 +26,12 @@ use crate::t;
 // ---------- Colors ----------
 
 const fn hex(h: u32) -> Rgba {
-    Rgba { r: ((h >> 16) & 0xff) as f32 / 255.0, g: ((h >> 8) & 0xff) as f32 / 255.0, b: (h & 0xff) as f32 / 255.0, a: 1.0 }
+    Rgba {
+        r: ((h >> 16) & 0xff) as f32 / 255.0,
+        g: ((h >> 8) & 0xff) as f32 / 255.0,
+        b: (h & 0xff) as f32 / 255.0,
+        a: 1.0,
+    }
 }
 /// Window frame, sidebar, player bar
 pub const BG: Rgba = hex(0x09090b);
@@ -54,21 +61,50 @@ struct DraggedSource {
 
 impl Render for DraggedSource {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().px_3().py_1().rounded(px(8.)).bg(cx.theme().popover).border_1().border_color(cx.theme().border).child(self.name.clone())
+        div()
+            .px_3()
+            .py_1()
+            .rounded(px(8.))
+            .bg(cx.theme().popover)
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(self.name.clone())
     }
 }
 
 fn cover(url: Option<&str>, size: f32, radius: f32, cx: &App) -> Div {
-    let base = div().size(px(size)).flex_shrink_0().rounded(px(radius)).bg(cx.theme().muted).overflow_hidden();
+    let base = div()
+        .size(px(size))
+        .flex_shrink_0()
+        .rounded(px(radius))
+        .bg(cx.theme().muted)
+        .overflow_hidden();
     match url {
         // GPUI only clips children rectangularly: the rounding has to be on the image itself
-        Some(u) => base.child(img(SharedString::from(u.to_string())).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).with_fallback(|| div().into_any_element())),
-        None => base.flex().items_center().justify_center().child(Icon::new(Lucide::Music).text_color(cx.theme().muted_foreground)),
+        Some(u) => base.child(
+            img(SharedString::from(u.to_string()))
+                .size_full()
+                .rounded(px(radius))
+                .object_fit(ObjectFit::Cover)
+                .with_fallback(|| div().into_any_element()),
+        ),
+        None => base
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(Icon::new(Lucide::Music).text_color(cx.theme().muted_foreground)),
     }
 }
 
 /// Round icon without border (player, title bar). `tip` is English and translated here.
-fn icon_btn(id: impl Into<ElementId>, icon: Lucide, size: f32, active: bool, tip: &'static str, cx: &App) -> Stateful<Div> {
+fn icon_btn(
+    id: impl Into<ElementId>,
+    icon: Lucide,
+    size: f32,
+    active: bool,
+    tip: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
     let fg = cx.theme().foreground;
     let accent = cx.theme().primary;
     let tip = tr(tip);
@@ -81,7 +117,11 @@ fn icon_btn(id: impl Into<ElementId>, icon: Lucide, size: f32, active: bool, tip
         .justify_center()
         .rounded_full()
         .cursor_pointer()
-        .text_color(if active { accent } else { hsla(0., 0., 0.75, 1.) })
+        .text_color(if active {
+            accent
+        } else {
+            hsla(0., 0., 0.75, 1.)
+        })
         .hover(move |s| s.text_color(if active { accent } else { fg }).bg(HOVER))
         // A click in the title bar must not move the window:
         // occlude() covers the drag area (HTCAPTION) beneath it on Windows
@@ -92,15 +132,27 @@ fn icon_btn(id: impl Into<ElementId>, icon: Lucide, size: f32, active: bool, tip
 }
 
 fn page_title(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(40.)).line_height(px(48.)).font_weight(FontWeight::EXTRA_BOLD).child(text.into())
+    div()
+        .text_size(px(40.))
+        .line_height(px(48.))
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .child(text.into())
 }
 
 fn section_title(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(22.)).font_weight(FontWeight::BOLD).child(text.into())
+    div()
+        .text_size(px(22.))
+        .font_weight(FontWeight::BOLD)
+        .child(text.into())
 }
 
 /// Pill-shaped toggle (tabs, mode).
-fn pill(id: impl Into<ElementId>, label: impl Into<SharedString>, selected: bool, cx: &App) -> Stateful<Div> {
+fn pill(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let fg = cx.theme().foreground;
     div()
         .id(id)
@@ -123,7 +175,11 @@ fn glow(tint: Hsla, height: f32) -> Div {
         .left_0()
         .w_full()
         .h(px(height))
-        .bg(linear_gradient(180., linear_color_stop(tint.opacity(0.55), 0.), linear_color_stop(tint.opacity(0.), 1.)))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(tint.opacity(0.55), 0.),
+            linear_color_stop(tint.opacity(0.), 1.),
+        ))
 }
 
 fn total_minutes(songs: &[Song]) -> Option<String> {
@@ -132,7 +188,11 @@ fn total_minutes(songs: &[Song]) -> Option<String> {
         return None;
     }
     let m = (secs / 60.0).round() as u64;
-    Some(if m >= 60 { t!("{} hr {} min", m / 60, m % 60) } else { t!("{} min", m) })
+    Some(if m >= 60 {
+        t!("{} hr {} min", m / 60, m % 60)
+    } else {
+        t!("{} min", m)
+    })
 }
 
 impl Render for MuzicApp {
@@ -151,7 +211,12 @@ impl Render for MuzicApp {
         let fallback = cx.theme().primary.opacity(0.35);
 
         let body = if self.now_playing && self.pl.current().is_some() {
-            self.render_now_playing(song_tint.unwrap_or(fallback), window.viewport_size().height.as_f32(), cx).into_any_element()
+            self.render_now_playing(
+                song_tint.unwrap_or(fallback),
+                window.viewport_size().height.as_f32(),
+                cx,
+            )
+            .into_any_element()
         } else {
             v_flex()
                 .flex_1()
@@ -165,24 +230,33 @@ impl Render for MuzicApp {
                         .items_start()
                         .child(self.render_sidebar(cx))
                         .child(
-                            div().flex_1().min_w_0().h_full().rounded(px(14.)).bg(PANEL).overflow_hidden().child(
-                                div().id("page").size_full().overflow_y_scrollbar().child(
-                                    div()
-                                        .relative()
-                                        .min_h_full()
-                                        .child(glow(page_tint.unwrap_or(fallback), 420.))
-                                        .child(
-                                            div()
-                                                .relative()
-                                                .px_8()
-                                                .pt_8()
-                                                .pb_12()
-                                                // Own image cache per page: its covers are released when leaving it
-                                                .image_cache(retain_all(SharedString::from(format!("page-{:?}", self.page))))
-                                                .child(self.render_page(window, cx)),
-                                        ),
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .rounded(px(14.))
+                                .bg(PANEL)
+                                .overflow_hidden()
+                                .child(
+                                    div().id("page").size_full().overflow_y_scrollbar().child(
+                                        div()
+                                            .relative()
+                                            .min_h_full()
+                                            .child(glow(page_tint.unwrap_or(fallback), 420.))
+                                            .child(
+                                                div()
+                                                    .relative()
+                                                    .px_8()
+                                                    .pt_8()
+                                                    .pb_12()
+                                                    // Own image cache per page: its covers are released when leaving it
+                                                    .image_cache(retain_all(SharedString::from(
+                                                        format!("page-{:?}", self.page),
+                                                    )))
+                                                    .child(self.render_page(window, cx)),
+                                            ),
+                                    ),
                                 ),
-                            ),
                         )
                         .when(self.show_queue, |el| el.child(self.render_queue(cx))),
                 )
@@ -201,7 +275,9 @@ impl Render for MuzicApp {
             .on_action(cx.listener(|this, _: &PrevTrack, w, cx| this.advance(-1, true, w, cx)))
             .on_action(cx.listener(|this, _: &GoBack, _, cx| this.go_back(cx)))
             .on_action(cx.listener(|this, _: &GoForward, _, cx| this.go_forward(cx)))
-            .on_action(cx.listener(|this, _: &FocusSearch, w, cx| this.search.update(cx, |s, cx| s.focus(w, cx))))
+            .on_action(cx.listener(|this, _: &FocusSearch, w, cx| {
+                this.search.update(cx, |s, cx| s.focus(w, cx))
+            }))
             .child(self.render_title_bar(song_tint.unwrap_or(fallback), cx))
             .child(body)
     }
@@ -211,58 +287,103 @@ impl MuzicApp {
     fn render_title_bar(&self, tint: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
         let np = self.now_playing && self.pl.current().is_some();
         // In “Now playing” the gradient already starts in the title bar
-        let bg: Hsla = if np { hsla(tint.h, tint.s, tint.l * 0.55, 1.) } else { BG.into() };
-        TitleBar::new()
-            .h(px(46.))
-            .bg(bg)
-            .border_color(bg)
-            .child(
-                h_flex()
-                    .w_full()
-                    .h_full()
-                    .gap_1()
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .gap_1()
-                            .when(np, |el| {
-                                el.child(icon_btn("np-close", Lucide::ChevronDown, 32., false, "Close (Esc)", cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.now_playing = false;
-                                    cx.notify();
-                                })))
-                            })
-                            .when(!np, |el| {
-                                el.child(div().w(px(46.)).flex().justify_center().child(Icon::new(Lucide::AudioLines).size(px(22.)).text_color(cx.theme().primary)))
-                                    .child(
-                                        icon_btn("back", Lucide::ChevronLeft, 32., false, "Back (Alt+←)", cx)
-                                            .when(self.back.is_empty(), |el| el.opacity(0.35))
-                                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.go_back(cx))),
-                                    )
-                                    .child(
-                                        icon_btn("forward", Lucide::ChevronRight, 32., false, "Forward (Alt+→)", cx)
-                                            .when(self.forward.is_empty(), |el| el.opacity(0.35))
-                                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.go_forward(cx))),
-                                    )
-                            }),
+        let bg: Hsla = if np {
+            hsla(tint.h, tint.s, tint.l * 0.55, 1.)
+        } else {
+            BG.into()
+        };
+        TitleBar::new().h(px(46.)).bg(bg).border_color(bg).child(
+            h_flex()
+                .w_full()
+                .h_full()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .gap_1()
+                        .when(np, |el| {
+                            el.child(
+                                icon_btn(
+                                    "np-close",
+                                    Lucide::ChevronDown,
+                                    32.,
+                                    false,
+                                    "Close (Esc)",
+                                    cx,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _: &ClickEvent, _, cx| {
+                                        this.now_playing = false;
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                        })
+                        .when(!np, |el| {
+                            el.child(
+                                div().w(px(46.)).flex().justify_center().child(
+                                    Icon::new(Lucide::AudioLines)
+                                        .size(px(22.))
+                                        .text_color(cx.theme().primary),
+                                ),
+                            )
+                            .child(
+                                icon_btn(
+                                    "back",
+                                    Lucide::ChevronLeft,
+                                    32.,
+                                    false,
+                                    "Back (Alt+←)",
+                                    cx,
+                                )
+                                .when(self.back.is_empty(), |el| el.opacity(0.35))
+                                .on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.go_back(cx)),
+                                ),
+                            )
+                            .child(
+                                icon_btn(
+                                    "forward",
+                                    Lucide::ChevronRight,
+                                    32.,
+                                    false,
+                                    "Forward (Alt+→)",
+                                    cx,
+                                )
+                                .when(self.forward.is_empty(), |el| el.opacity(0.35))
+                                .on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.go_forward(cx)),
+                                ),
+                            )
+                        }),
+                )
+                .when(!np, |el| {
+                    el.child(
+                        div()
+                            .id("search-box")
+                            .w(px(460.))
+                            .flex_shrink_0()
+                            .occlude()
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .child(
+                                Input::new(&self.search)
+                                    .cleanable(true)
+                                    .prefix(Icon::new(Lucide::Search).small().text_color(MUTED)),
+                            ),
                     )
-                    .when(!np, |el| {
-                        el.child(
-                            div()
-                                .id("search-box")
-                                .w(px(460.))
-                                .flex_shrink_0()
-                                .occlude()
-                                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                                .child(Input::new(&self.search).cleanable(true).prefix(Icon::new(Lucide::Search).small().text_color(MUTED))),
-                        )
-                    })
-                    .child(div().flex_1()),
-            )
+                })
+                .child(div().flex_1()),
+        )
     }
 
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let fg = cx.theme().foreground;
-        let item = |id: &'static str, icon: Lucide, label: &'static str, page: Page, active: bool, cx: &mut Context<Self>| {
+        let item = |id: &'static str,
+                    icon: Lucide,
+                    label: &'static str,
+                    page: Page,
+                    active: bool,
+                    cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .size(px(48.))
@@ -276,10 +397,19 @@ impl MuzicApp {
                 .hover(move |s| s.bg(HOVER).text_color(fg))
                 .tooltip(move |w, cx| Tooltip::new(tr(label)).build(w, cx))
                 .child(Icon::new(icon).size(px(22.)))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page.clone(), cx)))
+                .on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page.clone(), cx)),
+                )
         };
         // Colored tiles for the library
-        let tile = |id: &'static str, icon: Lucide, label: &'static str, from: u32, to: u32, tab: LibraryTab, active: bool, cx: &mut Context<Self>| {
+        let tile = |id: &'static str,
+                    icon: Lucide,
+                    label: &'static str,
+                    from: u32,
+                    to: u32,
+                    tab: LibraryTab,
+                    active: bool,
+                    cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .size(px(48.))
@@ -288,12 +418,18 @@ impl MuzicApp {
                 .justify_center()
                 .rounded(px(12.))
                 .cursor_pointer()
-                .bg(linear_gradient(135., linear_color_stop(hex(from), 0.), linear_color_stop(hex(to), 1.)))
+                .bg(linear_gradient(
+                    135.,
+                    linear_color_stop(hex(from), 0.),
+                    linear_color_stop(hex(to), 1.),
+                ))
                 .when(active, |el| el.border_2().border_color(fg))
                 .hover(|s| s.opacity(0.85))
                 .tooltip(move |w, cx| Tooltip::new(tr(label)).build(w, cx))
                 .child(Icon::new(icon).size(px(22.)).text_color(gpui_kit::white()))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Library(tab), cx)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.navigate(Page::Library(tab), cx)
+                }))
         };
         let page = &self.page;
         v_flex()
@@ -303,7 +439,14 @@ impl MuzicApp {
             .items_center()
             .gap_2()
             .pb_2()
-            .child(item("nav-home", Lucide::House, "Home", Page::Home, *page == Page::Home, cx))
+            .child(item(
+                "nav-home",
+                Lucide::House,
+                "Home",
+                Page::Home,
+                *page == Page::Home,
+                cx,
+            ))
             .child(
                 div()
                     .id("nav-search")
@@ -313,7 +456,11 @@ impl MuzicApp {
                     .justify_center()
                     .rounded(px(12.))
                     .cursor_pointer()
-                    .text_color(if matches!(page, Page::Search(_)) { fg } else { MUTED.into() })
+                    .text_color(if matches!(page, Page::Search(_)) {
+                        fg
+                    } else {
+                        MUTED.into()
+                    })
                     .when(matches!(page, Page::Search(_)), |el| el.bg(RAISED))
                     .hover(move |s| s.bg(HOVER).text_color(fg))
                     .tooltip(|w, cx| Tooltip::new(t!("Search (Ctrl+K)")).build(w, cx))
@@ -324,28 +471,95 @@ impl MuzicApp {
                         cx.notify();
                     })),
             )
-            .child(item("nav-src", Lucide::Globe, "Sources", Page::Sources, *page == Page::Sources, cx))
-            .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
+            .child(item(
+                "nav-src",
+                Lucide::Globe,
+                "Sources",
+                Page::Sources,
+                *page == Page::Sources,
+                cx,
+            ))
+            .child(item(
+                "nav-host",
+                Lucide::Server,
+                "Host sources",
+                Page::MySource,
+                *page == Page::MySource,
+                cx,
+            ))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
-            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, LibraryTab::Saved, *page == Page::Library(LibraryTab::Saved), cx))
-            .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, LibraryTab::History, *page == Page::Library(LibraryTab::History), cx))
+            .child(tile(
+                "nav-saved",
+                Lucide::Heart,
+                "Saved",
+                0x4f46e5,
+                0x9333ea,
+                LibraryTab::Saved,
+                *page == Page::Library(LibraryTab::Saved),
+                cx,
+            ))
+            .child(tile(
+                "nav-hist",
+                Lucide::Clock,
+                "Recently played",
+                0xc2410c,
+                0x7c2d12,
+                LibraryTab::History,
+                *page == Page::Library(LibraryTab::History),
+                cx,
+            ))
             .child(div().flex_1())
-            .child(item("nav-about", Lucide::Info, "About Muzic", Page::About, *page == Page::About, cx))
+            .child(item(
+                "nav-about",
+                Lucide::Info,
+                "About Muzic",
+                Page::About,
+                *page == Page::About,
+                cx,
+            ))
     }
 
     fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
         // Bundled components and their licenses (full list: THIRD-PARTY in the installer).
         const PARTS: &[(&str, &str, &str)] = &[
             ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
-            ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
+            (
+                "gpui-component",
+                "Apache-2.0",
+                "UI components by Longbridge",
+            ),
             ("Lucide", "ISC", "Icons"),
-            ("libmpv", "LGPL-2.1+", "Playback, loaded dynamically and replaceable"),
-            ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
-            ("Deno", "MIT", "Runtime for the YouTube Music PO token server, separate process"),
-            ("yt-dlp", "Unlicense", "Audio URLs for YouTube Music, separate process"),
-            ("bgutil-ytdlp-pot-provider", "GPL-3.0", "PO tokens for yt-dlp, separate process"),
+            (
+                "libmpv",
+                "LGPL-2.1+",
+                "Playback, loaded dynamically and replaceable",
+            ),
+            (
+                "cloudflared",
+                "Apache-2.0",
+                "Quick Tunnel for “Host sources”",
+            ),
+            (
+                "Deno",
+                "MIT",
+                "Runtime for the YouTube Music PO token server, separate process",
+            ),
+            (
+                "yt-dlp",
+                "Unlicense",
+                "Audio URLs for YouTube Music, separate process",
+            ),
+            (
+                "bgutil-ytdlp-pot-provider",
+                "GPL-3.0",
+                "PO tokens for yt-dlp, separate process",
+            ),
             ("SQLite", "Public Domain", "Storage"),
-            ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
+            (
+                "Tokio, reqwest, axum",
+                "MIT",
+                "Networking and built-in server",
+            ),
             ("image", "MIT / Apache-2.0", "Cover colors"),
             ("lofty", "MIT / Apache-2.0", "Reading music tags"),
             ("souvlaki", "MIT", "Media keys and Now Playing"),
@@ -357,13 +571,20 @@ impl MuzicApp {
             .gap_4()
             .max_w(px(760.))
             .child(page_title(t!("About Muzic")))
-            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/Muzic", env!("CARGO_PKG_VERSION"))))
+            .child(div().text_color(muted).child(t!(
+                "Version {} · MIT license · github.com/eierman324/Muzic",
+                env!("CARGO_PKG_VERSION")
+            )))
             .child(section_title(t!("Language")).pt_4())
             .child(
                 h_flex()
                     .gap_2()
-                    .child(pill("lang-en", "English", !is_german(), cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(false, w, cx))))
-                    .child(pill("lang-de", "Deutsch", is_german(), cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(true, w, cx)))),
+                    .child(pill("lang-en", "English", !is_german(), cx).on_click(
+                        cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(false, w, cx)),
+                    ))
+                    .child(pill("lang-de", "Deutsch", is_german(), cx).on_click(
+                        cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(true, w, cx)),
+                    )),
             )
             .child(section_title(t!("Open source software used")).pt_4())
             .child(v_flex().children(PARTS.iter().map(|(name, license, what)| {
@@ -374,7 +595,13 @@ impl MuzicApp {
                     .border_color(border)
                     .child(div().w(px(200.)).font_semibold().child(*name))
                     .child(div().w(px(130.)).text_sm().child(*license))
-                    .child(div().flex_1().text_sm().text_color(muted).child(tr(what).to_string()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(tr(what).to_string()),
+                    )
             })))
             .into_any_element()
     }
@@ -384,14 +611,24 @@ impl MuzicApp {
             Page::Home => v_flex()
                 .gap_8()
                 .child(page_title(t!("For you")))
-                .child(self.render_load(&self.home, |this, s, cx| this.render_sections(s, "home", true, cx), cx))
+                .child(self.render_load(
+                    &self.home,
+                    |this, s, cx| this.render_sections(s, "home", true, cx),
+                    cx,
+                ))
                 .into_any_element(),
             Page::Search(q) => v_flex()
                 .gap_8()
                 .child(page_title(format!("“{q}”")))
-                .child(self.render_load(&self.search_res, |this, s, cx| this.render_sections(s, "search", true, cx), cx))
+                .child(self.render_load(
+                    &self.search_res,
+                    |this, s, cx| this.render_sections(s, "search", true, cx),
+                    cx,
+                ))
                 .into_any_element(),
-            Page::Browse(_) => self.render_load(&self.browse, |this, p, cx| this.render_browse(p, cx), cx),
+            Page::Browse(_) => {
+                self.render_load(&self.browse, |this, p, cx| this.render_browse(p, cx), cx)
+            }
             Page::Library(tab) => self.render_library(*tab, cx),
             Page::Sources => self.render_sources(cx),
             Page::MySource => self.render_my_source(window, cx),
@@ -399,9 +636,20 @@ impl MuzicApp {
         }
     }
 
-    fn render_load<T>(&self, load: &Load<T>, f: impl FnOnce(&Self, &T, &mut Context<Self>) -> AnyElement, cx: &mut Context<Self>) -> AnyElement {
+    fn render_load<T>(
+        &self,
+        load: &Load<T>,
+        f: impl FnOnce(&Self, &T, &mut Context<Self>) -> AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match load {
-            Load::Idle | Load::Loading => h_flex().gap_2().py_8().text_color(cx.theme().muted_foreground).child(Icon::new(Lucide::LoaderCircle)).child(t!("Loading …")).into_any_element(),
+            Load::Idle | Load::Loading => h_flex()
+                .gap_2()
+                .py_8()
+                .text_color(cx.theme().muted_foreground)
+                .child(Icon::new(Lucide::LoaderCircle))
+                .child(t!("Loading …"))
+                .into_any_element(),
             Load::Failed(e) => self.render_empty(t!("That didn't work"), e, cx),
             Load::Ready(v) => f(self, v, cx),
         }
@@ -413,11 +661,22 @@ impl MuzicApp {
             .py_12()
             .items_center()
             .child(div().text_lg().font_semibold().child(title.to_string()))
-            .child(div().text_sm().text_color(cx.theme().muted_foreground).child(text.to_string()))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text.to_string()),
+            )
             .into_any_element()
     }
 
-    fn render_sections(&self, sections: &[Section], scope: &'static str, covers: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_sections(
+        &self,
+        sections: &[Section],
+        scope: &'static str,
+        covers: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         if sections.is_empty() {
             return if self.core.active().is_empty() {
                 v_flex()
@@ -434,12 +693,19 @@ impl MuzicApp {
                     )
                     .into_any_element()
             } else {
-                self.render_empty(t!("Nothing found"), t!("No active source had anything for this."), cx)
+                self.render_empty(
+                    t!("Nothing found"),
+                    t!("No active source had anything for this."),
+                    cx,
+                )
             };
         }
         let mut col = v_flex().gap_10();
         for (si, sec) in sections.iter().enumerate() {
-            let mut head = h_flex().gap_2().items_center().child(section_title(tr(&sec.title).to_string()));
+            let mut head = h_flex()
+                .gap_2()
+                .items_center()
+                .child(section_title(tr(&sec.title).to_string()));
             if let Some(src) = sec.src.as_ref().and_then(|id| self.core.by_id(id)) {
                 head = head.child(self.badge(&src.short_name(), cx));
             }
@@ -447,25 +713,58 @@ impl MuzicApp {
                 Layout::List => self.render_song_list(&sec.items, (scope, si), covers, cx),
                 Layout::Carousel => self.render_cards(&sec.items, (scope, si), cx),
             };
-            col = col.child(v_flex().gap_4().when(!sec.title.is_empty(), |el| el.child(head)).child(content));
+            col = col.child(
+                v_flex()
+                    .gap_4()
+                    .when(!sec.title.is_empty(), |el| el.child(head))
+                    .child(content),
+            );
         }
         col.into_any_element()
     }
 
     pub fn badge(&self, text: &str, _cx: &App) -> Div {
-        div().px_1p5().py_0p5().rounded(px(5.)).text_xs().font_medium().bg(ACTIVE).text_color(MUTED).child(text.to_string())
+        div()
+            .px_1p5()
+            .py_0p5()
+            .rounded(px(5.))
+            .text_xs()
+            .font_medium()
+            .bg(ACTIVE)
+            .text_color(MUTED)
+            .child(text.to_string())
     }
 
-    fn render_song_list(&self, items: &[Item], key: (&'static str, usize), covers: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_song_list(
+        &self,
+        items: &[Item],
+        key: (&'static str, usize),
+        covers: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let songs = songs_of(items);
         let current = self.pl.current().map(|s| s.key.clone());
         // On the home and search pages only the first songs, the rest on request
         const SHORT: usize = 8;
         let id = format!("{}-{}", key.0, key.1);
-        let short = matches!(key.0, "home" | "search") && songs.len() > SHORT + 2 && !self.expanded.contains(&id);
+        let short = matches!(key.0, "home" | "search")
+            && songs.len() > SHORT + 2
+            && !self.expanded.contains(&id);
         let mut list = v_flex();
-        for (ix, song) in songs.iter().enumerate().take(if short { SHORT } else { usize::MAX }) {
-            list = list.child(self.render_song_row(song, ix, songs.clone(), current.as_deref() == Some(song.key.as_str()), key, covers, cx));
+        for (ix, song) in songs
+            .iter()
+            .enumerate()
+            .take(if short { SHORT } else { usize::MAX })
+        {
+            list = list.child(self.render_song_row(
+                song,
+                ix,
+                songs.clone(),
+                current.as_deref() == Some(song.key.as_str()),
+                key,
+                covers,
+                cx,
+            ));
         }
         if short {
             let more = songs.len() - SHORT;
@@ -490,13 +789,27 @@ impl MuzicApp {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn render_song_row(&self, song: &Song, ix: usize, list: Rc<Vec<Song>>, playing: bool, key: (&'static str, usize), covers: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_song_row(
+        &self,
+        song: &Song,
+        ix: usize,
+        list: Rc<Vec<Song>>,
+        playing: bool,
+        key: (&'static str, usize),
+        covers: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let accent = cx.theme().primary;
         let fav = self.is_favorite(song);
         let fav_song = song.clone();
         let q_song = song.clone();
         let available = self.core.availability(song) != Some(false);
-        let badges: Vec<String> = song.alts.iter().filter_map(|a| self.core.by_id(&a.src)).map(|s| s.short_name()).collect();
+        let badges: Vec<String> = song
+            .alts
+            .iter()
+            .filter_map(|a| self.core.by_id(&a.src))
+            .map(|s| s.short_name())
+            .collect();
         const G: &str = "song-row";
         // Number; a play icon on hover, waves for the current song
         let num = div()
@@ -507,11 +820,33 @@ impl MuzicApp {
             .justify_center()
             .text_color(MUTED)
             .child(if playing {
-                Icon::new(Lucide::AudioLines).small().text_color(accent).into_any_element()
+                Icon::new(Lucide::AudioLines)
+                    .small()
+                    .text_color(accent)
+                    .into_any_element()
             } else {
-                div().group_hover(G, |s| s.invisible()).child((ix + 1).to_string()).into_any_element()
+                div()
+                    .group_hover(G, |s| s.invisible())
+                    .child((ix + 1).to_string())
+                    .into_any_element()
             })
-            .when(!playing, |el| el.child(div().absolute().inset_0().flex().items_center().justify_center().invisible().group_hover(G, |s| s.visible()).child(Icon::new(Lucide::Play).small().text_color(gpui_kit::white()))));
+            .when(!playing, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .invisible()
+                        .group_hover(G, |s| s.visible())
+                        .child(
+                            Icon::new(Lucide::Play)
+                                .small()
+                                .text_color(gpui_kit::white()),
+                        ),
+                )
+            });
         h_flex()
             .id((SharedString::from(format!("{}-{}", key.0, key.1)), ix))
             .group(G)
@@ -523,9 +858,13 @@ impl MuzicApp {
             .when(!available, |el| el.opacity(0.45))
             .when(playing, |el| el.bg(gpui_kit::white().opacity(0.05)))
             .hover(|s| s.bg(gpui_kit::white().opacity(0.07)))
-            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(list.clone(), ix, w, cx)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
+                this.play_list(list.clone(), ix, w, cx)
+            }))
             .child(num)
-            .when(covers, |el| el.child(cover(song.thumb.as_deref(), 40., 6., cx)))
+            .when(covers, |el| {
+                el.child(cover(song.thumb.as_deref(), 40., 6., cx))
+            })
             .child(
                 v_flex()
                     .flex_1()
@@ -535,13 +874,54 @@ impl MuzicApp {
                         h_flex()
                             .gap_1p5()
                             .min_w_0()
-                            .when(song.explicit, |el| el.child(div().px_1().rounded(px(3.)).bg(ACTIVE).text_color(MUTED).text_size(px(10.)).font_bold().child("E")))
-                            .child(div().truncate().font_medium().when(playing, |el| el.text_color(accent)).child(song.title.clone())),
+                            .when(song.explicit, |el| {
+                                el.child(
+                                    div()
+                                        .px_1()
+                                        .rounded(px(3.))
+                                        .bg(ACTIVE)
+                                        .text_color(MUTED)
+                                        .text_size(px(10.))
+                                        .font_bold()
+                                        .child("E"),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_medium()
+                                    .when(playing, |el| el.text_color(accent))
+                                    .child(song.title.clone()),
+                            ),
                     )
-                    .child(div().truncate().text_sm().text_color(MUTED).child(song.subtitle())),
+                    .child(
+                        div()
+                            .truncate()
+                            .text_sm()
+                            .text_color(MUTED)
+                            .child(song.subtitle()),
+                    ),
             )
-            .when(covers, |el| el.child(div().w(px(220.)).truncate().text_sm().text_color(MUTED).child(song.album.as_ref().map(|a| a.name.clone()).unwrap_or_default())))
-            .child(h_flex().gap_1().children(badges.into_iter().take(3).map(|b| self.badge(&b, cx))))
+            .when(covers, |el| {
+                el.child(
+                    div()
+                        .w(px(220.))
+                        .truncate()
+                        .text_sm()
+                        .text_color(MUTED)
+                        .child(
+                            song.album
+                                .as_ref()
+                                .map(|a| a.name.clone())
+                                .unwrap_or_default(),
+                        ),
+                )
+            })
+            .child(
+                h_flex()
+                    .gap_1()
+                    .children(badges.into_iter().take(3).map(|b| self.badge(&b, cx))),
+            )
             .child(
                 div()
                     .id(("fav", ix))
@@ -553,14 +933,28 @@ impl MuzicApp {
                     .when(!fav, |el| el.invisible().group_hover(G, |s| s.visible()))
                     .text_color(if fav { accent } else { MUTED.into() })
                     .hover(|s| s.bg(HOVER))
-                    .tooltip(move |w, cx| Tooltip::new(if fav { t!("Remove from Saved") } else { t!("Save") }).build(w, cx))
+                    .tooltip(move |w, cx| {
+                        Tooltip::new(if fav {
+                            t!("Remove from Saved")
+                        } else {
+                            t!("Save")
+                        })
+                        .build(w, cx)
+                    })
                     .child(Icon::new(Lucide::Heart).small())
                     .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
                         cx.stop_propagation();
                         this.toggle_favorite(&fav_song, w, cx)
                     })),
             )
-            .child(div().w(px(46.)).text_sm().text_right().text_color(MUTED).child(song.duration_text().unwrap_or_default()))
+            .child(
+                div()
+                    .w(px(46.))
+                    .text_sm()
+                    .text_right()
+                    .text_color(MUTED)
+                    .child(song.duration_text().unwrap_or_default()),
+            )
             .child(
                 div()
                     .id(("enqueue", ix))
@@ -582,7 +976,12 @@ impl MuzicApp {
             )
     }
 
-    fn render_cards(&self, items: &[Item], key: (&'static str, usize), cx: &mut Context<Self>) -> AnyElement {
+    fn render_cards(
+        &self,
+        items: &[Item],
+        key: (&'static str, usize),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let cards: Vec<&Card> = items
             .iter()
             .filter_map(|i| match i {
@@ -605,19 +1004,38 @@ impl MuzicApp {
                     .rounded(px(12.))
                     .cursor_pointer()
                     .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Browse(r.clone()), cx)))
-                    .child(cover(c.thumb.as_deref(), 172., if artist { 86. } else { 10. }, cx))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.navigate(Page::Browse(r.clone()), cx)
+                    }))
+                    .child(cover(
+                        c.thumb.as_deref(),
+                        172.,
+                        if artist { 86. } else { 10. },
+                        cx,
+                    ))
                     .child(
                         v_flex()
                             .gap_0p5()
                             .when(artist, |el| el.items_center())
                             .child(div().truncate().font_semibold().child(c.title.clone()))
-                            .child(div().truncate().text_sm().text_color(MUTED).child(if c.subtitle.is_empty() { tr(c.label()).to_string() } else { c.subtitle.clone() })),
+                            .child(div().truncate().text_sm().text_color(MUTED).child(
+                                if c.subtitle.is_empty() {
+                                    tr(c.label()).to_string()
+                                } else {
+                                    c.subtitle.clone()
+                                },
+                            )),
                     ),
             );
         }
         // Mixed sections: songs additionally as a list
-        let mut col = v_flex().gap_3().child(div().id(SharedString::from(format!("cards-{}-{}", key.0, key.1))).mx(px(-8.)).overflow_x_scroll().child(row));
+        let mut col = v_flex().gap_3().child(
+            div()
+                .id(SharedString::from(format!("cards-{}-{}", key.0, key.1)))
+                .mx(px(-8.))
+                .overflow_x_scroll()
+                .child(row),
+        );
         if !songs.is_empty() {
             col = col.child(self.render_song_list(items, key, true, cx));
         }
@@ -626,8 +1044,18 @@ impl MuzicApp {
 
     fn render_browse(&self, page: &muzic_core::BrowsePage, cx: &mut Context<Self>) -> AnyElement {
         let h = &page.header;
-        let all: Rc<Vec<Song>> = Rc::new(page.sections.iter().flat_map(|s| songs_of(&s.items).iter().cloned().collect::<Vec<_>>()).collect());
-        let artists = h.artists.iter().map(|a| a.name.clone()).collect::<Vec<_>>().join(", ");
+        let all: Rc<Vec<Song>> = Rc::new(
+            page.sections
+                .iter()
+                .flat_map(|s| songs_of(&s.items).iter().cloned().collect::<Vec<_>>())
+                .collect(),
+        );
+        let artists = h
+            .artists
+            .iter()
+            .map(|a| a.name.clone())
+            .collect::<Vec<_>>()
+            .join(", ");
         let is_artist = page.kind == RefKind::Artist;
         // Info line: the source's subtitle, otherwise counted here
         let mut meta: Vec<String> = Vec::new();
@@ -649,54 +1077,111 @@ impl MuzicApp {
             .gap_8()
             .items_end()
             .child(
-                cover(h.thumb.as_deref(), 232., if is_artist { 116. } else { 14. }, cx)
-                    .shadow(vec![BoxShadow { color: hsla(0., 0., 0., 0.5), offset: point(px(0.), px(16.)), blur_radius: px(40.), spread_radius: px(0.), inset: false }]),
+                cover(
+                    h.thumb.as_deref(),
+                    232.,
+                    if is_artist { 116. } else { 14. },
+                    cx,
+                )
+                .shadow(vec![BoxShadow {
+                    color: hsla(0., 0., 0., 0.5),
+                    offset: point(px(0.), px(16.)),
+                    blur_radius: px(40.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }]),
             )
             .child(
                 v_flex()
                     .gap_3()
                     .min_w_0()
-                    .child(div().text_sm().font_semibold().text_color(gpui_kit::white().opacity(0.75)).child(kind))
-                    .child(div().text_size(px(64.)).line_height(px(68.)).font_weight(FontWeight::EXTRA_BOLD).line_clamp(2).child(h.title.clone()))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_semibold()
+                            .text_color(gpui_kit::white().opacity(0.75))
+                            .child(kind),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(64.))
+                            .line_height(px(68.))
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .line_clamp(2)
+                            .child(h.title.clone()),
+                    )
                     .child(
                         h_flex()
                             .gap_2()
                             .text_color(gpui_kit::white().opacity(0.75))
-                            .when(!artists.is_empty(), |el| el.child(div().font_semibold().text_color(gpui_kit::white()).child(artists.clone())))
-                            .children(meta.into_iter().enumerate().map(|(i, m)| h_flex().gap_2().when(i > 0 || !artists.is_empty(), |el| el.child("·")).child(m))),
+                            .when(!artists.is_empty(), |el| {
+                                el.child(
+                                    div()
+                                        .font_semibold()
+                                        .text_color(gpui_kit::white())
+                                        .child(artists.clone()),
+                                )
+                            })
+                            .children(meta.into_iter().enumerate().map(|(i, m)| {
+                                h_flex()
+                                    .gap_2()
+                                    .when(i > 0 || !artists.is_empty(), |el| el.child("·"))
+                                    .child(m)
+                            })),
                     ),
             );
-        let actions = h_flex()
-            .gap_3()
-            .when(!all.is_empty(), |el| {
-                el.child(
-                    Button::new("play-all")
-                        .primary()
-                        .large()
-                        .rounded(px(999.))
-                        .icon(Lucide::Play)
-                        .label(t!("Play"))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
+        let actions = h_flex().gap_3().when(!all.is_empty(), |el| {
+            el.child(
+                Button::new("play-all")
+                    .primary()
+                    .large()
+                    .rounded(px(999.))
+                    .icon(Lucide::Play)
+                    .label(t!("Play"))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
+                        this.play_list(all.clone(), 0, w, cx)
+                    })),
+            )
+            .child(
+                icon_btn(
+                    "play-shuffle",
+                    Lucide::Shuffle,
+                    44.,
+                    false,
+                    "Shuffle play",
+                    cx,
                 )
-                .child(
-                    icon_btn("play-shuffle", Lucide::Shuffle, 44., false, "Shuffle play", cx)
-                        .bg(gpui_kit::white().opacity(0.08))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_shuffled(all2.clone(), w, cx))),
-                )
-            });
+                .bg(gpui_kit::white().opacity(0.08))
+                .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
+                    this.play_shuffled(all2.clone(), w, cx)
+                })),
+            )
+        });
         // Album pages without a cover in every row (like a track list)
         let covers = page.kind != RefKind::Album;
-        v_flex().gap_8().child(header).child(actions).child(self.render_sections(&page.sections, "browse", covers, cx)).into_any_element()
+        v_flex()
+            .gap_8()
+            .child(header)
+            .child(actions)
+            .child(self.render_sections(&page.sections, "browse", covers, cx))
+            .into_any_element()
     }
 
     fn render_library(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
         let (songs, empty) = match tab {
-            LibraryTab::Saved => (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")),
+            LibraryTab::Saved => (
+                &self.favorites,
+                t!("Nothing saved yet. Tap the heart on a song."),
+            ),
             LibraryTab::History => (&self.history, t!("Nothing played yet.")),
         };
         let items: Vec<Item> = songs.iter().cloned().map(Item::Song).collect();
         let all: Rc<Vec<Song>> = Rc::new(songs.clone());
-        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
         let (from, to, icon, title) = match tab {
             LibraryTab::Saved => (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")),
             LibraryTab::History => (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")),
@@ -715,14 +1200,30 @@ impl MuzicApp {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(linear_gradient(135., linear_color_stop(hex(from), 0.), linear_color_stop(hex(to), 1.)))
+                            .bg(linear_gradient(
+                                135.,
+                                linear_color_stop(hex(from), 0.),
+                                linear_color_stop(hex(to), 1.),
+                            ))
                             .child(Icon::new(icon).size(px(72.)).text_color(gpui_kit::white())),
                     )
                     .child(
                         v_flex()
                             .gap_3()
-                            .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Library")))
-                            .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).child(title))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_semibold()
+                                    .text_color(MUTED)
+                                    .child(t!("Library")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(56.))
+                                    .line_height(px(60.))
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .child(title),
+                            )
                             .child(div().text_color(MUTED).child(meta)),
                     ),
             )
@@ -737,13 +1238,37 @@ impl MuzicApp {
                                 .rounded(px(999.))
                                 .icon(Lucide::Play)
                                 .label(t!("Play"))
-                                .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
+                                .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
+                                    this.play_list(all.clone(), 0, w, cx)
+                                })),
                         )
                     })
-                    .child(pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
-                    .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx)))),
+                    .child(
+                        pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.navigate(Page::Library(LibraryTab::Saved), cx)
+                            }),
+                        ),
+                    )
+                    .child(
+                        pill(
+                            "tab-hist",
+                            t!("Recently played"),
+                            tab == LibraryTab::History,
+                            cx,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.navigate(Page::Library(LibraryTab::History), cx)
+                            },
+                        )),
+                    ),
             )
-            .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
+            .child(if items.is_empty() {
+                self.render_empty(t!("Empty"), empty, cx)
+            } else {
+                self.render_song_list(&items, ("lib", 0), true, cx)
+            })
             .into_any_element()
     }
 
@@ -760,7 +1285,13 @@ impl MuzicApp {
                 Some(SourceStatus::Failed(e)) => (theme.danger, e.clone()),
                 None => (theme.muted_foreground, t!("checking …").into()),
             };
-            let (id1, id2, id3, id4, id5) = (s.id.clone(), s.id.clone(), s.id.clone(), s.id.clone(), s.id.clone());
+            let (id1, id2, id3, id4, id5) = (
+                s.id.clone(),
+                s.id.clone(),
+                s.id.clone(),
+                s.id.clone(),
+                s.id.clone(),
+            );
             let drop_id = s.id.clone();
             list = list.child(
                 h_flex()
@@ -771,34 +1302,105 @@ impl MuzicApp {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.secondary)
-                    .on_drag(DraggedSource { id: s.id.clone(), name: s.name.clone().into() }, |d, _, _, cx| cx.new(|_| d.clone()))
+                    .on_drag(
+                        DraggedSource {
+                            id: s.id.clone(),
+                            name: s.name.clone().into(),
+                        },
+                        |d, _, _, cx| cx.new(|_| d.clone()),
+                    )
                     .drag_over::<DraggedSource>(|st, _, _, cx| st.border_color(cx.theme().primary))
                     .on_drop(cx.listener(move |this, d: &DraggedSource, _, cx| {
                         let to = this.core.rank_of(&drop_id);
                         this.move_source(&d.id, to, cx);
                     }))
-                    .child(Icon::new(Lucide::GripVertical).small().text_color(theme.muted_foreground))
-                    .child(div().w(px(22.)).text_color(theme.muted_foreground).child(format!("{}.", ix + 1)))
+                    .child(
+                        Icon::new(Lucide::GripVertical)
+                            .small()
+                            .text_color(theme.muted_foreground),
+                    )
+                    .child(
+                        div()
+                            .w(px(22.))
+                            .text_color(theme.muted_foreground)
+                            .child(format!("{}.", ix + 1)),
+                    )
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(h_flex().gap_2().child(div().font_semibold().truncate().child(s.name.clone())).child(self.badge(&s.short_name(), cx)))
-                            .child(div().text_sm().truncate().text_color(theme.muted_foreground).child(s.url.clone()))
-                            .child(h_flex().gap_1p5().text_xs().text_color(theme.muted_foreground).child(div().size(px(8.)).rounded_full().bg(dot)).child(status_text)),
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(div().font_semibold().truncate().child(s.name.clone()))
+                                    .child(self.badge(&s.short_name(), cx)),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .truncate()
+                                    .text_color(theme.muted_foreground)
+                                    .child(s.url.clone()),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(div().size(px(8.)).rounded_full().bg(dot))
+                                    .child(status_text),
+                            ),
                     )
-                    .child(Button::new(("up", ix)).ghost().xsmall().icon(Lucide::ArrowUp).disabled(ix == 0).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.move_source(&id1, ix.saturating_sub(1), cx))))
-                    .child(Button::new(("down", ix)).ghost().xsmall().icon(Lucide::ArrowDown).disabled(ix + 1 >= n).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.move_source(&id2, ix + 1, cx))))
-                    .child(Button::new(("check", ix)).ghost().xsmall().icon(Lucide::RefreshCw).tooltip(t!("Check again")).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.check_source(id3.clone(), cx))))
-                    .child(Switch::new(("on", ix)).checked(s.enabled).on_change(cx.listener(move |this, on: &bool, _, cx| {
-                        let on = *on;
-                        this.core.update(&id4, |s| s.enabled = on);
-                        cx.notify();
-                    })))
-                    .child(Button::new(("rm", ix)).ghost().xsmall().icon(Lucide::Trash).tooltip(t!("Remove")).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.core.remove(&id5);
-                        cx.notify();
-                    }))),
+                    .child(
+                        Button::new(("up", ix))
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::ArrowUp)
+                            .disabled(ix == 0)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.move_source(&id1, ix.saturating_sub(1), cx)
+                            })),
+                    )
+                    .child(
+                        Button::new(("down", ix))
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::ArrowDown)
+                            .disabled(ix + 1 >= n)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.move_source(&id2, ix + 1, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new(("check", ix))
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::RefreshCw)
+                            .tooltip(t!("Check again"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.check_source(id3.clone(), cx)
+                            })),
+                    )
+                    .child(
+                        Switch::new(("on", ix))
+                            .checked(s.enabled)
+                            .on_change(cx.listener(move |this, on: &bool, _, cx| {
+                                let on = *on;
+                                this.core.update(&id4, |s| s.enabled = on);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new(("rm", ix))
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::Trash)
+                            .tooltip(t!("Remove"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.core.remove(&id5);
+                                cx.notify();
+                            })),
+                    ),
             );
         }
 
@@ -817,7 +1419,11 @@ impl MuzicApp {
         }
 
         let known: Vec<String> = sources.iter().map(|s| s.url.clone()).collect();
-        let suggested: Vec<Suggested> = serde_json::from_str::<Vec<Suggested>>(SUGGESTED).unwrap_or_default().into_iter().filter(|s| !known.contains(&s.url)).collect();
+        let suggested: Vec<Suggested> = serde_json::from_str::<Vec<Suggested>>(SUGGESTED)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| !known.contains(&s.url))
+            .collect();
         let has_sugg = !suggested.is_empty();
         let mut sugg = v_flex().gap_2();
         for (ix, s) in suggested.into_iter().enumerate() {
@@ -829,8 +1435,27 @@ impl MuzicApp {
                     .rounded(px(8.))
                     .border_1()
                     .border_color(theme.border)
-                    .child(v_flex().flex_1().min_w_0().child(div().font_semibold().child(s.name)).child(div().text_sm().text_color(theme.muted_foreground).child(tr(&s.what).to_string())))
-                    .child(Button::new(("sugg", ix)).small().icon(Lucide::Plus).label(t!("Add")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.add_source_url(url.clone(), String::new(), w, cx)))),
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().font_semibold().child(s.name))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(theme.muted_foreground)
+                                    .child(tr(&s.what).to_string()),
+                            ),
+                    )
+                    .child(
+                        Button::new(("sugg", ix))
+                            .small()
+                            .icon(Lucide::Plus)
+                            .label(t!("Add"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
+                                this.add_source_url(url.clone(), String::new(), w, cx)
+                            })),
+                    ),
             );
         }
 
@@ -880,7 +1505,16 @@ impl MuzicApp {
                 continue; // already played
             }
             if ix == start + 1 {
-                list = list.child(div().px_2().pt_4().pb_1().text_sm().font_semibold().text_color(MUTED).child(t!("Up next")));
+                list = list.child(
+                    div()
+                        .px_2()
+                        .pt_4()
+                        .pb_1()
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(MUTED)
+                        .child(t!("Up next")),
+                );
             }
             list = list.child(
                 h_flex()
@@ -892,14 +1526,29 @@ impl MuzicApp {
                     .cursor_pointer()
                     .when(current, |el| el.bg(gpui_kit::white().opacity(0.05)))
                     .hover(|st| st.bg(gpui_kit::white().opacity(0.07)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_index(ix, w, cx)))
+                    .on_click(
+                        cx.listener(move |this, _: &ClickEvent, w, cx| this.play_index(ix, w, cx)),
+                    )
                     .child(cover(s.thumb.as_deref(), 44., 6., cx))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_sm().font_medium().when(current, |el| el.text_color(accent)).child(s.title.clone()))
-                            .child(div().truncate().text_xs().text_color(MUTED).child(s.subtitle())),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_medium()
+                                    .when(current, |el| el.text_color(accent))
+                                    .child(s.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(MUTED)
+                                    .child(s.subtitle()),
+                            ),
                     )
                     .when(!current, |el| {
                         el.child(
@@ -937,17 +1586,42 @@ impl MuzicApp {
                     .pt_4()
                     .pb_2()
                     .child(div().flex_1().text_lg().font_bold().child(t!("Queue")))
-                    .child(icon_btn("q-close", Lucide::X, 28., false, "Close", cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.show_queue = false;
-                        cx.notify();
-                    }))),
+                    .child(
+                        icon_btn("q-close", Lucide::X, 28., false, "Close", cx).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.show_queue = false;
+                                cx.notify();
+                            }),
+                        ),
+                    ),
             )
-            .child(div().px_2().pb_1().text_sm().font_semibold().text_color(MUTED).px_4().child(t!("Now playing")))
-            .child(div().flex_1().min_h_0().px_2().overflow_y_scrollbar().child(if self.pl.queue.is_empty() {
-                div().p_4().text_sm().text_color(MUTED).child(t!("Empty")).into_any_element()
-            } else {
-                list.into_any_element()
-            }))
+            .child(
+                div()
+                    .px_2()
+                    .pb_1()
+                    .text_sm()
+                    .font_semibold()
+                    .text_color(MUTED)
+                    .px_4()
+                    .child(t!("Now playing")),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .px_2()
+                    .overflow_y_scrollbar()
+                    .child(if self.pl.queue.is_empty() {
+                        div()
+                            .p_4()
+                            .text_sm()
+                            .text_color(MUTED)
+                            .child(t!("Empty"))
+                            .into_any_element()
+                    } else {
+                        list.into_any_element()
+                    }),
+            )
     }
 
     /// Shuffle, previous, play, next, repeat.
@@ -956,7 +1630,11 @@ impl MuzicApp {
         let playing = has && !self.pl.paused;
         let s = if big { 44. } else { 34. };
         let play_size = if big { 72. } else { 42. };
-        let repeat_icon = if self.pl.repeat == Repeat::One { Lucide::Repeat1 } else { Lucide::Repeat };
+        let repeat_icon = if self.pl.repeat == Repeat::One {
+            Lucide::Repeat1
+        } else {
+            Lucide::Repeat
+        };
         let repeat_tip = match self.pl.repeat {
             Repeat::Off => "Repeat: off",
             Repeat::All => "Repeat: all",
@@ -966,8 +1644,28 @@ impl MuzicApp {
         h_flex()
             .gap(px(if big { 28. } else { 14. }))
             .items_center()
-            .child(icon_btn(if big { "np-shuffle" } else { "shuffle" }, Lucide::Shuffle, s, self.pl.shuffle, "Shuffle", cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_shuffle(cx))))
-            .child(icon_btn(if big { "np-prev" } else { "prev" }, Lucide::SkipBack, s + 4., false, "Previous (Ctrl+←)", cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.advance(-1, true, w, cx))))
+            .child(
+                icon_btn(
+                    if big { "np-shuffle" } else { "shuffle" },
+                    Lucide::Shuffle,
+                    s,
+                    self.pl.shuffle,
+                    "Shuffle",
+                    cx,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_shuffle(cx))),
+            )
+            .child(
+                icon_btn(
+                    if big { "np-prev" } else { "prev" },
+                    Lucide::SkipBack,
+                    s + 4.,
+                    false,
+                    "Previous (Ctrl+←)",
+                    cx,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.advance(-1, true, w, cx))),
+            )
             .child(
                 div()
                     .id(if big { "np-play" } else { "play" })
@@ -977,27 +1675,69 @@ impl MuzicApp {
                     .justify_center()
                     .rounded_full()
                     .cursor_pointer()
-                    .bg(if big { gpui_kit::white() } else { cx.theme().primary })
+                    .bg(if big {
+                        gpui_kit::white()
+                    } else {
+                        cx.theme().primary
+                    })
                     .text_color(if big { BG.into() } else { gpui_kit::white() })
                     .hover(|st| st.opacity(0.9))
                     .when(!has, |el| el.opacity(0.4))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(Icon::new(if loading { Lucide::LoaderCircle } else if playing { Lucide::Pause } else { Lucide::Play }).size(px(play_size * 0.45)))
+                    .child(
+                        Icon::new(if loading {
+                            Lucide::LoaderCircle
+                        } else if playing {
+                            Lucide::Pause
+                        } else {
+                            Lucide::Play
+                        })
+                        .size(px(play_size * 0.45)),
+                    )
                     .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.toggle_play(w, cx))),
             )
-            .child(icon_btn(if big { "np-next" } else { "next" }, Lucide::SkipForward, s + 4., false, "Next (Ctrl+→)", cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.advance(1, true, w, cx))))
-            .child(icon_btn(if big { "np-repeat" } else { "repeat" }, repeat_icon, s, self.pl.repeat != Repeat::Off, repeat_tip, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_repeat(cx))))
+            .child(
+                icon_btn(
+                    if big { "np-next" } else { "next" },
+                    Lucide::SkipForward,
+                    s + 4.,
+                    false,
+                    "Next (Ctrl+→)",
+                    cx,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.advance(1, true, w, cx))),
+            )
+            .child(
+                icon_btn(
+                    if big { "np-repeat" } else { "repeat" },
+                    repeat_icon,
+                    s,
+                    self.pl.repeat != Repeat::Off,
+                    repeat_tip,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_repeat(cx))),
+            )
     }
 
     fn render_progress(&self) -> impl IntoElement {
         let has = self.pl.current().is_some();
-        let dur = if self.pl.dur > 0.0 { fmt_duration(self.pl.dur) } else { "–:––".into() };
+        let dur = if self.pl.dur > 0.0 {
+            fmt_duration(self.pl.dur)
+        } else {
+            "–:––".into()
+        };
         h_flex()
             .w_full()
             .gap_3()
             .text_xs()
             .text_color(MUTED)
-            .child(div().w(px(40.)).text_right().child(fmt_duration(self.pl.pos)))
+            .child(
+                div()
+                    .w(px(40.))
+                    .text_right()
+                    .child(fmt_duration(self.pl.pos)),
+            )
             .child(div().flex_1().child(Slider::new(&self.seek).disabled(!has)))
             .child(div().w(px(40.)).child(dur))
     }
@@ -1015,7 +1755,10 @@ impl MuzicApp {
                     .min_w_0()
                     .child(
                         div()
-                            .image_cache(retain_all(SharedString::from(format!("bar-{}", s.thumb.as_deref().unwrap_or_default()))))
+                            .image_cache(retain_all(SharedString::from(format!(
+                                "bar-{}",
+                                s.thumb.as_deref().unwrap_or_default()
+                            ))))
                             .id("bar-cover")
                             .cursor_pointer()
                             .hover(|st| st.opacity(0.85))
@@ -1030,22 +1773,49 @@ impl MuzicApp {
                             .min_w_0()
                             .gap_0p5()
                             .child(div().truncate().font_semibold().child(s.title.clone()))
-                            .child(div().truncate().text_sm().text_color(MUTED).child(s.subtitle())),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_sm()
+                                    .text_color(MUTED)
+                                    .child(s.subtitle()),
+                            ),
                     )
                     .child(
-                        icon_btn("bar-fav", Lucide::Heart, 32., fav, if fav { "Remove from Saved" } else { "Save" }, cx)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.toggle_favorite(&fav_song, w, cx))),
+                        icon_btn(
+                            "bar-fav",
+                            Lucide::Heart,
+                            32.,
+                            fav,
+                            if fav { "Remove from Saved" } else { "Save" },
+                            cx,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, w, cx| {
+                                this.toggle_favorite(&fav_song, w, cx)
+                            },
+                        )),
                     )
                     .into_any_element()
             }
-            None => div().text_sm().text_color(MUTED).child(self.player_error.clone().unwrap_or_else(|| t!("Nothing selected").into())).into_any_element(),
+            None => div()
+                .text_sm()
+                .text_color(MUTED)
+                .child(
+                    self.player_error
+                        .clone()
+                        .unwrap_or_else(|| t!("Nothing selected").into()),
+                )
+                .into_any_element(),
         };
 
         // The current song's source + manual choice
         let mut sources = h_flex().gap_1();
         if let Some(s) = &song {
             for (ix, a) in s.alts.iter().enumerate() {
-                let Some(src) = self.core.by_id(&a.src) else { continue };
+                let Some(src) = self.core.by_id(&a.src) else {
+                    continue;
+                };
                 let active = self.pl.src.as_ref().is_some_and(|(id, _)| *id == src.id);
                 let id = src.id.clone();
                 let name: SharedString = src.name.clone().into();
@@ -1062,7 +1832,9 @@ impl MuzicApp {
                         .when(!active, |el| el.text_color(MUTED).hover(|s| s.bg(HOVER)))
                         .tooltip(move |w, cx| Tooltip::new(name.clone()).build(w, cx))
                         .child(src.short_name())
-                        .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.switch_source(id.clone(), w, cx))),
+                        .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
+                            this.switch_source(id.clone(), w, cx)
+                        })),
                 );
             }
         }
@@ -1081,17 +1853,36 @@ impl MuzicApp {
             .flex_shrink_0()
             .bg(BG)
             .child(div().w(px(320.)).min_w_0().child(info))
-            .child(v_flex().flex_1().gap_1().items_center().child(self.render_controls(false, cx)).child(div().w_full().max_w(px(620.)).child(self.render_progress())))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .gap_1()
+                    .items_center()
+                    .child(self.render_controls(false, cx))
+                    .child(div().w_full().max_w(px(620.)).child(self.render_progress())),
+            )
             .child(
                 h_flex()
                     .w(px(320.))
                     .gap_1()
                     .justify_end()
                     .child(sources)
-                    .child(icon_btn("queue-toggle", Lucide::ListMusic, 34., self.show_queue, "Queue", cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.show_queue = !this.show_queue;
-                        cx.notify();
-                    })))
+                    .child(
+                        icon_btn(
+                            "queue-toggle",
+                            Lucide::ListMusic,
+                            34.,
+                            self.show_queue,
+                            "Queue",
+                            cx,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.show_queue = !this.show_queue;
+                                cx.notify();
+                            },
+                        )),
+                    )
                     .child(Icon::new(vol_icon).small().text_color(MUTED).ml_1())
                     .child(div().w(px(96.)).child(Slider::new(&self.volume)))
                     .child(
@@ -1108,13 +1899,28 @@ impl MuzicApp {
     }
 
     /// Full-screen “Now playing”: big cover, controls, up next.
-    fn render_now_playing(&self, tint: Hsla, view_h: f32, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(song) = self.pl.current().cloned() else { return div().into_any_element() };
+    fn render_now_playing(
+        &self,
+        tint: Hsla,
+        view_h: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let Some(song) = self.pl.current().cloned() else {
+            return div().into_any_element();
+        };
         let fav = self.is_favorite(&song);
         let fav_song = song.clone();
         let dark = hsla(tint.h, tint.s, tint.l * 0.55, 1.);
         let start = self.pl.index.unwrap_or(0);
-        let upcoming: Vec<(usize, Song)> = self.pl.queue.iter().cloned().enumerate().skip(start + 1).take(30).collect();
+        let upcoming: Vec<(usize, Song)> = self
+            .pl
+            .queue
+            .iter()
+            .cloned()
+            .enumerate()
+            .skip(start + 1)
+            .take(30)
+            .collect();
         let src_name = self.pl.src.as_ref().map(|(_, n)| n.clone());
         // Cover as big as possible while title and controls still fit the window
         let art = (view_h - 400.).clamp(220., 520.);
@@ -1123,13 +1929,15 @@ impl MuzicApp {
             .w(px(art))
             .flex_shrink_0()
             .gap_6()
-            .child(cover(song.thumb.as_deref(), art, 18., cx).shadow(vec![BoxShadow {
-                color: hsla(0., 0., 0., 0.55),
-                offset: point(px(0.), px(24.)),
-                blur_radius: px(60.),
-                spread_radius: px(0.),
-                inset: false,
-            }]))
+            .child(
+                cover(song.thumb.as_deref(), art, 18., cx).shadow(vec![BoxShadow {
+                    color: hsla(0., 0., 0., 0.55),
+                    offset: point(px(0.), px(24.)),
+                    blur_radius: px(60.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }]),
+            )
             .child(
                 h_flex()
                     .gap_4()
@@ -1138,18 +1946,53 @@ impl MuzicApp {
                             .flex_1()
                             .min_w_0()
                             .gap_1()
-                            .child(div().truncate().text_size(px(28.)).font_weight(FontWeight::BOLD).child(song.title.clone()))
-                            .child(div().truncate().text_lg().text_color(gpui_kit::white().opacity(0.7)).child(song.subtitle())),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(28.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(song.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_lg()
+                                    .text_color(gpui_kit::white().opacity(0.7))
+                                    .child(song.subtitle()),
+                            ),
                     )
                     .child(
-                        icon_btn("np-fav", Lucide::Heart, 44., fav, if fav { "Remove from Saved" } else { "Save" }, cx)
-                            .bg(gpui_kit::white().opacity(0.1))
-                            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.toggle_favorite(&fav_song, w, cx))),
+                        icon_btn(
+                            "np-fav",
+                            Lucide::Heart,
+                            44.,
+                            fav,
+                            if fav { "Remove from Saved" } else { "Save" },
+                            cx,
+                        )
+                        .bg(gpui_kit::white().opacity(0.1))
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, w, cx| {
+                                this.toggle_favorite(&fav_song, w, cx)
+                            },
+                        )),
                     ),
             )
             .child(self.render_progress())
-            .child(h_flex().justify_center().child(self.render_controls(true, cx)))
-            .when_some(src_name, |el, n| el.child(div().text_center().text_xs().text_color(gpui_kit::white().opacity(0.5)).child(t!("Via {}", n))));
+            .child(
+                h_flex()
+                    .justify_center()
+                    .child(self.render_controls(true, cx)),
+            )
+            .when_some(src_name, |el, n| {
+                el.child(
+                    div()
+                        .text_center()
+                        .text_xs()
+                        .text_color(gpui_kit::white().opacity(0.5))
+                        .child(t!("Via {}", n)),
+                )
+            });
 
         let mut next = v_flex().gap_1();
         for (ix, s) in upcoming {
@@ -1161,16 +2004,34 @@ impl MuzicApp {
                     .rounded(px(12.))
                     .cursor_pointer()
                     .hover(|st| st.bg(gpui_kit::white().opacity(0.08)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_index(ix, w, cx)))
+                    .on_click(
+                        cx.listener(move |this, _: &ClickEvent, w, cx| this.play_index(ix, w, cx)),
+                    )
                     .child(cover(s.thumb.as_deref(), 52., 8., cx))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_lg().font_semibold().child(s.title.clone()))
-                            .child(div().truncate().text_color(gpui_kit::white().opacity(0.6)).child(s.subtitle())),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_lg()
+                                    .font_semibold()
+                                    .child(s.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_color(gpui_kit::white().opacity(0.6))
+                                    .child(s.subtitle()),
+                            ),
                     )
-                    .child(div().text_sm().text_color(gpui_kit::white().opacity(0.5)).child(s.duration_text().unwrap_or_default())),
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(gpui_kit::white().opacity(0.5))
+                            .child(s.duration_text().unwrap_or_default()),
+                    ),
             );
         }
         let right = v_flex()
@@ -1178,19 +2039,39 @@ impl MuzicApp {
             .min_w_0()
             .h_full()
             .gap_3()
-            .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(gpui_kit::white().opacity(0.85)).child(t!("Up next")))
-            .child(div().id("np-next-list").flex_1().min_h_0().overflow_y_scrollbar().child(if self.pl.queue.len() <= start + 1 {
-                div().text_color(gpui_kit::white().opacity(0.5)).child(t!("After this the queue is empty.")).into_any_element()
-            } else {
-                next.into_any_element()
-            }));
+            .child(
+                div()
+                    .text_size(px(22.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(gpui_kit::white().opacity(0.85))
+                    .child(t!("Up next")),
+            )
+            .child(
+                div()
+                    .id("np-next-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(if self.pl.queue.len() <= start + 1 {
+                        div()
+                            .text_color(gpui_kit::white().opacity(0.5))
+                            .child(t!("After this the queue is empty."))
+                            .into_any_element()
+                    } else {
+                        next.into_any_element()
+                    }),
+            );
 
         div()
             .image_cache(retain_all("np-img"))
             .flex_1()
             .min_h_0()
             .relative()
-            .bg(linear_gradient(160., linear_color_stop(dark, 0.), linear_color_stop(BG, 1.)))
+            .bg(linear_gradient(
+                160.,
+                linear_color_stop(dark, 0.),
+                linear_color_stop(BG, 1.),
+            ))
             .child(
                 h_flex()
                     .size_full()

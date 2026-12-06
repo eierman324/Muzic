@@ -80,8 +80,10 @@ fn main() {
                 ..TitleBar::window_options()
             };
             let core = core.clone();
-            gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| MuzicApp::new(core, window, cx)))
-                .expect("could not open the window");
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| MuzicApp::new(core, window, cx))
+            })
+            .expect("could not open the window");
             cx.activate(true);
         });
 }

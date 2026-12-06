@@ -3,9 +3,9 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
-use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use muzic_core::{BrowsePage, Item, Muzic, Ref, Section, Song, SourceConfig};
 use muzic_player::{Event as PlayerEvent, Player};
@@ -13,7 +13,17 @@ use muzic_player::{Event as PlayerEvent, Player};
 use crate::rt::run;
 use crate::t;
 
-actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward]);
+actions!(
+    muzic,
+    [
+        PlayPause,
+        NextTrack,
+        PrevTrack,
+        FocusSearch,
+        GoBack,
+        GoForward
+    ]
+);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
@@ -114,55 +124,78 @@ const KEY_VOLUME: &str = "volume";
 impl MuzicApp {
     pub fn new(core: Muzic, window: &mut Window, cx: &mut Context<Self>) -> Self {
         crate::i18n::init(core.store());
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search songs, albums, artists")));
-        let add_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org")));
-        let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password (if needed)")).masked(true));
+        let search = cx
+            .new(|cx| InputState::new(window, cx).placeholder(t!("Search songs, albums, artists")));
+        let add_url = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org"))
+        });
+        let add_pw = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t!("Password (if needed)"))
+                .masked(true)
+        });
         let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
-        let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
+        let volume = cx.new(|_| {
+            SliderState::new()
+                .min(0.)
+                .max(100.)
+                .step(1.)
+                .default_value(volume_val as f32)
+        });
 
         let mut subs = Vec::new();
-        subs.push(cx.subscribe_in(&search, window, |this, state, ev: &InputEvent, _window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                let q = state.read(cx).value().trim().to_string();
-                if !q.is_empty() {
-                    this.navigate(Page::Search(q), cx);
+        subs.push(cx.subscribe_in(
+            &search,
+            window,
+            |this, state, ev: &InputEvent, _window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    let q = state.read(cx).value().trim().to_string();
+                    if !q.is_empty() {
+                        this.navigate(Page::Search(q), cx);
+                    }
                 }
-            }
-        }));
-        subs.push(cx.subscribe_in(&add_url, window, |this, _, ev: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                this.add_source(window, cx);
-            }
-        }));
-        subs.push(cx.subscribe_in(&seek, window, |this, _, ev: &SliderEvent, _, cx| match ev {
-            SliderEvent::Change(v) => {
-                this.scrubbing = true;
-                this.pl.pos = v.start() as f64 / 1000.0 * this.pl.dur;
-                cx.notify();
-            }
-            SliderEvent::Release(v) => {
-                this.scrubbing = false;
-                let t = v.start() as f64 / 1000.0 * this.pl.dur;
+            },
+        ));
+        subs.push(
+            cx.subscribe_in(&add_url, window, |this, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.add_source(window, cx);
+                }
+            }),
+        );
+        subs.push(
+            cx.subscribe_in(&seek, window, |this, _, ev: &SliderEvent, _, cx| match ev {
+                SliderEvent::Change(v) => {
+                    this.scrubbing = true;
+                    this.pl.pos = v.start() as f64 / 1000.0 * this.pl.dur;
+                    cx.notify();
+                }
+                SliderEvent::Release(v) => {
+                    this.scrubbing = false;
+                    let t = v.start() as f64 / 1000.0 * this.pl.dur;
+                    if let Some(p) = &this.player {
+                        let _ = p.seek(t);
+                    }
+                    cx.notify();
+                }
+            }),
+        );
+        subs.push(
+            cx.subscribe_in(&volume, window, |this, _, ev: &SliderEvent, _, cx| {
+                let v = match ev {
+                    SliderEvent::Change(v) | SliderEvent::Release(v) => v.start() as f64,
+                };
+                this.pl.volume = v;
                 if let Some(p) = &this.player {
-                    let _ = p.seek(t);
+                    let _ = p.set_volume(v);
+                }
+                if matches!(ev, SliderEvent::Release(_)) {
+                    let _ = this.core.store().set(KEY_VOLUME, &v);
                 }
                 cx.notify();
-            }
-        }));
-        subs.push(cx.subscribe_in(&volume, window, |this, _, ev: &SliderEvent, _, cx| {
-            let v = match ev {
-                SliderEvent::Change(v) | SliderEvent::Release(v) => v.start() as f64,
-            };
-            this.pl.volume = v;
-            if let Some(p) = &this.player {
-                let _ = p.set_volume(v);
-            }
-            if matches!(ev, SliderEvent::Release(_)) {
-                let _ = this.core.store().set(KEY_VOLUME, &v);
-            }
-            cx.notify();
-        }));
+            }),
+        );
 
         // Start the player; events reach the UI through a channel.
         let (tx, rx) = async_channel::unbounded::<PlayerEvent>();
@@ -178,7 +211,10 @@ impl MuzicApp {
         let mut tasks = Vec::new();
         tasks.push(cx.spawn_in(window, async move |this, cx| {
             while let Ok(ev) = rx.recv().await {
-                if this.update_in(cx, |this, window, cx| this.on_player_event(ev, window, cx)).is_err() {
+                if this
+                    .update_in(cx, |this, window, cx| this.on_player_event(ev, window, cx))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -211,7 +247,10 @@ impl MuzicApp {
         });
         tasks.push(cx.spawn_in(window, async move |this, cx| {
             while let Ok(c) = os_rx.recv().await {
-                if this.update_in(cx, |this, window, cx| this.on_os_command(c, window, cx)).is_err() {
+                if this
+                    .update_in(cx, |this, window, cx| this.on_os_command(c, window, cx))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -241,7 +280,10 @@ impl MuzicApp {
             adding: false,
             player,
             player_error,
-            pl: PlayerUi { volume: volume_val, ..Default::default() },
+            pl: PlayerUi {
+                volume: volume_val,
+                ..Default::default()
+            },
             seek,
             volume,
             scrubbing: false,
@@ -345,7 +387,13 @@ impl MuzicApp {
                     let r = run(async move { core.home().await }).await;
                     this.update(cx, |this, cx| {
                         this.home = if r.value.is_empty() && !r.errors.is_empty() {
-                            Load::Failed(r.errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))
+                            Load::Failed(
+                                r.errors
+                                    .iter()
+                                    .map(|e| e.to_string())
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
+                            )
                         } else {
                             Load::Ready(r.value)
                         };
@@ -361,7 +409,13 @@ impl MuzicApp {
                     let r = run(async move { core.search(&q).await }).await;
                     this.update(cx, |this, cx| {
                         this.search_res = if r.value.is_empty() && !r.errors.is_empty() {
-                            Load::Failed(r.errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))
+                            Load::Failed(
+                                r.errors
+                                    .iter()
+                                    .map(|e| e.to_string())
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
+                            )
                         } else {
                             Load::Ready(r.value)
                         };
@@ -393,7 +447,14 @@ impl MuzicApp {
 
     pub fn reload_library(&mut self) {
         self.favorites = self.core.store().favorites().unwrap_or_default();
-        self.history = self.core.store().history(500).unwrap_or_default().into_iter().map(|(s, _)| s).collect();
+        self.history = self
+            .core
+            .store()
+            .history(500)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect();
     }
 
     // ---------- Favorites ----------
@@ -404,7 +465,11 @@ impl MuzicApp {
 
     pub fn toggle_favorite(&mut self, song: &Song, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.core.store();
-        let res = if store.is_favorite(&song.key) { store.remove_favorite(&song.key) } else { store.add_favorite(song) };
+        let res = if store.is_favorite(&song.key) {
+            store.remove_favorite(&song.key)
+        } else {
+            store.add_favorite(song)
+        };
         if let Err(e) = res {
             window.push_notification(t!("Saving failed: {}", e), cx);
         }
@@ -417,7 +482,13 @@ impl MuzicApp {
     // ---------- Playback ----------
 
     /// Plays `list` from position `start` (the list becomes the queue).
-    pub fn play_list(&mut self, list: Rc<Vec<Song>>, start: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn play_list(
+        &mut self,
+        list: Rc<Vec<Song>>,
+        start: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.pl.queue = (*list).clone();
         self.pl.index = Some(start.min(self.pl.queue.len().saturating_sub(1)));
         self.load_current(None, window, cx);
@@ -451,10 +522,22 @@ impl MuzicApp {
 
     /// Resolves the current song (source choice) and starts it.
     /// `only`: only this source (manual choice).
-    pub fn load_current(&mut self, only: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut song) = self.pl.current().cloned() else { return };
+    pub fn load_current(
+        &mut self,
+        only: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut song) = self.pl.current().cloned() else {
+            return;
+        };
         let Some(player) = self.player.clone() else {
-            window.push_notification(self.player_error.clone().unwrap_or_else(|| t!("No player available").into()), cx);
+            window.push_notification(
+                self.player_error
+                    .clone()
+                    .unwrap_or_else(|| t!("No player available").into()),
+                cx,
+            );
             return;
         };
         self.pl.token += 1;
@@ -487,7 +570,13 @@ impl MuzicApp {
                     Ok(stream) => {
                         this.pl.src = Some((stream.src.clone(), stream.src_name.clone()));
                         if let Some(m) = &mut this.media {
-                            m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
+                            m.set_track(
+                                &song.title,
+                                &song.subtitle(),
+                                song.album.as_ref().map(|a| a.name.as_str()),
+                                song.thumb.as_deref(),
+                                song.dur,
+                            );
                         }
                         if let Err(e) = player.load(&stream.url, start_at, false) {
                             window.push_notification(t!("Playback failed: {}", e), cx);
@@ -554,7 +643,12 @@ impl MuzicApp {
     }
 
     /// Play a whole list shuffled.
-    pub fn play_shuffled(&mut self, list: Rc<Vec<Song>>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn play_shuffled(
+        &mut self,
+        list: Rc<Vec<Song>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut v = (*list).clone();
         shuffle(&mut v);
         self.pl.shuffle = true;
@@ -611,7 +705,11 @@ impl MuzicApp {
                     return;
                 }
                 self.pl.pos = p;
-                let v = if self.pl.dur > 0.0 { (p / self.pl.dur * 1000.0) as f32 } else { 0.0 };
+                let v = if self.pl.dur > 0.0 {
+                    (p / self.pl.dur * 1000.0) as f32
+                } else {
+                    0.0
+                };
                 self.seek.update(cx, |s, cx| s.set_value(v, window, cx));
             }
             PlayerEvent::Ended => {
@@ -666,13 +764,20 @@ impl MuzicApp {
 
     /// Append similar songs when the queue runs out.
     fn fill_radio(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(song) = self.pl.current().cloned() else { return };
+        let Some(song) = self.pl.current().cloned() else {
+            return;
+        };
         let core = self.core.clone();
         cx.spawn_in(window, async move |this, cx| {
             let more = run(async move { core.radio(&song).await }).await;
             this.update_in(cx, |this, window, cx| {
-                let known: std::collections::HashSet<String> = this.pl.queue.iter().map(|s| s.key.clone()).collect();
-                let new: Vec<Song> = more.into_iter().filter(|s| !known.contains(&s.key)).take(25).collect();
+                let known: std::collections::HashSet<String> =
+                    this.pl.queue.iter().map(|s| s.key.clone()).collect();
+                let new: Vec<Song> = more
+                    .into_iter()
+                    .filter(|s| !known.contains(&s.key))
+                    .take(25)
+                    .collect();
                 if new.is_empty() {
                     this.advance(1, false, window, cx);
                 } else {
@@ -696,7 +801,13 @@ impl MuzicApp {
         self.add_source_url(url, pw, window, cx);
     }
 
-    pub fn add_source_url(&mut self, url: String, pw: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_source_url(
+        &mut self,
+        url: String,
+        pw: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.adding = true;
         let core = self.core.clone();
         cx.notify();
@@ -714,8 +825,10 @@ impl MuzicApp {
                 match res {
                     Ok(s) => {
                         window.push_notification(t!("Added “{}”", s.name), cx);
-                        this.add_url.update(cx, |st, cx| st.set_value("", window, cx));
-                        this.add_pw.update(cx, |st, cx| st.set_value("", window, cx));
+                        this.add_url
+                            .update(cx, |st, cx| st.set_value("", window, cx));
+                        this.add_pw
+                            .update(cx, |st, cx| st.set_value("", window, cx));
                     }
                     Err(e) => window.push_notification(e.to_string(), cx),
                 }
@@ -751,11 +864,17 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)"))] {
+        for (input, text) in [
+            (&self.search, t!("Search songs, albums, artists")),
+            (&self.add_url, t!("Source address, e.g. music.example.org")),
+            (&self.add_pw, t!("Password (if needed)")),
+        ] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {
-            input.update(cx, |s, cx| s.set_placeholder(t!("Password (recommended for the tunnel)"), window, cx));
+            input.update(cx, |s, cx| {
+                s.set_placeholder(t!("Password (recommended for the tunnel)"), window, cx)
+            });
         }
         cx.notify();
     }
@@ -766,7 +885,10 @@ fn window_hwnd(window: &Window) -> Option<*mut std::ffi::c_void> {
     #[cfg(windows)]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        match HasWindowHandle::window_handle(window).ok().map(|h| h.as_raw()) {
+        match HasWindowHandle::window_handle(window)
+            .ok()
+            .map(|h| h.as_raw())
+        {
             Some(RawWindowHandle::Win32(h)) => Some(h.hwnd.get() as *mut std::ffi::c_void),
             _ => None,
         }
@@ -780,7 +902,11 @@ fn window_hwnd(window: &Window) -> Option<*mut std::ffi::c_void> {
 
 /// Fisher-Yates with xorshift, without an extra dependency.
 fn shuffle<T>(v: &mut [T]) {
-    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
+    let mut seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1)
+        | 1;
     for i in (1..v.len()).rev() {
         seed ^= seed << 13;
         seed ^= seed >> 7;

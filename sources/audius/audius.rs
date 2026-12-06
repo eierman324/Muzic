@@ -41,7 +41,11 @@ pub mod catalog {
 
     /// Freely playable tracks only: no deleted, blocked or paid tracks.
     fn playable(t: &Value) -> bool {
-        t.is_object() && t["is_streamable"] == true && t["is_delete"] != true && t["is_stream_gated"] != true && t["access"]["stream"] != false
+        t.is_object()
+            && t["is_streamable"] == true
+            && t["is_delete"] != true
+            && t["is_stream_gated"] != true
+            && t["access"]["stream"] != false
     }
 
     fn to_track(t: &Value, album: Option<&Value>) -> Value {
@@ -64,15 +68,23 @@ pub mod catalog {
     }
 
     fn tracks(list_: &Value, album: Option<&Value>) -> Vec<Value> {
-        list(list_).iter().filter(|t| playable(t)).map(|t| to_track(t, album)).collect()
+        list(list_)
+            .iter()
+            .filter(|t| playable(t))
+            .map(|t| to_track(t, album))
+            .collect()
     }
 
     fn to_album(p: &Value) -> Value {
-        strip_nulls(json!({ "id": p["id"], "type": "album", "title": p["playlist_name"], "artists": [{ "id": p["user"]["id"], "name": p["user"]["name"] }], "cover": p["artwork"]["480x480"] }))
+        strip_nulls(
+            json!({ "id": p["id"], "type": "album", "title": p["playlist_name"], "artists": [{ "id": p["user"]["id"], "name": p["user"]["name"] }], "cover": p["artwork"]["480x480"] }),
+        )
     }
 
     fn to_artist(u: &Value) -> Value {
-        strip_nulls(json!({ "id": u["id"], "type": "artist", "name": u["name"], "cover": u["profile_picture"]["480x480"] }))
+        strip_nulls(
+            json!({ "id": u["id"], "type": "artist", "name": u["name"], "cover": u["profile_picture"]["480x480"] }),
+        )
     }
 
     fn strip_nulls(mut v: Value) -> Value {
@@ -83,7 +95,10 @@ pub mod catalog {
     }
 
     async fn find_tracks(q: &str) -> Result<Vec<Value>> {
-        Ok(tracks(&get("/tracks/search", &format!("&limit=30&query={}", enc(q))).await?, None))
+        Ok(tracks(
+            &get("/tracks/search", &format!("&limit=30&query={}", enc(q))).await?,
+            None,
+        ))
     }
 
     pub fn manifest_extra(_cx: &Ctx) -> Value {
@@ -96,9 +111,20 @@ pub mod catalog {
 
     pub async fn search(_cx: &Ctx<'_>, q: &str) -> Result<Value> {
         let e = enc(q);
-        let (users_q, lists_q) = (format!("&limit=6&query={e}"), format!("&limit=20&query={e}"));
-        let (t, users, lists) = futures_util::join!(find_tracks(q), get("/users/search", &users_q), get("/playlists/search", &lists_q));
-        let albums: Vec<Value> = list(&lists?).iter().filter(|p| p["is_album"] == true).map(to_album).collect();
+        let (users_q, lists_q) = (
+            format!("&limit=6&query={e}"),
+            format!("&limit=20&query={e}"),
+        );
+        let (t, users, lists) = futures_util::join!(
+            find_tracks(q),
+            get("/users/search", &users_q),
+            get("/playlists/search", &lists_q)
+        );
+        let albums: Vec<Value> = list(&lists?)
+            .iter()
+            .filter(|p| p["is_album"] == true)
+            .map(to_album)
+            .collect();
         let artists: Vec<Value> = list(&users?).iter().map(to_artist).collect();
         Ok(json!({ "tracks": t?, "albums": albums, "artists": artists, "playlists": [] }))
     }
@@ -108,7 +134,10 @@ pub mod catalog {
     }
 
     pub async fn home(_cx: &Ctx<'_>) -> Result<Value> {
-        let (top, underground) = futures_util::join!(get("/tracks/trending", "&limit=30"), get("/tracks/trending/underground", "&limit=30"));
+        let (top, underground) = futures_util::join!(
+            get("/tracks/trending", "&limit=30"),
+            get("/tracks/trending/underground", "&limit=30")
+        );
         Ok(json!([
             { "title": "Trending now", "items": tracks(&top?, None) },
             { "title": "Discover something new", "items": tracks(&underground?, None) },
@@ -116,23 +145,35 @@ pub mod catalog {
     }
 
     async fn playable_track(id: &str) -> Result<Value> {
-        let t = get(&format!("/tracks/{}", enc(id)), "").await.unwrap_or(Value::Null);
-        if playable(&t) { Ok(t) } else { Err(Error::not_found("track")) }
+        let t = get(&format!("/tracks/{}", enc(id)), "")
+            .await
+            .unwrap_or(Value::Null);
+        if playable(&t) {
+            Ok(t)
+        } else {
+            Err(Error::not_found("track"))
+        }
     }
 
     pub async fn track(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let t = playable_track(id).await?;
-        Ok(json!({ "track": to_track(&t, None), "formats": [{ "codec": "mp3", "bitrate": 320, "mime": "audio/mpeg" }] }))
+        Ok(
+            json!({ "track": to_track(&t, None), "formats": [{ "codec": "mp3", "bitrate": 320, "mime": "audio/mpeg" }] }),
+        )
     }
 
     pub async fn stream(_cx: &Ctx<'_>, id: &str, _format: usize) -> Result<Value> {
         playable_track(id).await?;
         // Stable API URL; it redirects to the storage node on every call.
-        Ok(json!({ "url": format!("{API}/tracks/{}/stream?{APP}", enc(id)), "mime": "audio/mpeg", "codec": "mp3", "bitrate": 320, "expires": now() + 3600 }))
+        Ok(
+            json!({ "url": format!("{API}/tracks/{}/stream?{APP}", enc(id)), "mime": "audio/mpeg", "codec": "mp3", "bitrate": 320, "expires": now() + 3600 }),
+        )
     }
 
     pub async fn album(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
-        let p = get(&format!("/playlists/{}", enc(id)), "").await.unwrap_or(Value::Null);
+        let p = get(&format!("/playlists/{}", enc(id)), "")
+            .await
+            .unwrap_or(Value::Null);
         let p = &p[0];
         if !p.is_object() {
             return Err(Error::not_found("album"));
@@ -144,17 +185,34 @@ pub mod catalog {
     }
 
     pub async fn artist(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
-        let u = get(&format!("/users/{}", enc(id)), "").await.unwrap_or(Value::Null);
+        let u = get(&format!("/users/{}", enc(id)), "")
+            .await
+            .unwrap_or(Value::Null);
         if !u.is_object() {
             return Err(Error::not_found("artist"));
         }
-        let (tracks_path, albums_path) = (format!("/users/{}/tracks", enc(id)), format!("/users/{}/albums", enc(id)));
-        let (t, albums) = futures_util::join!(get(&tracks_path, "&limit=30&sort=plays"), get(&albums_path, "&limit=20"));
-        let sections: Vec<Value> = [("Popular songs", tracks(&t?, None)), ("Albums", list(&albums.unwrap_or(Value::Null)).iter().map(to_album).collect())]
-            .into_iter()
-            .filter(|(_, items)| !items.is_empty())
-            .map(|(title, items)| json!({ "title": title, "items": items }))
-            .collect();
+        let (tracks_path, albums_path) = (
+            format!("/users/{}/tracks", enc(id)),
+            format!("/users/{}/albums", enc(id)),
+        );
+        let (t, albums) = futures_util::join!(
+            get(&tracks_path, "&limit=30&sort=plays"),
+            get(&albums_path, "&limit=20")
+        );
+        let sections: Vec<Value> = [
+            ("Popular songs", tracks(&t?, None)),
+            (
+                "Albums",
+                list(&albums.unwrap_or(Value::Null))
+                    .iter()
+                    .map(to_album)
+                    .collect(),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, items)| !items.is_empty())
+        .map(|(title, items)| json!({ "title": title, "items": items }))
+        .collect();
         Ok(json!({ "artist": to_artist(&u), "sections": sections }))
     }
 
@@ -167,7 +225,15 @@ pub mod catalog {
     }
 
     pub async fn lookup(_cx: &Ctx<'_>, want: &Value) -> Result<Option<Value>> {
-        let hits = find_tracks(format!("{} {}", want["title"].as_str().unwrap_or(""), primary_artist(want)).trim()).await?;
+        let hits = find_tracks(
+            format!(
+                "{} {}",
+                want["title"].as_str().unwrap_or(""),
+                primary_artist(want)
+            )
+            .trim(),
+        )
+        .await?;
         Ok(hits.into_iter().find(|t| same_track(t, want)))
     }
 
@@ -213,7 +279,10 @@ pub mod shared {
 
     impl Error {
         pub fn new(status: u16, message: impl Into<String>) -> Self {
-            Error { status, message: message.into() }
+            Error {
+                status,
+                message: message.into(),
+            }
         }
         pub fn not_found(what: &str) -> Self {
             Error::new(404, format!("{what} not found"))
@@ -243,9 +312,19 @@ pub mod shared {
     /// Environment variables every source understands.
     /// Every manifest says whether the source serves a folder; such a source reads it from `FOLDER`
     /// and cannot run as a Cloudflare Worker.
-    const _: () = assert!(!(manifest::FOLDER && manifest::CLOUDFLARE), "a FOLDER source cannot run on Cloudflare");
+    const _: () = assert!(
+        !(manifest::FOLDER && manifest::CLOUDFLARE),
+        "a FOLDER source cannot run on Cloudflare"
+    );
 
-    pub const SHARED_VARS: &[&str] = &["SOURCE_NAME", "SOURCE_SHORT", "SOURCE_CONTACT", "SOURCE_PASSWORD", "SIGNING_SECRET", "PUBLIC_URL"];
+    pub const SHARED_VARS: &[&str] = &[
+        "SOURCE_NAME",
+        "SOURCE_SHORT",
+        "SOURCE_CONTACT",
+        "SOURCE_PASSWORD",
+        "SIGNING_SECRET",
+        "PUBLIC_URL",
+    ];
 
     #[derive(Debug, Clone, Default)]
     pub struct Env {
@@ -258,7 +337,10 @@ pub mod shared {
         }
         /// A variable, `None` if unset or empty.
         pub fn var(&self, key: &str) -> Option<&str> {
-            self.vars.get(key).map(String::as_str).filter(|v| !v.is_empty())
+            self.vars
+                .get(key)
+                .map(String::as_str)
+                .filter(|v| !v.is_empty())
         }
         #[cfg(not(target_arch = "wasm32"))]
         pub fn from_process() -> Self {
@@ -284,14 +366,25 @@ pub mod shared {
 
     impl Req {
         pub fn header(&self, name: &str) -> Option<&str> {
-            self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+            self.headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
         }
         pub fn param(&self, key: &str) -> Option<String> {
-            self.query.split('&').filter_map(|p| p.split_once('=').or(Some((p, "")))).find(|(k, _)| pct_decode(k) == key).map(|(_, v)| pct_decode(&v.replace('+', " ")))
+            self.query
+                .split('&')
+                .filter_map(|p| p.split_once('=').or(Some((p, ""))))
+                .find(|(k, _)| pct_decode(k) == key)
+                .map(|(_, v)| pct_decode(&v.replace('+', " ")))
         }
         /// Decoded path segments without empty ones.
         pub fn segments(&self) -> Vec<String> {
-            self.path.split('/').filter(|s| !s.is_empty()).map(pct_decode).collect()
+            self.path
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .map(pct_decode)
+                .collect()
         }
         /// Body as JSON, `{}` if empty or invalid.
         pub fn json(&self) -> Value {
@@ -314,16 +407,29 @@ pub mod shared {
 
     const CORS: &[(&str, &str)] = &[
         ("Access-Control-Allow-Origin", "*"),
-        ("Access-Control-Allow-Headers", "Authorization, Content-Type, Range"),
+        (
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type, Range",
+        ),
         ("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS"),
-        ("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges"),
+        (
+            "Access-Control-Expose-Headers",
+            "Content-Length, Content-Range, Accept-Ranges",
+        ),
         ("Access-Control-Max-Age", "86400"),
     ];
 
     impl Resp {
         /// Empty response with CORS headers.
         pub fn new(status: u16) -> Self {
-            Resp { status, headers: CORS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), body: Body::Empty }
+            Resp {
+                status,
+                headers: CORS
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                body: Body::Empty,
+            }
         }
         pub fn json(value: &Value) -> Self {
             Resp::json_status(200, value)
@@ -335,7 +441,9 @@ pub mod shared {
                 .bytes(serde_json::to_vec(value).unwrap_or_default())
         }
         pub fn html(html: String) -> Self {
-            Resp::new(200).header("Content-Type", "text/html; charset=utf-8").bytes(html.into_bytes())
+            Resp::new(200)
+                .header("Content-Type", "text/html; charset=utf-8")
+                .bytes(html.into_bytes())
         }
         pub fn error(e: &Error) -> Self {
             Resp::json_status(e.status, &json!({ "error": e.message }))
@@ -374,9 +482,18 @@ pub mod shared {
             if let Some(url) = self.var("PUBLIC_URL") {
                 return url.trim_end_matches('/').to_string();
             }
-            let first = |name: &str| self.req.header(name).and_then(|v| v.split(',').next()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+            let first = |name: &str| {
+                self.req
+                    .header(name)
+                    .and_then(|v| v.split(',').next())
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+            };
             match first("x-forwarded-host") {
-                Some(host) => format!("{}://{host}", first("x-forwarded-proto").unwrap_or_else(|| "https".into())),
+                Some(host) => format!(
+                    "{}://{host}",
+                    first("x-forwarded-proto").unwrap_or_else(|| "https".into())
+                ),
                 None => self.req.origin.trim_end_matches('/').to_string(),
             }
         }
@@ -392,7 +509,10 @@ pub mod shared {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
         }
     }
 
@@ -400,13 +520,24 @@ pub mod shared {
 
     /// Comparison in constant time.
     pub fn safe_eq(a: &str, b: &str) -> bool {
-        a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+        a.len() == b.len()
+            && a.bytes()
+                .zip(b.bytes())
+                .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+                == 0
     }
 
     pub fn authorized(cx: &Ctx) -> bool {
         match cx.password() {
             None => true,
-            Some(pw) => safe_eq(cx.req.header("authorization").unwrap_or("").strip_prefix("Bearer ").unwrap_or(""), pw),
+            Some(pw) => safe_eq(
+                cx.req
+                    .header("authorization")
+                    .unwrap_or("")
+                    .strip_prefix("Bearer ")
+                    .unwrap_or(""),
+                pw,
+            ),
         }
     }
 
@@ -434,7 +565,8 @@ pub mod shared {
     pub fn sign(cx: &Ctx, subject: &str, exp: u64) -> String {
         use base64::Engine;
         use hmac::{Hmac, Mac};
-        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&secret(cx)).expect("HMAC accepts any key length");
+        let mut mac =
+            Hmac::<sha2::Sha256>::new_from_slice(&secret(cx)).expect("HMAC accepts any key length");
         mac.update(format!("{subject}.{exp}").as_bytes());
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     }
@@ -454,8 +586,16 @@ pub mod shared {
         if cx.password().is_none() {
             return true;
         }
-        let exp = cx.req.param("exp").and_then(|e| e.parse::<u64>().ok()).unwrap_or(0);
-        exp >= now() && safe_eq(&sign(cx, subject, exp), &cx.req.param("sig").unwrap_or_default())
+        let exp = cx
+            .req
+            .param("exp")
+            .and_then(|e| e.parse::<u64>().ok())
+            .unwrap_or(0);
+        exp >= now()
+            && safe_eq(
+                &sign(cx, subject, exp),
+                &cx.req.param("sig").unwrap_or_default(),
+            )
     }
 
     // ---------- Cache ----------
@@ -470,7 +610,12 @@ pub mod shared {
         Fut: std::future::Future<Output = Result<Value>>,
     {
         let t = now();
-        if let Some((_, _, v)) = CACHE.lock().unwrap().iter().find(|(k, exp, _)| k == key && *exp > t) {
+        if let Some((_, _, v)) = CACHE
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(k, exp, _)| k == key && *exp > t)
+        {
             return Ok(v.clone());
         }
         let value = produce().await?;
@@ -488,7 +633,10 @@ pub mod shared {
     pub const USER_AGENT: &str = "Muzic-Source/1.0 (+https://github.com/eierman324/Muzic)";
 
     fn host_of(url: &str) -> &str {
-        url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or(url)
+        url.split("://")
+            .nth(1)
+            .and_then(|r| r.split('/').next())
+            .unwrap_or(url)
     }
 
     /// GET JSON from an upstream API, cached for an hour.
@@ -504,30 +652,56 @@ pub mod shared {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn client() -> &'static reqwest::Client {
         static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-        CLIENT.get_or_init(|| reqwest::Client::builder().user_agent(USER_AGENT).build().expect("HTTP client"))
+        CLIENT.get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(USER_AGENT)
+                .build()
+                .expect("HTTP client")
+        })
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    async fn fetch_json(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&Value>) -> Result<Value> {
+    async fn fetch_json(
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&Value>,
+    ) -> Result<Value> {
         let fail = |e: reqwest::Error| Error::upstream(format!("upstream {}: {e}", host_of(url)));
-        let mut rb = if method == "POST" { client().post(url) } else { client().get(url) };
+        let mut rb = if method == "POST" {
+            client().post(url)
+        } else {
+            client().get(url)
+        };
         rb = rb.header("Accept", "application/json");
         for (k, v) in headers {
             rb = rb.header(*k, *v);
         }
         if let Some(b) = body {
-            rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(b).unwrap_or_default());
+            rb = rb
+                .header("Content-Type", "application/json")
+                .body(serde_json::to_vec(b).unwrap_or_default());
         }
         let res = rb.send().await.map_err(fail)?;
         if !res.status().is_success() {
-            return Err(Error::upstream(format!("upstream {}: {}", res.status().as_u16(), host_of(url))));
+            return Err(Error::upstream(format!(
+                "upstream {}: {}",
+                res.status().as_u16(),
+                host_of(url)
+            )));
         }
         let bytes = res.bytes().await.map_err(fail)?;
-        serde_json::from_slice(&bytes).map_err(|e| Error::upstream(format!("upstream {}: {e}", host_of(url))))
+        serde_json::from_slice(&bytes)
+            .map_err(|e| Error::upstream(format!("upstream {}: {e}", host_of(url))))
     }
 
     #[cfg(target_arch = "wasm32")]
-    async fn fetch_json(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&Value>) -> Result<Value> {
+    async fn fetch_json(
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&Value>,
+    ) -> Result<Value> {
         let fail = |e: worker::Error| Error::upstream(format!("upstream {}: {e}", host_of(url)));
         let h = worker::Headers::new();
         h.set("User-Agent", USER_AGENT).map_err(fail)?;
@@ -538,15 +712,25 @@ pub mod shared {
         let mut init = worker::RequestInit::new();
         if let Some(b) = body {
             h.set("Content-Type", "application/json").map_err(fail)?;
-            init.with_method(worker::Method::Post).with_body(Some(serde_json::to_string(b).unwrap_or_default().into()));
+            init.with_method(worker::Method::Post)
+                .with_body(Some(serde_json::to_string(b).unwrap_or_default().into()));
         } else {
-            init.with_method(worker::Method::Get).with_cf_properties(worker::CfProperties { cache_ttl: Some(3600), cache_everything: Some(true), ..Default::default() });
+            init.with_method(worker::Method::Get)
+                .with_cf_properties(worker::CfProperties {
+                    cache_ttl: Some(3600),
+                    cache_everything: Some(true),
+                    ..Default::default()
+                });
         }
         init.with_headers(h);
         let req = worker::Request::new_with_init(url, &init).map_err(fail)?;
         let mut res = worker::Fetch::Request(req).send().await.map_err(fail)?;
         if !(200..300).contains(&res.status_code()) {
-            return Err(Error::upstream(format!("upstream {}: {}", res.status_code(), host_of(url))));
+            return Err(Error::upstream(format!(
+                "upstream {}: {}",
+                res.status_code(),
+                host_of(url)
+            )));
         }
         let _ = method;
         res.json::<Value>().await.map_err(fail)
@@ -557,7 +741,13 @@ pub mod shared {
     /// Like JavaScript's `encodeURIComponent`.
     pub fn enc(s: &str) -> String {
         s.bytes()
-            .map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
             .collect()
     }
 
@@ -600,7 +790,12 @@ pub mod shared {
             // A lone "<" is text, not a tag.
             return collapse(&html.replace("&amp;", "&"));
         }
-        let s = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'").replace("&#39;", "'").replace("&nbsp;", " ");
+        let s = s
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&#39;", "'")
+            .replace("&nbsp;", " ");
         collapse(&s)
     }
 
@@ -627,7 +822,9 @@ pub mod shared {
         let s = license.trim().to_lowercase();
         s.contains("creativecommons.org/publicdomain/zero/")
             || s.contains("creativecommons.org/publicdomain/mark/")
-            || ["cc0", "cc-zero", "public domain", "pd-"].iter().any(|p| s.starts_with(p))
+            || ["cc0", "cc-zero", "public domain", "pd-"]
+                .iter()
+                .any(|p| s.starts_with(p))
             || s == "pd"
     }
 
@@ -645,21 +842,54 @@ pub mod shared {
 
     // ---------- Matching (docs/SOURCE-API.md, section 7; same rules as web/match.js) ----------
 
-    const DROP: &[&str] = &["feat", "ft", "with", "official", "video", "audio", "lyric", "lyrics", "visualiser", "visualizer", "hd", "4k", "remaster", "remastered"];
-    const KEEP: &[&str] = &["live", "remix", "mix", "edit", "acoustic", "instrumental", "version", "sped up", "slowed", "cover", "karaoke"];
+    const DROP: &[&str] = &[
+        "feat",
+        "ft",
+        "with",
+        "official",
+        "video",
+        "audio",
+        "lyric",
+        "lyrics",
+        "visualiser",
+        "visualizer",
+        "hd",
+        "4k",
+        "remaster",
+        "remastered",
+    ];
+    const KEEP: &[&str] = &[
+        "live",
+        "remix",
+        "mix",
+        "edit",
+        "acoustic",
+        "instrumental",
+        "version",
+        "sped up",
+        "slowed",
+        "cover",
+        "karaoke",
+    ];
 
     /// Whether `s` contains one of `words` as a whole word (ASCII word boundaries like JavaScript's `\b`).
     fn has_word(s: &str, words: &[&str]) -> bool {
         let is_word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
         words.iter().any(|w| {
-            s.match_indices(w).any(|(i, _)| !is_word(s[..i].chars().next_back()) && !is_word(s[i + w.len()..].chars().next()))
+            s.match_indices(w).any(|(i, _)| {
+                !is_word(s[..i].chars().next_back()) && !is_word(s[i + w.len()..].chars().next())
+            })
         })
     }
 
     /// Normalizes titles and artist names for comparison.
     pub fn norm(text: &str) -> String {
         use unicode_normalization::UnicodeNormalization;
-        let s: String = text.to_lowercase().nfkd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).collect();
+        let s: String = text
+            .to_lowercase()
+            .nfkd()
+            .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
+            .collect();
         // Bracketed additions: keep versions, drop fluff, otherwise keep the content.
         let mut out = String::with_capacity(s.len());
         let mut rest = s.as_str();
@@ -684,22 +914,46 @@ pub mod shared {
         }
         out.push_str(rest);
         // " feat. …" up to the end goes.
-        let cut = out.char_indices().filter(|(_, c)| c.is_whitespace()).map(|(i, c)| (i, i + c.len_utf8())).find(|&(_, after)| {
-            let tail = &out[after..];
-            ["featuring", "feat.", "feat", "ft.", "ft"].iter().any(|w| tail.starts_with(w) && tail[w.len()..].chars().next().is_some_and(char::is_whitespace))
-        });
+        let cut = out
+            .char_indices()
+            .filter(|(_, c)| c.is_whitespace())
+            .map(|(i, c)| (i, i + c.len_utf8()))
+            .find(|&(_, after)| {
+                let tail = &out[after..];
+                ["featuring", "feat.", "feat", "ft.", "ft"].iter().any(|w| {
+                    tail.starts_with(w)
+                        && tail[w.len()..]
+                            .chars()
+                            .next()
+                            .is_some_and(char::is_whitespace)
+                })
+            });
         if let Some((i, _)) = cut {
             out.truncate(i);
         }
         let out = out.replace('&', " and ");
-        let out: String = out.chars().map(|c| if c.is_alphanumeric() || c == ' ' { c } else { ' ' }).collect();
+        let out: String = out
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == ' ' {
+                    c
+                } else {
+                    ' '
+                }
+            })
+            .collect();
         collapse(&out)
     }
 
     /// Name of the first artist of a track object (`artists` as objects or strings, or `artist`).
     pub fn primary_artist(t: &Value) -> String {
         let a = &t["artists"][0];
-        a["name"].as_str().or(a.as_str()).or(t["artist"].as_str()).unwrap_or("").to_string()
+        a["name"]
+            .as_str()
+            .or(a.as_str())
+            .or(t["artist"].as_str())
+            .unwrap_or("")
+            .to_string()
     }
 
     /// Are `a` and `b` the same song?
@@ -717,7 +971,10 @@ pub mod shared {
         if norm(&primary_artist(a)) != norm(&primary_artist(b)) {
             return false;
         }
-        match (a["duration"].as_f64().filter(|d| *d > 0.0), b["duration"].as_f64().filter(|d| *d > 0.0)) {
+        match (
+            a["duration"].as_f64().filter(|d| *d > 0.0),
+            b["duration"].as_f64().filter(|d| *d > 0.0),
+        ) {
             (Some(x), Some(y)) => (x - y).abs() <= 3.0,
             _ => true,
         }
@@ -732,7 +989,16 @@ pub mod shared {
     fn manifest_json(cx: &Ctx) -> Value {
         let extra = catalog::manifest_extra(cx);
         let pick = |var: &str, key: &str, default: &str| -> Value {
-            cx.var(var).map(Value::from).or_else(|| extra[key].as_str().map(Value::from)).unwrap_or_else(|| if default.is_empty() { Value::Null } else { default.into() })
+            cx.var(var)
+                .map(Value::from)
+                .or_else(|| extra[key].as_str().map(Value::from))
+                .unwrap_or_else(|| {
+                    if default.is_empty() {
+                        Value::Null
+                    } else {
+                        default.into()
+                    }
+                })
         };
         let formats: Vec<Value> = manifest::FORMATS
             .iter()
@@ -759,7 +1025,11 @@ pub mod shared {
 
     fn info_page(cx: &Ctx) -> String {
         let m = manifest_json(cx);
-        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let esc = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        };
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
@@ -769,7 +1039,11 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 <body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
 <p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
-            if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
+            if cx.password().is_some() {
+                "<p>This source is password protected.</p>"
+            } else {
+                ""
+            }
         )
     }
 
@@ -810,21 +1084,50 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
         let seg = cx.req.segments();
         let id = seg.get(1).map(String::as_str).unwrap_or("");
         let post = cx.req.method == "POST";
-        let need_post = || if post { Ok(()) } else { Err(Error::new(405, "use POST")) };
+        let need_post = || {
+            if post {
+                Ok(())
+            } else {
+                Err(Error::new(405, "use POST"))
+            }
+        };
         let first = seg.first().map(String::as_str).unwrap_or("");
         if !has(first) && !matches!(first, "track" | "stream") {
             return Err(Error::unsupported());
         }
         let value = match first {
             "search" => {
-                let q: String = cx.req.param("q").unwrap_or_default().trim().chars().take(200).collect();
-                if q.is_empty() { json!({ "tracks": [], "albums": [], "artists": [], "playlists": [] }) } else { catalog::search(cx, &q).await? }
+                let q: String = cx
+                    .req
+                    .param("q")
+                    .unwrap_or_default()
+                    .trim()
+                    .chars()
+                    .take(200)
+                    .collect();
+                if q.is_empty() {
+                    json!({ "tracks": [], "albums": [], "artists": [], "playlists": [] })
+                } else {
+                    catalog::search(cx, &q).await?
+                }
             }
             "suggest" => {
-                let q: String = cx.req.param("q").unwrap_or_default().trim().chars().take(100).collect();
-                return Ok(Resp::json(&json!({ "suggestions": catalog::suggest(cx, &q).await? })).max_age(3600));
+                let q: String = cx
+                    .req
+                    .param("q")
+                    .unwrap_or_default()
+                    .trim()
+                    .chars()
+                    .take(100)
+                    .collect();
+                return Ok(
+                    Resp::json(&json!({ "suggestions": catalog::suggest(cx, &q).await? }))
+                        .max_age(3600),
+                );
             }
-            "home" => return Ok(Resp::json(&json!({ "sections": catalog::home(cx).await? })).max_age(300)),
+            "home" => {
+                return Ok(Resp::json(&json!({ "sections": catalog::home(cx).await? })).max_age(300));
+            }
             "track" => catalog::track(cx, id).await?,
             "stream" => {
                 need_post()?;
@@ -847,13 +1150,29 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
     async fn lookup(cx: &Ctx<'_>) -> Vec<Value> {
         use futures_util::StreamExt;
         let body = cx.req.json();
-        let wanted: Vec<Value> = body["tracks"].as_array().map(|a| a.iter().take(25).cloned().collect()).unwrap_or_default();
+        let wanted: Vec<Value> = body["tracks"]
+            .as_array()
+            .map(|a| a.iter().take(25).cloned().collect())
+            .unwrap_or_default();
         futures_util::stream::iter(wanted)
             .map(|mut want| async move {
                 if let Some(list) = want["artists"].as_array() {
-                    want["artists"] = list.iter().map(|a| if a.is_string() { json!({ "name": a }) } else { a.clone() }).collect();
+                    want["artists"] = list
+                        .iter()
+                        .map(|a| {
+                            if a.is_string() {
+                                json!({ "name": a })
+                            } else {
+                                a.clone()
+                            }
+                        })
+                        .collect();
                 }
-                catalog::lookup(cx, &want).await.ok().flatten().unwrap_or(Value::Null)
+                catalog::lookup(cx, &want)
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or(Value::Null)
             })
             .buffered(6)
             .collect()
@@ -863,22 +1182,46 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
     // ---------- Start: Cloudflare Worker ----------
 
     #[cfg(target_arch = "wasm32")]
-    const _: () = assert!(manifest::CLOUDFLARE, "this source cannot run as a Cloudflare Worker");
+    const _: () = assert!(
+        manifest::CLOUDFLARE,
+        "this source cannot run as a Cloudflare Worker"
+    );
 
     #[cfg(target_arch = "wasm32")]
-    pub async fn worker_fetch(mut req: worker::Request, env: worker::Env) -> worker::Result<worker::Response> {
+    pub async fn worker_fetch(
+        mut req: worker::Request,
+        env: worker::Env,
+    ) -> worker::Result<worker::Response> {
         let url = req.url()?;
-        let headers: Vec<(String, String)> = req.headers().entries().map(|(k, v)| (k.to_lowercase(), v)).collect();
+        let headers: Vec<(String, String)> = req
+            .headers()
+            .entries()
+            .map(|(k, v)| (k.to_lowercase(), v))
+            .collect();
         let method = req.method().to_string().to_uppercase();
-        let body = if method == "POST" { req.bytes().await.unwrap_or_default() } else { Vec::new() };
+        let body = if method == "POST" {
+            req.bytes().await.unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let mut vars = HashMap::new();
         for key in SHARED_VARS.iter().chain(manifest::VARS) {
-            let value = env.var(key).map(|v| v.to_string()).or_else(|_| env.secret(key).map(|v| v.to_string()));
+            let value = env
+                .var(key)
+                .map(|v| v.to_string())
+                .or_else(|_| env.secret(key).map(|v| v.to_string()));
             if let Ok(v) = value {
                 vars.insert(key.to_string(), v);
             }
         }
-        let r = Req { method, path: url.path().to_string(), query: url.query().unwrap_or("").to_string(), headers, body, origin: url.origin().ascii_serialization() };
+        let r = Req {
+            method,
+            path: url.path().to_string(),
+            query: url.query().unwrap_or("").to_string(),
+            headers,
+            body,
+            origin: url.origin().ascii_serialization(),
+        };
         let resp = handle(r, &Env::new(vars)).await;
         let out = match resp.body {
             Body::Empty => worker::Response::empty()?,
@@ -902,14 +1245,28 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             let env = env.clone();
             async move {
                 let (parts, body) = req.into_parts();
-                let headers: Vec<(String, String)> = parts.headers.iter().filter_map(|(k, v)| Some((k.as_str().to_lowercase(), v.to_str().ok()?.to_string()))).collect();
-                let host = parts.headers.get("host").and_then(|h| h.to_str().ok()).unwrap_or("localhost").to_string();
+                let headers: Vec<(String, String)> = parts
+                    .headers
+                    .iter()
+                    .filter_map(|(k, v)| {
+                        Some((k.as_str().to_lowercase(), v.to_str().ok()?.to_string()))
+                    })
+                    .collect();
+                let host = parts
+                    .headers
+                    .get("host")
+                    .and_then(|h| h.to_str().ok())
+                    .unwrap_or("localhost")
+                    .to_string();
                 let r = Req {
                     method: parts.method.as_str().to_uppercase(),
                     path: parts.uri.path().to_string(),
                     query: parts.uri.query().unwrap_or("").to_string(),
                     headers,
-                    body: to_bytes(body, 1 << 20).await.map(|b| b.to_vec()).unwrap_or_default(),
+                    body: to_bytes(body, 1 << 20)
+                        .await
+                        .map(|b| b.to_vec())
+                        .unwrap_or_default(),
                     origin: format!("http://{host}"),
                 };
                 let resp = handle(r, &env).await;
@@ -931,11 +1288,22 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
     /// Standalone start: `PORT` (default `manifest::PORT`) and all variables from the environment.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn run() {
-        let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(manifest::PORT);
-        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
+        let port: u16 = std::env::var("PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(manifest::PORT);
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
         rt.block_on(async move {
-            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.expect("bind port");
-            eprintln!("Muzic source \"{}\" listening on port {port}", manifest::NAME);
+            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
+                .await
+                .expect("bind port");
+            eprintln!(
+                "Muzic source \"{}\" listening on port {port}",
+                manifest::NAME
+            );
             serve(listener, Env::from_process()).await.expect("server");
         });
     }
@@ -946,10 +1314,25 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 
         #[test]
         fn is_free_accepts_pd_and_cc0_only() {
-            for ok in ["Public domain", "CC0", "CC0 1.0", "PD-old", "pd", "http://creativecommons.org/publicdomain/zero/1.0/", "https://creativecommons.org/publicdomain/mark/1.0/"] {
+            for ok in [
+                "Public domain",
+                "CC0",
+                "CC0 1.0",
+                "PD-old",
+                "pd",
+                "http://creativecommons.org/publicdomain/zero/1.0/",
+                "https://creativecommons.org/publicdomain/mark/1.0/",
+            ] {
                 assert!(is_free(ok), "{ok}");
             }
-            for no in ["CC BY 3.0", "CC BY-SA 4.0", "http://creativecommons.org/licenses/by/3.0/", "", "GFDL", "Copyrighted"] {
+            for no in [
+                "CC BY 3.0",
+                "CC BY-SA 4.0",
+                "http://creativecommons.org/licenses/by/3.0/",
+                "",
+                "GFDL",
+                "Copyrighted",
+            ] {
                 assert!(!is_free(no), "{no}");
             }
         }
@@ -965,7 +1348,10 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 
         #[test]
         fn plain_strips_html() {
-            assert_eq!(plain("<bdi><a href=\"x\">Fr&eacute; Chopin</a></bdi> &amp; Co"), "Fr&eacute; Chopin & Co");
+            assert_eq!(
+                plain("<bdi><a href=\"x\">Fr&eacute; Chopin</a></bdi> &amp; Co"),
+                "Fr&eacute; Chopin & Co"
+            );
         }
 
         #[test]
@@ -979,7 +1365,10 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             let c = json!({ "title": "Hello", "artists": ["Adele"], "duration": 320 });
             assert!(same_track(&a, &b));
             assert!(!same_track(&a, &c));
-            assert!(same_track(&json!({ "isrc": "gbbkS1500214" }), &json!({ "isrc": "GBBKS1500214", "title": "x" })));
+            assert!(same_track(
+                &json!({ "isrc": "gbbkS1500214" }),
+                &json!({ "isrc": "GBBKS1500214", "title": "x" })
+            ));
         }
 
         #[test]
@@ -987,19 +1376,34 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             assert_eq!(enc("a b/ü"), "a%20b%2F%C3%BC");
             assert_eq!(pct_decode("a%20b%2F%C3%BC"), "a b/ü");
             assert_eq!(pct_decode("100%"), "100%");
-            let r = Req { query: "q=a+b%26c&x".into(), ..Default::default() };
+            let r = Req {
+                query: "q=a+b%26c&x".into(),
+                ..Default::default()
+            };
             assert_eq!(r.param("q").as_deref(), Some("a b&c"));
             assert_eq!(r.param("x").as_deref(), Some(""));
         }
 
         #[test]
         fn signed_links() {
-            let env = Env::new(HashMap::from([("SOURCE_PASSWORD".into(), "pw".into()), ("SIGNING_SECRET".into(), "s".into())]));
+            let env = Env::new(HashMap::from([
+                ("SOURCE_PASSWORD".into(), "pw".into()),
+                ("SIGNING_SECRET".into(), "s".into()),
+            ]));
             let req = Req::default();
-            let cx = Ctx { env: &env, req: &req };
+            let cx = Ctx {
+                env: &env,
+                req: &req,
+            };
             let q = signed_query(&cx, "song", 60);
-            let req2 = Req { query: q.trim_start_matches('?').into(), ..Default::default() };
-            let cx2 = Ctx { env: &env, req: &req2 };
+            let req2 = Req {
+                query: q.trim_start_matches('?').into(),
+                ..Default::default()
+            };
+            let cx2 = Ctx {
+                env: &env,
+                req: &req2,
+            };
             assert!(check_signature(&cx2, "song"));
             assert!(!check_signature(&cx2, "other"));
         }
@@ -1008,7 +1412,11 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 
 #[cfg(target_arch = "wasm32")]
 #[worker::event(fetch)]
-pub async fn fetch(req: worker::Request, env: worker::Env, _ctx: worker::Context) -> worker::Result<worker::Response> {
+pub async fn fetch(
+    req: worker::Request,
+    env: worker::Env,
+    _ctx: worker::Context,
+) -> worker::Result<worker::Response> {
     shared::worker_fetch(req, env).await
 }
 

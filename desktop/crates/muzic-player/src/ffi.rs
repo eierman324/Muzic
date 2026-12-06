@@ -123,7 +123,8 @@ impl Api {
         unsafe {
             macro_rules! sym {
                 ($name:literal) => {
-                    *lib.get(concat!($name, "\0").as_bytes()).map_err(|e| format!("libmpv: {} missing ({e})", $name))?
+                    *lib.get(concat!($name, "\0").as_bytes())
+                        .map_err(|e| format!("libmpv: {} missing ({e})", $name))?
                 };
             }
             Ok(Api {
@@ -144,7 +145,11 @@ impl Api {
 
     pub fn error_text(&self, code: c_int) -> String {
         // SAFETY: mpv_error_string always returns a static C string.
-        unsafe { CStr::from_ptr((self.error_string)(code)).to_string_lossy().into_owned() }
+        unsafe {
+            CStr::from_ptr((self.error_string)(code))
+                .to_string_lossy()
+                .into_owned()
+        }
     }
 }
 
