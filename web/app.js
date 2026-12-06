@@ -440,16 +440,15 @@ async function pageHome() {
     </section>
     ${
       playlistSec || lib.songs.length
-        ? `<div class="cols">
-      <div>${
+        ? `<div class="cols${playlistSec ? "" : " one"}">${
         playlistSec
-          ? `<h4 class="colhead">${esc(playlistSec.title)}</h4>${playlistSec.items
+          ? `<div><h4 class="colhead">${esc(playlistSec.title)}</h4>${playlistSec.items
               .filter((i) => i.type === "playlist")
               .slice(0, 4)
               .map((p) => `<div class="coll" data-r="${reg(p)}">${img(p.thumb)}<b>${esc(p.title)}</b><span class="ell">${esc(p.subtitle)}</span></div>`)
-              .join("")}`
+              .join("")}</div>`
           : ""
-      }</div>
+      }
       <div>
         <h4 class="colhead">${tr("Your favorite songs")}</h4>
         <div class="widget">${

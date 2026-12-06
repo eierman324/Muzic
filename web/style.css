@@ -221,6 +221,7 @@ header{position:relative;z-index:20}
 /* Column widths like a 12-column grid with 22.5px gutter (4/8 or 3/9) */
 @media (min-width:992px){.cols{grid-template-columns:calc((100% + 22.5px) / 3 - 22.5px) minmax(0,1fr)}}
 @media (min-width:1200px){.cols{grid-template-columns:calc((100% + 22.5px) / 4 - 22.5px) minmax(0,1fr)}}
+.cols.one{grid-template-columns:minmax(0,1fr)}
 .colhead{color:var(--accent);font-size:18px;font-weight:700;line-height:27px;letter-spacing:-.02em;padding-bottom:5.6px;margin-bottom:11.25px}
 @media (min-width:768px){.colhead{font-size:22.5px}}
 .coll{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:160px;padding:18px 19.8px;margin-bottom:11.25px;border-radius:var(--r-lg);overflow:hidden;cursor:pointer;background:rgba(255,255,255,.1);box-shadow:0 4px 12px rgba(0,0,0,.15)}
