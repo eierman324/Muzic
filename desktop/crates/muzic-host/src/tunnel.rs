@@ -1,9 +1,9 @@
-//! Quelle ohne Portfreigabe im Internet erreichbar machen (#24).
+//! Make a source reachable from the internet without port forwarding (#24).
 //!
-//! Erste Umsetzung: Cloudflare Quick Tunnel über die mitgelieferte
-//! `cloudflared`-Binary. Kein Account nötig, aber die Adresse
-//! (`*.trycloudflare.com`) ändert sich bei jedem Start. Eine Lösung mit fester
-//! Adresse kann später als weitere Implementierung von [`Tunnel`] dazukommen.
+//! First implementation: Cloudflare Quick Tunnel via the bundled
+//! `cloudflared` binary. No account needed, but the address
+//! (`*.trycloudflare.com`) changes on every start. A solution with a fixed
+//! address can be added later as another implementation of [`Tunnel`].
 
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -16,13 +16,13 @@ use tokio::sync::mpsc;
 
 use crate::Error;
 
-/// Ein laufender Tunnel zur lokalen Quelle.
+/// A running tunnel to the local source.
 pub trait Tunnel: Send {
-    /// Öffentliche HTTPS-Adresse.
+    /// Public HTTPS address.
     fn public_url(&self) -> &str;
-    /// Ist der Tunnel-Prozess noch aktiv?
+    /// Is the tunnel process still running?
     fn is_running(&mut self) -> bool;
-    /// Beendet den Tunnel.
+    /// Stops the tunnel.
     fn stop(&mut self);
 }
 
@@ -35,8 +35,8 @@ fn exe_name() -> &'static str {
     if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" }
 }
 
-/// Sucht `cloudflared`: `MUZIC_CLOUDFLARED`, neben der Programmdatei,
-/// im `vendor/`-Ordner (Entwicklung), sonst im PATH.
+/// Looks for `cloudflared`: `MUZIC_CLOUDFLARED`, next to the executable,
+/// in the `vendor/` folder (development), otherwise in PATH.
 pub fn find_cloudflared() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("MUZIC_CLOUDFLARED").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
@@ -54,10 +54,10 @@ pub fn find_cloudflared() -> Option<PathBuf> {
 }
 
 impl QuickTunnel {
-    /// Startet einen Quick Tunnel zu `http://127.0.0.1:<port>` und wartet,
-    /// bis Cloudflare die öffentliche Adresse vergeben hat.
+    /// Starts a Quick Tunnel to `http://127.0.0.1:<port>` and waits
+    /// until Cloudflare has assigned the public address.
     pub async fn start(port: u16) -> Result<QuickTunnel, Error> {
-        let exe = find_cloudflared().ok_or_else(|| Error::Tunnel("cloudflared nicht gefunden".into()))?;
+        let exe = find_cloudflared().ok_or_else(|| Error::Tunnel("cloudflared not found".into()))?;
         let mut cmd = Command::new(exe);
         cmd.args(["tunnel", "--no-autoupdate", "--url", &format!("http://127.0.0.1:{port}")])
             .stdin(Stdio::null())
@@ -65,12 +65,12 @@ impl QuickTunnel {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: kein Konsolenfenster
-        let mut child = cmd.spawn().map_err(|e| Error::Tunnel(format!("cloudflared startet nicht: {e}")))?;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window
+        let mut child = cmd.spawn().map_err(|e| Error::Tunnel(format!("cloudflared does not start: {e}")))?;
         crate::proc::tie_to_app(&child);
 
-        // cloudflared schreibt die Adresse ins Log (stderr). Beide Ausgaben lesen,
-        // damit kein Puffer volläuft, und nach der Adresse suchen.
+        // cloudflared writes the address to its log (stderr). Read both outputs
+        // so no buffer fills up, and look for the address.
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         let re = Regex::new(r"https://[a-z0-9-]+\.trycloudflare\.com").unwrap();
         if let Some(err) = child.stderr.take() {
@@ -106,18 +106,18 @@ impl QuickTunnel {
         })
         .await;
 
-        // Restliche Ausgabe weiter verwerfen
+        // Keep discarding the remaining output
         tokio::spawn(async move { while rx.recv().await.is_some() {} });
 
         match found {
             Ok(Ok(url)) => Ok(QuickTunnel { child, url }),
             Ok(Err(log)) => {
                 let _ = child.start_kill();
-                Err(Error::Tunnel(format!("cloudflared beendet ohne Adresse: {log}")))
+                Err(Error::Tunnel(format!("cloudflared exited without an address: {log}")))
             }
             Err(_) => {
                 let _ = child.start_kill();
-                Err(Error::Tunnel("Zeitüberschreitung beim Aufbau des Tunnels".into()))
+                Err(Error::Tunnel("timed out while setting up the tunnel".into()))
             }
         }
     }

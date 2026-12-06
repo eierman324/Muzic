@@ -1,0 +1,293 @@
+// Language (German/English) for the website.
+// All source strings in code and HTML are English; German lives only in DE below,
+// keyed by the English text. Without a stored choice the browser language decides.
+
+const KEY = "ms:lang"; // JSON-encoded like every other ms:* value (see store in app.js)
+
+const stored = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY));
+  } catch {
+    return null;
+  }
+})();
+const browserLang = (globalThis.navigator?.languages?.[0] || globalThis.navigator?.language || "").toLowerCase();
+
+/** "de" or "en" */
+export const lang = stored === "de" || stored === "en" ? stored : browserLang.startsWith("de") ? "de" : "en";
+
+/** Translates an English source string; replaces {name} placeholders from vars. */
+export function t(en, vars) {
+  const s = (lang === "de" && DE[en]) || en;
+  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+}
+
+export function setLang(l) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(l));
+  } catch {}
+  location.reload();
+}
+
+/**
+ * Translates static HTML: text nodes and title/placeholder/aria-label attributes whose
+ * trimmed value is a key of DE. Also sets <html lang> and wires the
+ * footer language menu ([data-lang-menu]).
+ */
+export function translateDom(root = document) {
+  document.documentElement.lang = lang;
+  if (lang === "de") {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) {
+      const k = n.nodeValue.trim();
+      if (DE[k]) n.nodeValue = n.nodeValue.replace(k, () => DE[k]);
+    }
+    for (const a of ["title", "placeholder", "aria-label"])
+      root.querySelectorAll(`[${a}]`).forEach((el) => {
+        const v = DE[el.getAttribute(a).trim()];
+        if (v) el.setAttribute(a, v);
+      });
+  }
+  root.querySelectorAll("[data-lang-menu]").forEach(langMenu);
+}
+
+// Footer dropdown: button shows the current language, the panel lists both
+function langMenu(menu) {
+  const btn = menu.querySelector(".langbtn");
+  const pop = menu.querySelector(".langpop");
+  btn.textContent = lang === "de" ? "Deutsch" : "English";
+  btn.setAttribute("aria-label", t("Language"));
+  const open = (on) => {
+    pop.hidden = !on;
+    btn.setAttribute("aria-expanded", on);
+  };
+  btn.addEventListener("click", () => open(pop.hidden));
+  pop.querySelectorAll("[data-lang]").forEach((b) => {
+    b.setAttribute("aria-checked", b.dataset.lang === lang);
+    b.addEventListener("click", () => (b.dataset.lang === lang ? open(false) : setLang(b.dataset.lang)));
+  });
+  document.addEventListener("click", (e) => !menu.contains(e.target) && open(false));
+  document.addEventListener("keydown", (e) => e.key === "Escape" && open(false));
+}
+
+const DE = {
+  // Language switch
+  Language: "Sprache",
+
+  // Header, navigation, footer (also on the legal pages)
+  "Search (/ or Ctrl+K)": "Suchen (/ oder Strg+K)",
+  Home: "Startseite",
+  Library: "Bibliothek",
+  Sources: "Quellen",
+  Menu: "Menü",
+  "No source": "Keine Quelle",
+  Music: "Musik",
+  "Favorite songs": "Lieblingssongs",
+  "Albums & playlists": "Alben & Playlists",
+  Artists: "Künstler",
+  History: "Verlauf",
+  Discover: "Entdecken",
+  "Create your own source": "Eigene Quelle erstellen",
+  "Source code": "Quellcode",
+  About: "Über uns",
+  "Legal notice": "Impressum",
+  Privacy: "Datenschutz",
+  "Legal notice – Muzic": "Impressum – Muzic",
+  "Privacy policy – Muzic": "Datenschutz – Muzic",
+  "Copyright – Muzic": "Urheberrecht – Muzic",
+
+  // Queue, player, full-screen player, search dialog
+  Queue: "Warteschlange",
+  Clear: "Leeren",
+  Close: "Schließen",
+  "Close (Esc)": "Schließen (Esc)",
+  "Full-screen player": "Vollbild-Player",
+  "Nothing playing": "Nichts läuft",
+  "Pick a song": "Such dir einen Song aus",
+  Like: "Merken",
+  Shuffle: "Zufällig",
+  Previous: "Zurück",
+  Back: "Zurück",
+  Next: "Weiter",
+  "Play (Space)": "Abspielen (Leertaste)",
+  Repeat: "Wiederholen",
+  "Choose source": "Quelle wählen",
+  Mute: "Stumm",
+  Playback: "Wiedergabe",
+  "Now playing": "Läuft gerade",
+  "Up next": "Als Nächstes",
+  Earlier: "Zuvor",
+  Search: "Suche",
+  "Search for…": "Suchen nach…",
+
+  // Library
+  "Removed from library": "Aus der Bibliothek entfernt",
+  "Added to library": "Zur Bibliothek hinzugefügt",
+  "Saved to library": "In der Bibliothek gespeichert",
+  "show more": "mehr anzeigen",
+  "Not available in any active source": "In keiner aktiven Quelle verfügbar",
+  "Available in:": "Verfügbar in:",
+  Remove: "Entfernen",
+  "Add to queue": "Zur Warteschlange",
+  "That didn't work": "Das hat nicht geklappt",
+  "Try again": "Nochmal versuchen",
+  "{n} sources did not respond": "{n} Quellen haben nicht geantwortet",
+  Today: "Heute",
+  Yesterday: "Gestern",
+  "Nothing played yet": "Noch nichts gehört",
+  "Search for a song above or start a playlist.": "Such oben nach einem Song oder starte eine Playlist.",
+  "Suggested sources": "Vorgeschlagene Quellen",
+  "Muzic runs these sources itself. Like any other source, you can remove them at any time.":
+    "Diese Quellen betreibt Muzic selbst. Du kannst sie wie jede andere Quelle jederzeit wieder entfernen.",
+  Add: "Hinzufügen",
+  "“{name}” added": "„{name}“ hinzugefügt",
+  "Welcome to Muzic": "Willkommen bei Muzic",
+  "Songs come from <b>sources</b>. To get started, you can add one of the suggested sources with one click. Or you add your own sources or sources from other people; those are run by someone else, who is responsible for their content.":
+    "Die Songs kommen aus <b>Quellen</b>. Zum Start kannst du mit einem Klick eine der vorgeschlagenen Quellen hinzufügen. Oder du fügst eigene Quellen oder Quellen von anderen hinzu; die betreibt dann jemand anderes, der für ihre Inhalte verantwortlich ist.",
+  "Add another source": "Andere Quelle hinzufügen",
+  "Recently played": "Zuletzt gehört",
+  Featured: "Empfohlen",
+  "Listen now": "Jetzt anhören",
+  "Your sources have no home page": "Deine Quellen haben keine Startseite",
+  "Use the search above to find songs.": "Nutze die Suche oben, um Songs zu finden.",
+  "Keep listening": "Weiterhören",
+  Trending: "Angesagt",
+  "Your favorite songs": "Deine Lieblingssongs",
+  "No favorites yet": "Noch keine Favoriten",
+  "Click the heart on a song.": "Klick bei einem Song auf das Herz.",
+  "View whole library": "Ganze Bibliothek anzeigen",
+  "Search: {q}": "Suche: {q}",
+  "No results": "Keine Treffer",
+  "Your active sources have nothing for this.": "In deinen aktiven Quellen gibt es dazu nichts.",
+  Artist: "Künstler",
+  "Source: {name}": "Quelle: {name}",
+  "Play top songs": "Top-Songs abspielen",
+  Play: "Abspielen",
+  Saved: "Gespeichert",
+  Save: "Speichern",
+  "Albums & playlists ({n})": "Alben & Playlists ({n})",
+  "Artists ({n})": "Künstler ({n})",
+  "Play all": "Alle abspielen",
+  "No favorite songs yet": "Noch keine Lieblingssongs",
+  "Click the heart on a song and it lands here. It is only saved in this browser.":
+    "Klick bei einem Song auf das Herz, dann landet er hier. Gespeichert wird nur in diesem Browser.",
+  "Nothing saved yet": "Noch nichts gespeichert",
+  "Album, playlist and artist pages have a “Save” button.": "Auf Album-, Playlist- und Künstlerseiten gibt es den Button „Speichern“.",
+  "Clear history": "Verlauf löschen",
+  "Really clear history?": "Verlauf wirklich löschen?",
+
+  // Sources page
+  disabled: "deaktiviert",
+  "checking …": "prüfe …",
+  "Home page": "Startseite",
+  Albums: "Alben",
+  Matching: "Abgleich",
+  "Drag to reorder": "Ziehen zum Sortieren",
+  "Password protected": "Mit Passwort",
+  Contact: "Kontakt",
+  "Move up": "Nach oben",
+  "Move down": "Nach unten",
+  "Change password": "Passwort ändern",
+  Disable: "Deaktivieren",
+  Enable: "Aktivieren",
+  "No sources yet": "Noch keine Quellen",
+  "Paste the address of a Muzic source above.": "Füge oben die Adresse einer Muzic-Quelle ein.",
+  "Add the addresses of sources here – your own or other people's. Each source is hosted by its operator, who is responsible for its content. Sources must be reachable over <b>HTTPS</b>.":
+    "Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.",
+  "https://source.example.org": "https://quelle.example.org",
+  Password: "Passwort",
+  "Your sources": "Deine Quellen",
+  "top = preferred, drag to reorder": "oben = bevorzugt, per Ziehen sortieren",
+  "Which source to play from?": "Welche Quelle beim Abspielen?",
+  "Takes the top source that has the song.": "Nimmt die oberste Quelle, die den Song hat.",
+  "Asks all sources at once and takes the one that delivers audio first.": "Fragt alle Quellen gleichzeitig und nimmt die, die zuerst Audio liefert.",
+  "Takes the source with the highest audio quality. On a tie, the ranking decides.":
+    "Nimmt die Quelle mit der höchsten Audioqualität. Bei Gleichstand zählt die Rangfolge.",
+  "While a song is playing, you can switch to another source manually via the source tag in the player.":
+    "Während ein Song läuft, kannst du im Player über das Quellen-Kennzeichen manuell zu einer anderen Quelle wechseln.",
+  "Checking source …": "Prüfe Quelle …",
+  "Mode: {name}": "Modus: {name}",
+  "Remove source “{name}”?": "Quelle „{name}“ entfernen?",
+  "Password for “{name}”": "Passwort für „{name}“",
+  "{n} source": "{n} Quelle",
+  "{n} sources": "{n} Quellen",
+
+  // Search dialog
+  "No source active": "Keine Quelle aktiv",
+  'Add a source first, below with one click or under <a href="#/sources" data-sclose>Sources</a>.':
+    'Füge zuerst eine Quelle hinzu, unten mit einem Klick oder unter <a href="#/sources" data-sclose>Quellen</a>.',
+  "Search for songs, artists, albums and playlists.": "Suche nach Songs, Künstlern, Alben und Playlists.",
+  All: "Alle",
+  "Nothing for “{term}” in your active sources.": "Zu „{term}“ gibt es in deinen aktiven Quellen nichts.",
+  "Show all results for “{term}”": "Alle Ergebnisse für „{term}“ anzeigen",
+  "Search failed": "Suche fehlgeschlagen",
+  "This song is not available in any active source": "Dieser Song ist in keiner aktiven Quelle verfügbar",
+
+  // Player
+  "“{title}”: {why}": "„{title}“: {why}",
+  "could not be loaded": "konnte nicht geladen werden",
+  "Several songs in a row failed – check your sources": "Mehrere Songs hintereinander fehlgeschlagen – prüfe deine Quellen",
+  "Pick a song first": "Wähle zuerst einen Song aus",
+  "“{title}” plays next": "„{title}“ wird als Nächstes gespielt",
+  "Source for this song": "Quelle für diesen Song",
+  "(error)": "(Fehler)",
+  "Search all sources …": "In allen Quellen suchen …",
+  "Searching …": "Suche …",
+  "Nothing left in the queue after this song.": "Nach diesem Song ist nichts mehr in der Warteschlange.",
+  Empty: "Leer",
+  "Play a song and the queue fills up automatically with similar music.":
+    "Spiel einen Song ab, dann füllt sich die Warteschlange automatisch mit ähnlicher Musik.",
+  "Repeat: off": "Wiederholen: aus",
+  "Repeat all": "Alle wiederholen",
+  "Repeat one song": "Einen Song wiederholen",
+  "Shuffle on": "Zufallswiedergabe an",
+  "Shuffle off": "Zufallswiedergabe aus",
+  "{from} stopped, switching to {to}": "{from} hat abgebrochen, wechsle zu {to}",
+  "no source could play it": "keine Quelle konnte ihn abspielen",
+
+  // sources.js
+  Ranking: "Rangfolge",
+  "Fastest source": "Schnellste Quelle",
+  "Best quality": "Beste Qualität",
+  Source: "Quelle",
+  "Please enter an address": "Bitte eine Adresse eingeben",
+  "Only HTTPS sources are allowed (the browser blocks http://)": "Nur HTTPS-Quellen sind erlaubt (http:// wird vom Browser blockiert)",
+  ".onion sources are not supported": ".onion-Quellen werden nicht unterstützt",
+  "timed out": "Zeitüberschreitung",
+  unreachable: "nicht erreichbar",
+  "No Muzic source answers at this address (or CORS is missing)": "Unter dieser Adresse antwortet keine Muzic-Quelle (oder CORS fehlt)",
+  "Source uses version {v}, version 1 is supported": "Quelle nutzt Version {v}, unterstützt wird 1",
+  "This is not a Muzic source (muzic.json is missing or invalid)": "Das ist keine Muzic-Quelle (muzic.json fehlt oder ist ungültig)",
+  "The source does not offer search": "Die Quelle bietet keine Suche an",
+  "This source has already been added": "Diese Quelle ist schon hinzugefügt",
+  "This source needs a password": "Diese Quelle braucht ein Passwort",
+  "Wrong password": "Passwort falsch",
+  "This source is no longer added": "Diese Quelle ist nicht mehr hinzugefügt",
+  "The source “{name}” is disabled": "Die Quelle „{name}“ ist deaktiviert",
+  "“{name}” does not offer albums": "„{name}“ bietet keine Alben an",
+  "“{name}” does not offer artist pages": "„{name}“ bietet keine Künstlerseiten an",
+  "“{name}” does not offer playlists": "„{name}“ bietet keine Playlists an",
+  "{n} tracks": "{n} Titel",
+  "does not return an HTTPS audio URL": "liefert keine HTTPS-Audio-URL",
+  "No source could deliver the song": "Keine Quelle konnte den Song liefern",
+
+  // Section titles sent by the bundled sources (translated in sources.js)
+  "Trending now": "Gerade angesagt",
+  "Discover something new": "Entdecke etwas Neues",
+  "Popular songs": "Beliebte Songs",
+  "Random from the archive": "Zufällig aus dem Archiv",
+  "From the Musopen archive": "Aus dem Musopen-Archiv",
+  "Recently added": "Zuletzt hinzugefügt",
+  "Your albums": "Deine Alben",
+  "Top result": "Top-Ergebnis",
+  Results: "Ergebnisse",
+
+  // suggested-sources.json
+  "Classical music, folk songs and historical recordings from Wikimedia Commons":
+    "Klassik, Volkslieder und historische Aufnahmen von Wikimedia Commons",
+  "Studio recordings of classical music by the non-profit organization Musopen":
+    "Studio-Aufnahmen klassischer Musik der gemeinnützigen Organisation Musopen",
+  "Current music by independent artists via the open Audius API": "Aktuelle Musik unabhängiger Künstler über die offene Audius-API",
+  "public domain / CC0": "gemeinfrei / CC0",
+  "not public domain, rights remain with the artists": "nicht gemeinfrei, Rechte bei den Künstlern",
+};

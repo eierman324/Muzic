@@ -1,5 +1,5 @@
-//! Internes Format für die Oberfläche (Desktop und später Mobile).
-//! Entspricht dem, was `web/sources.js` aus den Antworten der Quellen macht.
+//! Internal format for the UI (desktop and later mobile).
+//! Matches what `web/sources.js` makes of the sources' responses.
 
 use std::fmt;
 
@@ -8,16 +8,16 @@ use serde::{Deserialize, Serialize};
 use crate::api::{Format, RawItem};
 use crate::matching::Matchable;
 
-/// Wie der Player die Quelle für einen Song wählt.
+/// How the player picks the source for a song.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
-    /// Höchste Quelle in der Rangfolge.
+    /// Highest source in the ranking.
     #[default]
     Rank,
-    /// Wer zuerst Audio liefert.
+    /// Whoever delivers audio first.
     Fast,
-    /// Beste Qualität (verlustfrei > hohe Bitrate).
+    /// Best quality (lossless > high bitrate).
     Quality,
 }
 
@@ -26,9 +26,9 @@ impl Mode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Rank => "Rangfolge",
-            Mode::Fast => "Schnellste Quelle",
-            Mode::Quality => "Beste Qualität",
+            Mode::Rank => "Ranking",
+            Mode::Fast => "Fastest source",
+            Mode::Quality => "Best quality",
         }
     }
 }
@@ -41,11 +41,11 @@ pub enum Auth {
     Password,
 }
 
-/// Eine hinzugefügte Quelle.
+/// An added source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceConfig {
     pub id: String,
-    /// Basis-URL, endet immer mit `/`.
+    /// Base URL, always ends with `/`.
     pub url: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,7 +70,7 @@ impl SourceConfig {
         self.features.iter().any(|f| f == feature)
     }
 
-    /// Kurzname für Kennzeichen in Listen (max. 6 Zeichen).
+    /// Short name for badges in lists (max. 6 characters).
     pub fn short_name(&self) -> String {
         if let Some(s) = self.short.as_deref().filter(|s| !s.is_empty()) {
             return s.to_string();
@@ -88,7 +88,7 @@ impl SourceConfig {
     }
 }
 
-/// Status einer Quelle nach `check`.
+/// Status of a source after `check`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SourceStatus {
     Ok { ms: u64 },
@@ -121,8 +121,8 @@ impl RefKind {
     }
 }
 
-/// Verweis auf eine Album-, Künstler- oder Playlist-Seite einer Quelle.
-/// Als Text: `typ~quellId~id` (wie in der Web-App).
+/// Reference to an album, artist or playlist page of a source.
+/// As text: `type~sourceId~id` (as in the web app).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Ref {
     pub kind: RefKind,
@@ -146,7 +146,7 @@ impl fmt::Display for Ref {
     }
 }
 
-/// Fundstelle eines Songs in einer Quelle.
+/// Location of a song in a source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alt {
     pub src: String,
@@ -160,16 +160,16 @@ pub struct Link {
     pub r#ref: Option<Ref>,
 }
 
-/// Ein Song, ggf. zusammengeführt aus mehreren Quellen.
+/// A song, possibly merged from several sources.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Song {
-    /// `quellId~trackId` der ersten Fundstelle.
+    /// `sourceId~trackId` of the first location.
     pub key: String,
     pub title: String,
     pub artists: Vec<Link>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album: Option<Link>,
-    /// Dauer in Sekunden.
+    /// Duration in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dur: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -217,12 +217,12 @@ impl Song {
         })
     }
 
-    /// Künstler als Text, z. B. „Daft Punk, Pharrell Williams“.
+    /// Artists as text, e.g. “Daft Punk, Pharrell Williams”.
     pub fn subtitle(&self) -> String {
         self.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
     }
 
-    /// Dauer als `m:ss` bzw. `h:mm:ss`.
+    /// Duration as `m:ss` or `h:mm:ss`.
     pub fn duration_text(&self) -> Option<String> {
         self.dur.map(fmt_duration)
     }
@@ -270,7 +270,7 @@ pub fn fmt_duration(secs: f64) -> String {
     if h > 0 { format!("{h}:{m:02}:{ss:02}") } else { format!("{m}:{ss:02}") }
 }
 
-/// Kachel für Album, Künstler oder Playlist.
+/// Tile for an album, artist or playlist.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Card {
     pub r#ref: Ref,
@@ -284,7 +284,7 @@ impl Card {
     pub fn label(&self) -> &'static str {
         match self.r#ref.kind {
             RefKind::Album => "Album",
-            RefKind::Artist => "Künstler",
+            RefKind::Artist => "Artist",
             RefKind::Playlist => "Playlist",
         }
     }
@@ -332,9 +332,9 @@ impl Item {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
-    /// Songliste
+    /// Song list
     List,
-    /// Kacheln nebeneinander
+    /// Tiles side by side
     Carousel,
 }
 
@@ -343,7 +343,7 @@ pub struct Section {
     pub title: String,
     pub items: Vec<Item>,
     pub layout: Layout,
-    /// Quelle, aus der die Sektion stammt (bei Start-/Künstlerseiten).
+    /// Source the section comes from (on home/artist pages).
     pub src: Option<String>,
 }
 
@@ -355,7 +355,7 @@ impl Section {
     }
 }
 
-/// Kopf einer Album-, Künstler- oder Playlist-Seite.
+/// Header of an album, artist or playlist page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BrowseHeader {
     pub title: String,
@@ -372,7 +372,7 @@ pub struct BrowsePage {
     pub sections: Vec<Section>,
 }
 
-/// Ergebnis von `resolve`: was der Player abspielen soll.
+/// Result of `resolve`: what the player should play.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stream {
     pub url: String,

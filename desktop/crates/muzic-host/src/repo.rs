@@ -21,36 +21,36 @@ use crate::Error;
 
 pub use crate::sources::{SOURCES, SourceDef};
 
-/// Die Quelle mit dieser ID (Ordnername in `sources/`).
+/// The source with this ID (folder name in `sources/`).
 pub fn source(id: &str) -> Option<&'static SourceDef> {
     SOURCES.iter().find(|s| s.id == id)
 }
 
-/// Braucht yt-dlp und den bgutil-Server.
-// shortcut: Hilfsprogramme hängen an der ID; ein Feld im Manifest, sobald eine zweite Quelle welche braucht.
+/// Needs yt-dlp and the bgutil server.
+// shortcut: helper programs are tied to the ID; make it a manifest field once a second source needs some.
 fn needs_ytdlp(def: &SourceDef) -> bool {
     def.id == "youtube-music"
 }
 
-/// Bevorzugter Port, damit die Adresse in der App über Neustarts gleich bleibt.
+/// Preferred port, so the address in the app stays the same across restarts.
 fn default_port(def: &SourceDef) -> u16 {
     39591 + SOURCES.iter().position(|s| s.id == def.id).unwrap_or(0) as u16
 }
 
-/// Einstellungen beim Start.
+/// Settings at startup.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RepoOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
-    /// Fester Schlüssel für signierte Audio-Links (sonst neu bei jedem Start).
+    /// Fixed key for signed audio links (otherwise new on every start).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_secret: Option<String>,
-    /// Ordner für Quellen mit `folder` (Variable `FOLDER`).
+    /// Folder for sources with `folder` (variable `FOLDER`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<PathBuf>,
 }
 
-/// Zufälliger Schlüssel (hex) für [`RepoOptions::signing_secret`].
+/// Random key (hex) for [`RepoOptions::signing_secret`].
 pub fn new_secret() -> String {
     crate::random_secret().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -67,8 +67,8 @@ fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
 
-/// Sucht `rel` neben der Programmdatei, im App-Bundle, im Linux-Paket und
-/// (Entwicklung) in den übergeordneten Ordnern und deren `vendor/`.
+/// Looks for `rel` next to the executable, in the app bundle, in the Linux package and
+/// (development) in the parent folders and their `vendor/`.
 fn find(rel: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
@@ -86,24 +86,24 @@ impl Runtime {
         Ok(Runtime { deno, yt_dlp: find(&exe("yt-dlp")), bgutil: find("bgutil/src/main.ts").and_then(|p| p.ancestors().nth(2).map(Path::to_path_buf)) })
     }
 
-    /// Kann diese Quelle gestartet werden? Sonst: was fehlt.
+    /// Can this source be started? Otherwise: what is missing.
     pub fn check(&self, def: &SourceDef) -> Result<(), String> {
         if needs_ytdlp(def) {
             if self.deno.is_none() {
-                return Err("Deno fehlt (scripts/fetch-vendor ausführen)".into());
+                return Err("Deno missing (run scripts/fetch-vendor)".into());
             }
             if self.yt_dlp.is_none() {
-                return Err("yt-dlp fehlt".into());
+                return Err("yt-dlp missing".into());
             }
             if self.bgutil.is_none() {
-                return Err("bgutil-Server fehlt".into());
+                return Err("bgutil server missing".into());
             }
         }
         Ok(())
     }
 }
 
-/// Letzte Ausgabezeilen eines Prozesses (für Fehlermeldungen).
+/// Last output lines of a process (for error messages).
 type Log = Arc<Mutex<VecDeque<String>>>;
 
 fn capture(r: impl AsyncRead + Unpin + Send + 'static, log: Log) {
@@ -123,7 +123,7 @@ fn spawn(mut cmd: Command, log: &Log) -> Result<Child, Error> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).env("DENO_NO_UPDATE_CHECK", "1").env("NO_COLOR", "1");
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let mut child = cmd.spawn().map_err(|e| Error::Server(format!("Start fehlgeschlagen: {e}")))?;
+    let mut child = cmd.spawn().map_err(|e| Error::Server(format!("start failed: {e}")))?;
     crate::proc::tie_to_app(&child);
     if let Some(o) = child.stdout.take() {
         capture(o, log.clone());
@@ -142,7 +142,7 @@ async fn listen(want: u16) -> Result<tokio::net::TcpListener, Error> {
     }
 }
 
-/// Freier Port: bevorzugt `want`, sonst einer vom System.
+/// Free port: `want` if possible, otherwise one from the system.
 fn free_port(want: u16) -> u16 {
     let bind = |p| std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, p)));
     if bind(want).is_ok() {
@@ -151,7 +151,7 @@ fn free_port(want: u16) -> u16 {
     bind(0).and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(want)
 }
 
-/// Wartet, bis `port` Verbindungen annimmt, oder ein Prozess endet.
+/// Waits until `port` accepts connections or a process exits.
 async fn wait_ready(port: u16, children: &mut [Child], log: &Log, timeout: Duration) -> Result<(), Error> {
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
@@ -161,11 +161,11 @@ async fn wait_ready(port: u16, children: &mut [Child], log: &Log, timeout: Durat
         for c in children.iter_mut() {
             if let Ok(Some(status)) = c.try_wait() {
                 let tail = log.lock().unwrap().iter().rev().take(4).rev().cloned().collect::<Vec<_>>().join("\n");
-                return Err(Error::Server(format!("beendet ({status}): {tail}")));
+                return Err(Error::Server(format!("exited ({status}): {tail}")));
             }
         }
         if tokio::time::Instant::now() > deadline {
-            return Err(Error::Server("Zeitüberschreitung beim Start".into()));
+            return Err(Error::Server("timed out while starting".into()));
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
@@ -197,8 +197,8 @@ impl RepoSource {
         if def.folder {
             match opts.folder.as_deref() {
                 Some(f) if f.is_dir() => vars.insert("FOLDER".into(), f.to_string_lossy().into_owned()),
-                Some(f) => return Err(Error::Folder(format!("„{}“ ist kein Ordner", f.display()))),
-                None => return Err(Error::Folder("Bitte zuerst einen Ordner wählen".into())),
+                Some(f) => return Err(Error::Folder(format!("“{}” is not a folder", f.display()))),
+                None => return Err(Error::Folder("Please choose a folder first".into())),
             };
         }
 
@@ -251,7 +251,7 @@ impl RepoSource {
         !self.server.is_finished() && self.children.iter_mut().all(|c| matches!(c.try_wait(), Ok(None)))
     }
 
-    /// Letzte Ausgabezeilen (Diagnose).
+    /// Last output lines (diagnostics).
     pub fn log_tail(&self) -> Vec<String> {
         self.log.lock().unwrap().iter().cloned().collect()
     }
@@ -280,7 +280,7 @@ mod tests {
         let lib = source("library").expect("sources/library");
         assert!(lib.folder);
         let err = RepoSource::start(lib, RepoOptions::default(), &rt).await.err().unwrap();
-        assert!(err.to_string().contains("Ordner"), "{err}");
+        assert!(err.to_string().contains("Folder"), "{err}");
 
         let dir = std::env::temp_dir().join(format!("muzic-host-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

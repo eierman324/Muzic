@@ -1,58 +1,60 @@
+**English** | [Deutsch](SOURCE-API.de.md)
+
 # Muzic Source API – Version 1
 
-Dieses Dokument beschreibt, wie eine **Quelle** für Muzic aussehen muss. Die Website (der Player) bringt selbst keine Musik mit. Nutzer fügen Quellen per URL hinzu, Muzic fragt sie ab, führt die Ergebnisse zusammen und spielt die Audiodateien direkt von der Quelle ab.
+This document describes what a **source** for Muzic must look like. The website (the player) ships no music of its own. Users add sources by URL, Muzic queries them, merges the results and plays the audio files directly from the source.
 
-**Jede Quelle wird von ihrem Betreiber gehostet. Der Betreiber ist allein für die Inhalte verantwortlich, die seine Quelle ausliefert.**
+**Every source is hosted by its operator. The operator alone is responsible for the content their source delivers.**
 
-Die Schlüsselwörter MUSS, SOLL und KANN sind wie in RFC 2119 gemeint.
+The keywords MUST, SHOULD and MAY are meant as in RFC 2119.
 
 ---
 
-## 1. Grundregeln
+## 1. Basic rules
 
-| Regel | |
+| Rule | |
 |---|---|
-| Transport | Die Quelle MUSS über **HTTPS** erreichbar sein. `http://` wird vom Player abgelehnt (Browser blockieren gemischte Inhalte). |
-| CORS | Jede Antwort MUSS `Access-Control-Allow-Origin: *` senden. `OPTIONS`-Anfragen (Preflight) MÜSSEN mit `204` beantwortet werden und `Access-Control-Allow-Headers: Authorization, Content-Type` sowie `Access-Control-Allow-Methods: GET, POST, OPTIONS` enthalten. |
-| Format | Anfragen und Antworten sind JSON in UTF-8 (`Content-Type: application/json`). |
-| Basis-URL | Alle Pfade sind relativ zur Basis-URL, die der Nutzer einträgt, z. B. `https://music.example.org/` oder `https://example.org/muzic/`. |
-| IDs | IDs sind frei wählbare Strings der Quelle. Der Player setzt sie URL-kodiert in Pfade ein (`encodeURIComponent`). |
-| Fehler | Bei Fehlern einen passenden HTTP-Status und `{"error": "Beschreibung"}` senden. |
-| Zeit | Dauern in **Sekunden** (Zahl), Zeitpunkte als Unix-Zeit in Sekunden. |
+| Transport | The source MUST be reachable over **HTTPS**. The player rejects `http://` (browsers block mixed content). |
+| CORS | Every response MUST send `Access-Control-Allow-Origin: *`. `OPTIONS` requests (preflight) MUST be answered with `204` and include `Access-Control-Allow-Headers: Authorization, Content-Type` and `Access-Control-Allow-Methods: GET, POST, OPTIONS`. |
+| Format | Requests and responses are JSON in UTF-8 (`Content-Type: application/json`). |
+| Base URL | All paths are relative to the base URL the user enters, e.g. `https://music.example.org/` or `https://example.org/muzic/`. |
+| IDs | IDs are strings the source chooses freely. The player inserts them into paths URL-encoded (`encodeURIComponent`). |
+| Errors | On errors, send a fitting HTTP status and `{"error": "description"}`. |
+| Time | Durations in **seconds** (number), points in time as Unix time in seconds. |
 
 ---
 
 ## 2. Manifest: `GET /muzic.json`
 
-Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
+Required. Accessible without a password. This is how the player recognizes the source.
 
 ```json
 {
   "muzic": 1,
-  "name": "Meine Quelle",
-  "short": "MQ",
-  "description": "Kurze Beschreibung, wird im Player angezeigt",
+  "name": "My Source",
+  "short": "MS",
+  "description": "Short description, shown in the player",
   "auth": "none",
   "features": ["search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup"],
   "formats": [{ "codec": "aac", "bitrate": 128 }],
-  "contact": "https://example.org/impressum"
+  "contact": "https://example.org/imprint"
 }
 ```
 
-| Feld | Pflicht | Bedeutung |
+| Field | Required | Meaning |
 |---|---|---|
-| `muzic` | ja | Version dieses Standards, aktuell `1` |
-| `name` | ja | Anzeigename |
-| `short` | nein | Kurzname (max. 6 Zeichen) für das Kennzeichen in Songlisten. Fehlt er, bildet der Player ihn aus dem Namen. |
-| `description` | nein | Kurztext |
-| `auth` | ja | `"none"` oder `"password"` (siehe Abschnitt 6) |
-| `features` | ja | Welche optionalen Endpunkte die Quelle anbietet. `search` ist Pflicht. |
-| `formats` | nein | Typische Audioformate (Info für den Nutzer) |
-| `contact` | SOLL | Impressum / Kontakt des Betreibers |
+| `muzic` | yes | Version of this standard, currently `1` |
+| `name` | yes | Display name |
+| `short` | no | Short name (max. 6 characters) for the badge in song lists. If missing, the player derives it from the name. |
+| `description` | no | Short text |
+| `auth` | yes | `"none"` or `"password"` (see section 6) |
+| `features` | yes | Which optional endpoints the source offers. `search` is required. |
+| `formats` | no | Typical audio formats (info for the user) |
+| `contact` | SHOULD | Operator's imprint / contact |
 
 ---
 
-## 3. Objekte
+## 3. Objects
 
 ### Track
 ```json
@@ -69,8 +71,8 @@ Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
   "ytId": "K0HSD_i2DvA"
 }
 ```
-Pflicht: `id`, `type`, `title`, `artists` (mind. ein Eintrag mit `name`), `duration`.
-Optional: `album`, `cover`, `explicit`, `isrc`, `ytId`, `license`, `origin`. Die optionalen IDs machen den Abgleich zwischen Quellen genauer (Abschnitt 7). `license` nennt die Lizenz des Titels als Kurzform (z. B. `"PD"`, `"CC0"`), `origin` verlinkt die Seite des Titels beim Katalog, aus dem er stammt.
+Required: `id`, `type`, `title`, `artists` (at least one entry with `name`), `duration`.
+Optional: `album`, `cover`, `explicit`, `isrc`, `ytId`, `license`, `origin`. The optional IDs make matching between sources more accurate (section 7). `license` gives the track's license in short form (e.g. `"PD"`, `"CC0"`), `origin` links to the track's page in the catalog it comes from.
 
 ### Album
 ```json
@@ -84,127 +86,129 @@ Optional: `album`, `cover`, `explicit`, `isrc`, `ytId`, `license`, `origin`. Die
 
 ### Playlist
 ```json
-{ "id": "p1", "type": "playlist", "title": "French House", "subtitle": "50 Titel", "cover": "https://…" }
+{ "id": "p1", "type": "playlist", "title": "French House", "subtitle": "50 tracks", "cover": "https://…" }
 ```
 
 ### Section
-Für Start- und Künstlerseiten.
+For home and artist pages.
 ```json
-{ "title": "Neu erschienen", "items": [ /* Track | Album | Artist | Playlist */ ] }
+{ "title": "New releases", "items": [ /* Track | Album | Artist | Playlist */ ] }
 ```
 
 ### Format
 ```json
 { "codec": "aac", "bitrate": 128, "mime": "audio/mp4" }
 ```
-`codec` ist einer von `aac`, `opus`, `vorbis`, `mp3`, `flac`, `alac`. `bitrate` in kbit/s (bei verlustfreien Formaten die durchschnittliche Bitrate oder `null`).
+`codec` is one of `aac`, `opus`, `vorbis`, `mp3`, `flac`, `alac`. `bitrate` in kbit/s (for lossless formats the average bitrate or `null`).
 
 ---
 
-## 4. Pflicht-Endpunkte
+## 4. Required endpoints
 
 ### `GET /search?q={text}`
 ```json
 { "tracks": [Track], "albums": [Album], "artists": [Artist], "playlists": [Playlist] }
 ```
-Alle Listen dürfen leer sein. Empfehlung: höchstens 30 Tracks.
+All lists may be empty. Recommendation: at most 30 tracks.
 
 ### `GET /track/{id}`
 ```json
 { "track": Track, "formats": [Format] }
 ```
-`formats` nennt alle Qualitäten, die `/stream` liefern kann, beste zuerst.
+`formats` lists every quality `/stream` can deliver, best first.
 
 ### `POST /stream/{id}`
-Body (optional): `{ "format": 0 }` – Index aus `formats` von `/track/{id}`. Ohne Angabe die beste Qualität.
+Body (optional): `{ "format": 0 }` – index into `formats` from `/track/{id}`. If omitted, the best quality.
 
 ```json
 { "url": "https://…/audio/abc123?exp=…&sig=…", "mime": "audio/mp4", "codec": "aac", "bitrate": 128, "expires": 1767225600 }
 ```
 
-Die Audio-URL MUSS:
-- über **HTTPS** erreichbar sein,
-- **ohne zusätzliche Header** funktionieren (der Browser lädt sie über ein `<audio>`-Element). Bei Quellen mit Passwort heißt das: die URL ist kurzlebig signiert,
-- **Range-Anfragen** unterstützen (`Accept-Ranges: bytes`, Antwort `206`), sonst kann man nicht spulen,
-- CORS-Header senden (der Player misst damit im Modus „Schnellste Quelle“, wer zuerst Daten liefert).
+The audio URL MUST:
+- be reachable over **HTTPS**,
+- work **without extra headers** (the browser loads it through an `<audio>` element). For password-protected sources this means the URL is signed and short-lived,
+- support **range requests** (`Accept-Ranges: bytes`, response `206`), otherwise seeking does not work,
+- send CORS headers (in “Fastest source” mode the player uses them to measure who delivers data first).
 
 ---
 
-## 5. Optionale Endpunkte
+## 5. Optional endpoints
 
-Nur anbieten, wenn das entsprechende Feature im Manifest steht.
+Only offer them if the matching feature is listed in the manifest.
 
-| Feature | Endpunkt | Antwort |
+| Feature | Endpoint | Response |
 |---|---|---|
 | `home` | `GET /home` | `{ "sections": [Section] }` |
 | `suggest` | `GET /suggest?q={text}` | `{ "suggestions": ["…"] }` |
 | `album` | `GET /album/{id}` | `{ "album": Album, "tracks": [Track] }` |
 | `artist` | `GET /artist/{id}` | `{ "artist": Artist, "sections": [Section] }` |
 | `playlist` | `GET /playlist/{id}` | `{ "playlist": Playlist, "tracks": [Track] }` |
-| `radio` | `GET /radio/{trackId}` | `{ "tracks": [Track] }` – ähnliche Songs für „Als Nächstes“ |
-| `lookup` | `POST /lookup` | siehe unten |
+| `radio` | `GET /radio/{trackId}` | `{ "tracks": [Track] }` – similar songs for “Up next” |
+| `lookup` | `POST /lookup` | see below |
 
 ### `POST /lookup`
-Prüft für mehrere Songs auf einmal, ob die Quelle sie hat. Der Player nutzt das für Favoriten und Verlauf (Songs, die keine aktive Quelle hat, werden ausgegraut). Ohne `lookup` fällt der Player auf `/search` zurück, was langsamer ist.
+Checks for several songs at once whether the source has them. The player uses this for favorites and history (songs no active source has are greyed out). Without `lookup` the player falls back to `/search`, which is slower.
 
 ```json
 { "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…" } ] }
 ```
-Höchstens 25 Einträge pro Anfrage. Antwort in gleicher Reihenfolge, `null` für „nicht vorhanden“:
+At most 25 entries per request. Response in the same order, `null` for “not available”:
 ```json
 { "results": [ Track, null ] }
 ```
-Die Quelle MUSS dabei die Abgleich-Regeln aus Abschnitt 7 anwenden.
+The source MUST apply the matching rules from section 7.
 
 ---
 
-## 6. Passwort
+## 6. Password
 
-Bei `"auth": "password"` schickt der Player bei **allen Anfragen außer `/muzic.json`** den Header
+With `"auth": "password"` the player sends the header
 
 ```
-Authorization: Bearer <passwort>
+Authorization: Bearer <password>
 ```
 
-Falsches oder fehlendes Passwort: `401` mit `{"error": "…"}`.
+on **all requests except `/muzic.json`**.
 
-Weil ein `<audio>`-Element keine Header senden kann, MUSS die von `/stream` gelieferte Audio-URL selbst berechtigt sein, z. B. mit einer HMAC-Signatur und Ablaufzeit in der Query (`?exp=…&sig=…`). Empfohlene Gültigkeit: 10 Minuten bis 6 Stunden.
+Wrong or missing password: `401` with `{"error": "…"}`.
+
+Because an `<audio>` element cannot send headers, the audio URL returned by `/stream` MUST be authorized by itself, e.g. with an HMAC signature and expiry time in the query (`?exp=…&sig=…`). Recommended validity: 10 minutes to 6 hours.
 
 ---
 
-## 7. Abgleich: „Ist das derselbe Song?“
+## 7. Matching: “Is this the same song?”
 
-Muzic führt Ergebnisse mehrerer Quellen zusammen und zeigt doppelte Songs nur einmal. Zwei Tracks gelten als gleich, wenn:
+Muzic merges results from several sources and shows duplicate songs only once. Two tracks count as the same if:
 
-1. **beide eine `isrc` haben** → gleich, wenn die ISRC gleich ist (sonst verschieden). Sonst:
-2. **beide eine `ytId` haben** → gleich, wenn die ID gleich ist. Sonst:
-3. **Titel, Hauptkünstler und Dauer** passen:
-   - `norm(titel)` ist gleich,
-   - `norm(artists[0].name)` ist gleich,
-   - die Dauer weicht höchstens **3 Sekunden** ab (fehlt eine Dauer, zählt nur Titel + Künstler).
+1. **both have an `isrc`** → same if the ISRC is equal (otherwise different). Otherwise:
+2. **both have a `ytId`** → same if the ID is equal. Otherwise:
+3. **title, primary artist and duration** match:
+   - `norm(title)` is equal,
+   - `norm(artists[0].name)` is equal,
+   - the duration differs by at most **3 seconds** (if a duration is missing, only title + artist count).
 
 ### `norm(text)`
-1. In Kleinbuchstaben umwandeln, Unicode-Normalisierung NFKD, Akzente entfernen (`é` → `e`).
-2. Klammerzusätze `(…)` / `[…]` **entfernen**, wenn sie eines davon enthalten: `feat`, `ft.`, `with`, `official`, `video`, `audio`, `lyric`, `visualizer`, `hd`, `4k`, `remaster`.
-3. Klammerzusätze **behalten** (nur die Klammern entfernen), wenn sie eines davon enthalten: `live`, `remix`, `mix`, `edit`, `acoustic`, `instrumental`, `version`, `sped up`, `slowed`, `cover`, `karaoke`. Damit bleiben z. B. Remix und Original getrennt. Passt ein Zusatz zu Schritt 2 **und** 3 (z. B. „Official Remix Video“), gilt Behalten. Alle anderen Klammerzusätze werden ebenfalls behalten.
-4. Alles ab ` feat.`, ` ft.`, ` featuring ` außerhalb von Klammern entfernen.
-5. `&` → `and`, alle Zeichen außer Buchstaben, Ziffern und Leerzeichen entfernen, mehrfache Leerzeichen zu einem zusammenfassen, trimmen.
+1. Convert to lowercase, Unicode normalization NFKD, strip accents (`é` → `e`).
+2. **Remove** bracketed additions `(…)` / `[…]` if they contain any of: `feat`, `ft.`, `with`, `official`, `video`, `audio`, `lyric`, `visualizer`, `hd`, `4k`, `remaster`.
+3. **Keep** bracketed additions (only remove the brackets) if they contain any of: `live`, `remix`, `mix`, `edit`, `acoustic`, `instrumental`, `version`, `sped up`, `slowed`, `cover`, `karaoke`. This keeps e.g. a remix and the original apart. If an addition matches both step 2 **and** 3 (e.g. “Official Remix Video”), it is kept. All other bracketed additions are kept as well.
+4. Remove everything from ` feat.`, ` ft.`, ` featuring ` outside brackets.
+5. `&` → `and`, remove all characters except letters, digits and spaces, collapse multiple spaces into one, trim.
 
-Eine Referenz-Umsetzung steht in `web/match.js`.
-
----
-
-## 8. Was der Player daraus macht (nicht normativ)
-
-- **Rangfolge:** Der Nutzer sortiert seine Quellen per Drag & Drop. Gibt es einen Song in mehreren Quellen, nimmt der Player standardmäßig die höchste.
-- **Modus „Schnellste Quelle“:** Der Player fragt alle Quellen gleichzeitig nach `/stream` und nimmt die, deren Audio-URL zuerst Daten liefert.
-- **Modus „Beste Qualität“:** Der Player vergleicht `formats` (verlustfrei > hohe Bitrate) und nimmt die beste; bei Gleichstand entscheidet die Rangfolge.
-- **Manuelle Wahl:** Beim Abspielen kann man die Quelle für den aktuellen Song wechseln.
-- **Ausfall:** Bricht eine Quelle mitten im Song ab, versucht der Player die nächste an derselben Stelle.
-- **Favoriten und Verlauf** speichert der Player selbst (im Browser) mit Titel, Künstlern, Dauer und IDs – unabhängig von der Quelle.
+A reference implementation is in `web/match.js`.
 
 ---
 
-## 9. Versionierung
+## 8. What the player does with it (non-normative)
 
-Neue optionale Felder und Features können ohne Versionswechsel dazukommen; Player und Quellen MÜSSEN unbekannte Felder ignorieren. Inkompatible Änderungen erhöhen `muzic` im Manifest.
+- **Ranking:** The user orders their sources by drag & drop. If a song exists in several sources, the player takes the highest one by default.
+- **“Fastest source” mode:** The player asks all sources for `/stream` at the same time and takes the one whose audio URL delivers data first.
+- **“Best quality” mode:** The player compares `formats` (lossless > high bitrate) and takes the best; on a tie, the ranking decides.
+- **Manual choice:** While playing, you can switch the source for the current song.
+- **Failure:** If a source drops out in the middle of a song, the player tries the next one at the same position.
+- **Favorites and history** are stored by the player itself (in the browser) with title, artists, duration and IDs – independent of the source.
+
+---
+
+## 9. Versioning
+
+New optional fields and features can be added without a version change; players and sources MUST ignore unknown fields. Incompatible changes increase `muzic` in the manifest.

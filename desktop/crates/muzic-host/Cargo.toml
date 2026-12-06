@@ -1,6 +1,6 @@
 [package]
 name = "muzic-host"
-description = "Muzic: Quellen aus dem Repo hosten (#23) und Tunnel ohne Portfreigabe (#24)"
+description = "Muzic: host the repo's sources (#23) and tunnel without port forwarding (#24)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

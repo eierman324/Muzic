@@ -1,4 +1,4 @@
-name: Quellen
+name: Sources
 
 on:
   push:

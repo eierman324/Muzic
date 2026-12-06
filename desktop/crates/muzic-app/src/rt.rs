@@ -1,5 +1,5 @@
-//! Eine kleine Tokio-Laufzeit für Netzwerk, Server und Tunnel. Die Oberfläche
-//! läuft auf GPUIs eigenem Executor und wartet nur auf die Ergebnisse.
+//! A small Tokio runtime for networking, servers and tunnels. The UI runs on
+//! GPUI's own executor and only awaits the results.
 
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
@@ -17,16 +17,16 @@ pub fn rt() -> &'static Runtime {
             .thread_name("muzic-net")
             .enable_all()
             .build()
-            .expect("Tokio-Laufzeit")
+            .expect("Tokio runtime")
     })
 }
 
-/// Führt `fut` auf der Tokio-Laufzeit aus und liefert das Ergebnis – auch aus GPUI heraus awaitbar.
+/// Runs `fut` on the Tokio runtime and returns the result – awaitable from GPUI too.
 pub async fn run<T: Send + 'static>(fut: impl Future<Output = T> + Send + 'static) -> T {
-    rt().spawn(fut).await.expect("Hintergrundaufgabe abgebrochen")
+    rt().spawn(fut).await.expect("background task aborted")
 }
 
-/// HTTP-Client für GPUI (Cover-Bilder), über reqwest auf der Tokio-Laufzeit.
+/// HTTP client for GPUI (cover images), via reqwest on the Tokio runtime.
 pub struct Http {
     client: reqwest::Client,
 }
@@ -37,7 +37,7 @@ impl Http {
             .user_agent(concat!("Muzic-Desktop/", env!("CARGO_PKG_VERSION")))
             .pool_idle_timeout(std::time::Duration::from_secs(30))
             .build()
-            .expect("HTTP-Client");
+            .expect("HTTP client");
         Arc::new(Http { client })
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "muzic-player"
-description = "Muzic: Audio-Wiedergabe über libmpv (zur Laufzeit geladen)"
+description = "Muzic: audio playback via libmpv (loaded at runtime)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,4 +1,4 @@
-name: Website veröffentlichen
+name: Publish website
 
 on:
   push:
@@ -24,8 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # CSS/JS mit dem Commit-Hash versionieren, damit kein Cache alte Dateien zeigt
-      - name: Dateien versionieren
+      # Version CSS/JS with the commit hash so no cache serves stale files
+      - name: Version files
         run: |
           V="${GITHUB_SHA::8}"
           sed -i "s#href=\"style.css\"#href=\"style.css?v=$V\"#; s#href=\"fonts/fonts.css\"#href=\"fonts/fonts.css?v=$V\"#; s#src=\"app.js\"#src=\"app.js?v=$V\"#" web/*.html

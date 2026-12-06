@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#192332">
-<title>Datenschutz – Muzic</title>
+<title>Privacy policy – Muzic</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/open-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
@@ -15,27 +15,27 @@
   <div class="wrap nav">
     <a class="logo" href="./"><svg class="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L8.53 3.75A1 1 0 0 0 7 4.6z"/></svg><span class="big">MUZIC</span><span class="stack">Muzic<br>Stream</span></a>
     <div class="navmid">
-      <a class="ico-btn" href="./#/suche" title="Suchen (/ oder Strg+K)"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"/></svg></a>
+      <a class="ico-btn" href="./#/suche" title="Search (/ or Ctrl+K)"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"/></svg></a>
       <nav class="links">
-        <a href="./#/">Startseite</a>
-        <a href="./#/library">Bibliothek</a>
-        <a href="./#/sources">Quellen</a>
+        <a href="./#/">Home</a>
+        <a href="./#/library">Library</a>
+        <a href="./#/sources">Sources</a>
       </nav>
     </div>
     <div class="right">
-      <button class="toggler" id="menuBtn" title="Menü" aria-expanded="false"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button class="toggler" id="menuBtn" title="Menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
   </div>
   <nav class="mnav" id="mnav">
-    <a href="./#/">Startseite</a>
-    <a href="./#/library">Bibliothek</a>
-    <a href="./#/sources">Quellen</a>
+    <a href="./#/">Home</a>
+    <a href="./#/library">Library</a>
+    <a href="./#/sources">Sources</a>
   </nav>
 </header>
 
 <main class="wrap">
   <div class="legal-container">
-    <article class="legal-page legal-page-with-toc">
+    <article lang="de" hidden class="legal-page legal-page-with-toc">
       <nav class="legal-toc" aria-label="Inhalt">
         <div class="toc-title">Inhaltsverzeichnis</div>
         <ol>
@@ -87,7 +87,7 @@
       <li>den gewählten Wiedergabe-Modus,</li>
       <li>Lieblingssongs, gespeicherte Alben, Playlists und Künstler,</li>
       <li>deinen Verlauf und die aktuelle Warteschlange,</li>
-      <li>Einstellungen wie Lautstärke, Zufallswiedergabe und Wiederholen.</li>
+      <li>Einstellungen wie Lautstärke, Zufallswiedergabe, Wiederholen und Sprache.</li>
     </ul>
     <p>Diese Daten werden <strong>nicht an uns übertragen</strong>; wir haben keinen Zugriff darauf. Die Speicherung ist für die von dir ausdrücklich gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten für muzic.eierman.cc in deinem Browser löschst.</p>
 
@@ -129,19 +129,121 @@
     </address>
       </div>
     </article>
+    <article class="legal-page legal-page-with-toc" lang="en">
+      <nav class="legal-toc" aria-label="Contents">
+        <div class="toc-title">Contents</div>
+        <ol>
+        <li><a href="#en-s1">1. Controller</a></li>
+        <li><a href="#en-s2">2. Hosting on GitHub Pages</a></li>
+        <li><a href="#en-s3">3. Cloudflare</a></li>
+        <li><a href="#en-s4">4. Storage in your browser</a></li>
+        <li><a href="#en-s5">5. Suggested sources</a></li>
+        <li><a href="#en-s6">6. Third-party sources</a></li>
+        <li><a href="#en-s7">7. Fonts</a></li>
+        <li><a href="#en-s8">8. Contact by email</a></li>
+        <li><a href="#en-s9">9. External links</a></li>
+        <li><a href="#en-s10">10. Your rights</a></li>
+        </ol>
+      </nav>
+      <div class="legal-content">
+    <h1>Privacy policy</h1>
+    <p class="updated">Last updated: December 2026</p>
+    <p><em>This is a translation for convenience. Only the German version is legally binding.</em></p>
+
+    <div class="box">
+      <p><strong>In short:</strong> Muzic has no accounts, sets no cookies of its own, shows no ads and uses no analytics or tracking services. Your sources, favorites and history stay in your browser. When you visit the website, only technically necessary access data is processed by our host GitHub, and by Cloudflare for resolving the domain name. When you add sources, your browser connects directly to their operators. For the three sources that Muzic suggests, that is us (section 5).</p>
+    </div>
+
+    <h2 id="en-s1">1. Controller</h2>
+    <address>
+      Felix Hahn<br>
+      Zu den Linden 10/1<br>
+      72379 Hechingen<br>
+      Germany<br>
+      Email: <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a>
+    </address>
+
+    <h2 id="en-s2">2. Hosting on GitHub Pages</h2>
+    <p>The website is served via GitHub Pages, a service of GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA. When you visit it, GitHub processes technically necessary access data, in particular your IP address, date and time, the requested file and browser and system information. According to GitHub, it logs this data to ensure the security and stability of the service.</p>
+    <p>The legal basis is Art. 6 (1) (f) GDPR; our legitimate interest lies in providing the website securely and reliably. For transfers to the USA, GitHub relies on the EU-U.S. Data Privacy Framework or EU standard contractual clauses. More information: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub's privacy statement</a>.</p>
+
+    <h2 id="en-s3">3. Cloudflare</h2>
+    <p>We use services of Cloudflare, Inc., 101 Townsend St., San Francisco, CA 94107, USA, for two purposes:</p>
+    <ul>
+      <li><strong>DNS:</strong> Cloudflare manages the name resolution of the domain eierman.cc, i.e. mapping muzic.eierman.cc to the server at GitHub. Requests to the website itself do <strong>not</strong> go through Cloudflare. For name resolution, Cloudflare receives the request of your DNS resolver (usually that of your internet provider), as a rule not your own IP address.</li>
+      <li><strong>Suggested sources:</strong> The three sources that Muzic suggests run on Cloudflare (Cloudflare Workers). What is processed there is described in section 5.</li>
+    </ul>
+    <p>The legal basis is Art. 6 (1) (f) GDPR; our legitimate interest lies in the reliable operation of the domain and the sources. Cloudflare is certified under the EU-U.S. Data Privacy Framework. More information: <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare's privacy policy</a>.</p>
+
+    <h2 id="en-s4">4. Storage in your browser</h2>
+    <p>Muzic stores the following data exclusively locally in your browser's storage (<code>localStorage</code>):</p>
+    <ul>
+      <li>the sources you add, including their order, active state and – if a source requires one – the password for that source,</li>
+      <li>the selected playback mode,</li>
+      <li>favorite songs, saved albums, playlists and artists,</li>
+      <li>your history and the current queue,</li>
+      <li>settings such as volume, shuffle, repeat and language.</li>
+    </ul>
+    <p>This data is <strong>not transmitted to us</strong>; we have no access to it. Storing it is strictly necessary for the functions you explicitly request (§ 25 (2) no. 2 TDDDG). You can delete the data at any time by deleting the site data for muzic.eierman.cc in your browser.</p>
+
+    <h2 id="en-s5">5. Suggested sources</h2>
+    <p>Under “Sources” and on the home page, Muzic suggests three sources that we run ourselves: Wikimedia Commons (<code>muzic-wikimedia.eierman.cc</code>), Musopen (<code>muzic-musopen.eierman.cc</code>) and Audius (<code>muzic-audius.eierman.cc</code>). They are only used if you add them to your sources with “Add”. You can remove them again at any time. We are responsible for these sources (section 1).</p>
+    <p><strong>What is processed:</strong> The sources run as Cloudflare Workers at Cloudflare (section 3). When you use them, your browser sends your search terms, the songs you open and the titles of songs that Muzic matches in the source (e.g. from your favorites) to these addresses. Cloudflare processes your IP address and technical connection data in the process. We do not store or evaluate these requests: the sources have no database, and request logs (Workers Logs, Logpush) are switched off. According to its own privacy policy, Cloudflare processes connection data for security and for aggregated statistics that do not identify individual persons. Cloudflare caches the catalogs' responses for up to one hour, without any reference to you.</p>
+    <p>The sources query the public catalogs of Wikimedia Commons (Wikimedia Foundation, Inc., San Francisco, USA) and Audius (Tiki Labs, Inc. d/b/a Audius, USA). Wikimedia Commons and Musopen both use the Wikimedia Commons catalog; the Musopen recordings are hosted there, and none of the sources queries other archives. These requests come from Cloudflare, not from your browser; your IP address is not passed on, but the search terms are.</p>
+    <p>Your browser, however, loads the music and images <strong>directly</strong> from these servers, which receive your IP address:</p>
+    <ul>
+      <li><strong>Wikimedia Commons and Musopen:</strong> audio files from <code>upload.wikimedia.org</code> (Wikimedia Foundation). These sources have no covers.</li>
+      <li><strong>Audius:</strong> audio via <code>api.audius.co</code>, which redirects to a storage server in the Audius network. Covers and artist images also come from such servers. Audius is a decentralized network: some of these servers (so-called nodes) are run by Audius itself, others by independent companies, e.g. under <code>*.figment.io</code> or <code>*.staked.cloud</code>. Audius decides which server responds.</li>
+    </ul>
+    <p>The <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener">Wikimedia Foundation privacy policy</a> and the <a href="https://audius.co/documents/PrivacyPolicy.pdf" target="_blank" rel="noopener">Audius privacy policy</a> apply.</p>
+    <p>The legal basis is Art. 6 (1) (b) GDPR (the source delivers the music you request) or Art. 6 (1) (f) GDPR for secure provision.</p>
+
+    <h2 id="en-s6">6. Third-party sources</h2>
+    <p>When you add and use another source, your browser connects <strong>directly to that source's server</strong>. Its operator receives in particular your IP address, browser information, your search terms, the songs, albums and artists you open and – if the source requires one – the password you entered.</p>
+    <p>The operators of the sources are themselves responsible for their data processing. We have no influence on it. You alone decide which sources you add. Information about the respective operator can be found under “Sources” via the “Contact” link, if the source provides one.</p>
+    <p>Cover and artist images are loaded from the addresses a source specifies (e.g. from Google servers for sources based on YouTube Music). Their providers also receive your IP address.</p>
+
+    <h2 id="en-s7">7. Fonts</h2>
+    <p>The font used (Open Sans) is part of the website and is loaded together with it from GitHub Pages. There is no connection to Google Fonts.</p>
+
+    <h2 id="en-s8">8. Contact by email</h2>
+    <p>If you write to us by email, we process your details (email address, content of the message) to answer your request. Emails to muzic@eierman.cc are received and stored for us by the service Resend (Plus Five Five, Inc., 2261 Market Street #5039, San Francisco, CA 94114, USA). Resend is certified under the EU-U.S. Data Privacy Framework; a data processing agreement is in place with Resend. More information: <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener">Resend's privacy policy</a>. The legal basis is Art. 6 (1) (f) GDPR; our legitimate interest lies in handling your request. The data is deleted as soon as it is no longer needed for this and no statutory retention obligations apply.</p>
+
+    <h2 id="en-s9">9. External links</h2>
+    <p>The website links to external pages, e.g. to the repository on GitHub. Only when you follow such a link does the respective provider process data about you. Its privacy policy applies.</p>
+
+    <h2 id="en-s10">10. Your rights</h2>
+    <p>You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and the right to object to processing based on Art. 6 (1) (f) GDPR (Art. 21). To exercise them, contact <a href="mailto:muzic@eierman.cc">muzic@eierman.cc</a>.</p>
+    <p>Apart from emails you write to us, we do not store any personal data about you ourselves, not even in the suggested sources. For data processed by GitHub and Cloudflare, we can usually only forward requests or refer to their procedures.</p>
+    <p>You also have the right to lodge a complaint with a data protection supervisory authority (Art. 77 GDPR). The competent authority is:</p>
+    <address>
+      Der Landesbeauftragte für den Datenschutz und die Informationsfreiheit Baden-Württemberg<br>
+      Heilbronner Straße 35<br>
+      70191 Stuttgart<br>
+      <a href="https://www.baden-wuerttemberg.datenschutz.de" target="_blank" rel="noopener">www.baden-wuerttemberg.datenschutz.de</a>
+    </address>
+      </div>
+    </article>
   </div>
 </main>
 
 <footer class="site-footer">
   <div class="fcols">
-    <div><h5>Musik</h5><ul><li><a href="./#/library/songs">Lieblingssongs</a></li><li><a href="./#/library/saved">Alben &amp; Playlists</a></li><li><a href="./#/library/artists">Künstler</a></li><li><a href="./#/library/history">Verlauf</a></li></ul></div>
-    <div><h5>Entdecken</h5><ul><li><a href="./">Startseite</a></li><li><a href="./#/sources">Quellen</a></li><li><a href="https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Eigene Quelle erstellen</a></li><li><a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Quellcode</a> <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">(MIT)</a></li></ul></div>
-    <div><h5>Über uns</h5><ul><li><a href="urheberrecht.html">Copyright</a></li><li><a href="impressum.html">Impressum</a></li><li><a href="datenschutz.html">Datenschutz</a></li></ul></div>
+    <div><h5>Music</h5><ul><li><a href="./#/library/songs">Favorite songs</a></li><li><a href="./#/library/saved">Albums &amp; playlists</a></li><li><a href="./#/library/artists">Artists</a></li><li><a href="./#/library/history">History</a></li></ul></div>
+    <div><h5>Discover</h5><ul><li><a href="./">Home</a></li><li><a href="./#/sources">Sources</a></li><li><a href="https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Create your own source</a></li><li><a href="https://github.com/eierman324/Muzic" target="_blank" rel="noopener">Source code</a> <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">(MIT)</a></li></ul></div>
+    <div><h5>About</h5><ul><li><a href="urheberrecht.html">Copyright</a></li><li><a href="impressum.html">Legal notice</a></li><li><a href="datenschutz.html">Privacy</a></li></ul></div>
+  </div>
+  <div class="langmenu" data-lang-menu>
+    <button class="langbtn" type="button" aria-haspopup="menu" aria-expanded="false"></button>
+    <div class="langpop" role="menu" hidden>
+      <button type="button" role="menuitemradio" data-lang="en" lang="en">English</button>
+      <button type="button" role="menuitemradio" data-lang="de" lang="de">Deutsch</button>
+    </div>
   </div>
   <p class="fnote">© 2026 Muzic</p>
 </footer>
 <script>
-// Menü (mobil), Suche per / oder Strg+K, aktiver Abschnitt im Inhaltsverzeichnis
+// Menu (mobile), search via / or Ctrl+K, active section in the table of contents
 (function () {
   var btn = document.getElementById("menuBtn"), m = document.getElementById("mnav");
   btn.onclick = function () { var o = m.classList.toggle("open"); btn.setAttribute("aria-expanded", o); };
@@ -149,19 +251,24 @@
     if (e.target.closest && e.target.closest("input, textarea")) return;
     if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) { e.preventDefault(); location.href = "./#/suche"; }
   });
-  var toc = document.querySelector(".legal-toc");
-  if (!toc || !("IntersectionObserver" in window)) return;
+  if (!document.querySelector(".legal-toc") || !("IntersectionObserver" in window)) return;
   var links = {};
-  toc.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+  document.querySelectorAll(".legal-toc a").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
   var io = new IntersectionObserver(function (es) {
     es.forEach(function (en) {
       if (!en.isIntersecting) return;
-      toc.querySelectorAll("a.active").forEach(function (a) { a.classList.remove("active"); });
+      document.querySelectorAll(".legal-toc a.active").forEach(function (a) { a.classList.remove("active"); });
       var a = links[en.target.id]; if (a) a.classList.add("active");
     });
   }, { rootMargin: "0px 0px -70% 0px" });
   document.querySelectorAll(".legal-content h2[id]").forEach(function (h) { io.observe(h); });
 })();
+</script>
+<script type="module">
+// The page holds a German and an English version: show the one matching the language
+import { lang, translateDom } from "./i18n.js";
+translateDom();
+document.querySelectorAll("main [lang]").forEach((el) => (el.hidden = el.lang !== lang));
 </script>
 </body>
 </html>

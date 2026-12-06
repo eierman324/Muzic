@@ -1,15 +1,15 @@
-//! Startet alle Repo-Quellen und prüft `/muzic.json`, eine Suche und den ersten Stream.
-//! `cargo run -p muzic-host --example repo [<id aus sources/> …]`
+//! Starts all repo sources and checks `/muzic.json`, a search and the first stream.
+//! `cargo run -p muzic-host --example repo [<id from sources/> …]`
 
 use muzic_host::{RepoOptions, RepoSource, Runtime, SOURCES, SourceDef};
 
 #[tokio::main]
 async fn main() {
-    let rt = Runtime::locate().expect("Laufzeit");
+    let rt = Runtime::locate().expect("runtime");
     println!("{rt:#?}");
     let kinds: Vec<&'static SourceDef> = {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        // Ordner-Quellen brauchen einen Ordner, die übrigen laufen ohne Einstellungen
+        // Folder sources need a folder, the others run without settings
         SOURCES.iter().filter(|s| if args.is_empty() { !s.folder } else { args.iter().any(|a| a == s.id) }).collect()
     };
     let http = reqwest::Client::builder().user_agent("Muzic/0.1 (repo example)").build().unwrap();
@@ -29,7 +29,7 @@ async fn main() {
                     };
                 }
                 println!(
-                    "{:<14} {} in {:?}: {} · {} Treffer · Audio {audio}",
+                    "{:<14} {} in {:?}: {} · {} hits · audio {audio}",
                     k.name,
                     s.local_url(),
                     t.elapsed(),
@@ -38,10 +38,10 @@ async fn main() {
                 );
                 running.push(s);
             }
-            Err(e) => println!("{:<14} FEHLER: {e}", k.name),
+            Err(e) => println!("{:<14} ERROR: {e}", k.name),
         }
     }
     for s in &mut running {
-        println!("{} läuft noch: {}", s.def().name, s.is_running());
+        println!("{} still running: {}", s.def().name, s.is_running());
     }
 }

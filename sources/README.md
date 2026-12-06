@@ -1,75 +1,77 @@
-# Quellen für Muzic
+**English** | [Deutsch](README.de.md)
 
-In diesem Ordner liegen **fertige Quellen zum Selbsthosten** – für alle, die eine Quelle betreiben möchten. Darunter steht, wie man eine eigene Quelle erstellt.
+# Sources for Muzic
 
-Eine Quelle ist ein kleiner Webdienst, der die [Muzic Source API](../docs/SOURCE-API.md) spricht. Die Website fragt ihn nach Suchergebnissen, Alben usw. und spielt die Audiodateien direkt von ihm ab. Welche Musik eine Quelle anbietet und woher sie kommt, entscheidet allein ihr Betreiber – **und er ist dafür verantwortlich**.
+This folder holds **ready-made sources to self-host**, for anyone who wants to run a source. Further down it explains how to build your own.
 
-## Eine Quelle betreiben
+A source is a small web service that speaks the [Muzic Source API](../docs/SOURCE-API.md). The website asks it for search results, albums and so on, and plays the audio files straight from it. Which music a source offers and where it comes from is up to its operator alone, **and the operator is responsible for it**.
 
-**Am einfachsten:** In der Muzic-Desktop-App unter „Quellen hosten“ startet jede Quelle hier mit einem Klick, ohne Docker, Rust oder Cloudflare-Konto. Ein Schalter macht sie über einen Cloudflare-Tunnel auch von unterwegs erreichbar, ein Passwort schützt sie. Bei „Eigene Musik“ wählst du dort direkt deinen Musikordner.
+## Running a source
 
-Von Hand:
+**Easiest:** in the Muzic desktop app, “Host sources” starts any source here with one click, no Docker, Rust or Cloudflare account needed. A switch makes it reachable on the go through a Cloudflare tunnel, a password protects it. For “My music” you pick your music folder right there.
 
-1. **Quelle wählen** (oder eine eigene erstellen, siehe unten)
+By hand:
 
-   | Quelle | Was drin ist | Läuft auf | |
+1. **Pick a source** (or build your own, see below)
+
+   | Source | What's in it | Runs on | |
    |---|---|---|---|
-   | [`commons/`](commons/) | Wikimedia Commons, nur gemeinfrei und CC0 | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
-   | [`musopen/`](musopen/) | Musopen, klassische Musik, gemeinfrei | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
-   | [`audius/`](audius/) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
-   | [`library/`](library/) | Deine eigenen Audiodateien aus einem Ordner (Tags werden gelesen) | nur lokal | |
-   | [`youtube-music/`](youtube-music/) | YouTube Music mit Startseite, Alben, Künstlern, Radio (yt-dlp + bgutil) | nur lokal (Docker) | |
+   | [`commons/`](commons/) | Wikimedia Commons, public domain and CC0 only | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
+   | [`musopen/`](musopen/) | Musopen, classical music, public domain | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
+   | [`audius/`](audius/) | Audius, current music by independent artists (not public domain) | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
+   | [`library/`](library/) | Your own audio files from a folder (tags are read) | local only | |
+   | [`youtube-music/`](youtube-music/) | YouTube Music with home page, albums, artists, radio (yt-dlp + bgutil) | local only (Docker) | |
 
-2. **Starten** (siehe README im jeweiligen Ordner)
-3. **HTTPS davor** (bei Cloudflare schon dabei) – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
-4. **In Muzic hinzufügen** – unter „Quellen“ die HTTPS-Adresse eintragen. Die Website prüft `/muzic.json` und zeigt an, ob alles passt.
+2. **Start it** (see the README in its folder)
+3. **Put HTTPS in front** (included on Cloudflare). Required, otherwise the browser blocks the source. Options: a reverse proxy with Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
+4. **Add it in Muzic**: enter the HTTPS address under “Sources”. The website checks `/muzic.json` and shows whether everything is fine.
 
-## Aufbau einer Quelle
+## How a source is built
 
-Jede Quelle ist **eine einzige Rust-Datei** (`<name>/<name>.rs`), und alle sind gleich aufgebaut:
+Every source is **a single Rust file** (`<name>/<name>.rs`), and they all share the same layout:
 
-1. `mod manifest` – Steckbrief: Name, Kurzname, Beschreibung, `FEATURES`, `FORMATS`, ob sie auf Cloudflare läuft, ob sie einen Ordner ausliefert (`FOLDER`, siehe unten), eigene Umgebungsvariablen, Port
-2. `mod catalog` – **der einzige Teil, der sich zwischen den Quellen unterscheidet:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`. Was eine Quelle nicht kann, liefert `Err(Error::unsupported())` und fehlt in `FEATURES`.
-3. `mod shared` – ab `// ==== SHARED ====` bis zum Ende, **in allen Dateien gleich:** HTTP-Typen, CORS, Router nach dem [Standard](../docs/SOURCE-API.md), Passwort und signierte Links, Cache, Abgleich (`same_track`), Lizenzfilter, Start als Cloudflare Worker (Wasm) oder lokaler Server
+1. `mod manifest`: profile with name, short name, description, `FEATURES`, `FORMATS`, whether it runs on Cloudflare, whether it serves a folder (`FOLDER`, see below), its own environment variables, port
+2. `mod catalog`: **the only part that differs between sources:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`. Whatever a source can't do returns `Err(Error::unsupported())` and is left out of `FEATURES`.
+3. `mod shared`: from `// ==== SHARED ====` to the end, **identical in every file:** HTTP types, CORS, router following the [standard](../docs/SOURCE-API.md), password and signed links, cache, matching (`same_track`), license filter, startup as a Cloudflare Worker (Wasm) or local server
 
-Daneben liegen nur die Dateien, die die Werkzeuge verlangen: `Cargo.toml`/`Cargo.lock`, bei Cloudflare-Quellen dazu `wrangler.toml` und `package.json` (für den Deploy-Button). Jeder Ordner ist eigenständig, weil der Deploy-Button nur diesen einen Ordner kopiert. Deshalb steht der gemeinsame Teil in jeder Datei; `node sources/sync-shared.mjs` kopiert ihn (und die Abhängigkeiten in der `Cargo.toml`) aus `commons/` in alle anderen, die CI prüft das mit `--check`.
+Next to it are only the files the tools require: `Cargo.toml`/`Cargo.lock`, plus `wrangler.toml` and `package.json` for Cloudflare sources (for the deploy button). Each folder stands on its own because the deploy button copies just that one folder. That's why the shared part is in every file; `node sources/sync-shared.mjs` copies it (and the dependencies in `Cargo.toml`) from `commons/` into all the others, and CI checks this with `--check`.
 
-Aus den Steckbriefen aller Quellen schreibt dasselbe Skript [`sources.json`](sources.json) (die Liste aller Quellen) und die Quellenliste der Desktop-App (`desktop/crates/muzic-host`). Die App bindet die Quellen als Rust-Crates ein und startet sie im eigenen Prozess. **Eine neue Quelle taucht also automatisch in der App auf**, sobald `node sources/sync-shared.mjs` gelaufen ist.
+From the profiles of all sources the same script writes [`sources.json`](sources.json) (the list of all sources) and the desktop app's source list (`desktop/crates/muzic-host`). The app includes the sources as Rust crates and runs them in its own process. **So a new source shows up in the app automatically** once `node sources/sync-shared.mjs` has run.
 
-### Quellen mit Ordner (`FOLDER`)
+### Sources with a folder (`FOLDER`)
 
-Liefert eine Quelle Dateien aus einem Ordner aus, den der Betreiber wählt, setzt sie im Steckbrief `FOLDER = true` und liest den Ordner aus der Umgebungsvariable `FOLDER`. Die Desktop-App zeigt für solche Quellen eine Ordnerauswahl und übergibt den Ordner beim Start. Eine `FOLDER`-Quelle kann nicht auf Cloudflare laufen (der gemeinsame Teil prüft das beim Kompilieren). Beispiel: [`library/`](library/).
+If a source serves files from a folder the operator picks, it sets `FOLDER = true` in its profile and reads the folder from the `FOLDER` environment variable. The desktop app shows a folder picker for such sources and passes the folder at startup. A `FOLDER` source can't run on Cloudflare (the shared part checks this at compile time). Example: [`library/`](library/).
 
-## Eine eigene Quelle erstellen
+## Building your own source
 
-1. Ordner `commons/` kopieren und Datei sowie Namen umbenennen (`commons.rs` → `meine.rs`, in `Cargo.toml`, `wrangler.toml` und `package.json`)
-2. `mod manifest` ausfüllen und `mod catalog` für deinen Katalog neu schreiben. Den `SHARED`-Teil nicht anfassen.
-3. `node sources/sync-shared.mjs` ausführen: trägt sie in `sources.json` und in die Desktop-App ein
-4. `cargo run` startet sie lokal unter `http://localhost:8787`, `cargo test` testet sie
-5. Läuft sie ohne Dateisystem und Unterprozesse, geht sie auch auf Cloudflare (`npm run deploy`, siehe [`commons/`](commons/)). Sonst `CLOUDFLARE = false` setzen.
+1. Copy the `commons/` folder and rename the file and the names (`commons.rs` → `mine.rs`, in `Cargo.toml`, `wrangler.toml` and `package.json`)
+2. Fill in `mod manifest` and rewrite `mod catalog` for your catalog. Don't touch the `SHARED` part.
+3. Run `node sources/sync-shared.mjs`: it adds the source to `sources.json` and to the desktop app
+4. `cargo run` starts it locally at `http://localhost:8787`, `cargo test` tests it
+5. If it runs without a file system and subprocesses, it also works on Cloudflare (`npm run deploy`, see [`commons/`](commons/)). Otherwise set `CLOUDFLARE = false`.
 
-Eine Quelle muss nicht in Rust geschrieben sein: Jeder Webdienst, der den Standard spricht, funktioniert. Die Checkliste:
+A source doesn't have to be written in Rust: any web service that speaks the standard works. The checklist:
 
-### Checkliste
+### Checklist
 
-- [ ] `GET /muzic.json` liefert `"muzic": 1`, einen Namen und `features` (mindestens `search`)
-- [ ] Jede Antwort hat `Access-Control-Allow-Origin: *`, `OPTIONS` antwortet mit `204`
-- [ ] `GET /search?q=…`, `GET /track/{id}` und `POST /stream/{id}` funktionieren
-- [ ] Die Audio-URL aus `/stream` ist HTTPS, braucht keine Header und kann Range-Anfragen (`206`)
-- [ ] Tracks haben `title`, `artists`, `duration` – sonst klappt der Abgleich mit anderen Quellen nicht
-- [ ] Optional, aber empfohlen: `isrc` mitschicken, `lookup` anbieten, `contact` mit Impressum
+- [ ] `GET /muzic.json` returns `"muzic": 1`, a name and `features` (at least `search`)
+- [ ] Every response has `Access-Control-Allow-Origin: *`, `OPTIONS` answers with `204`
+- [ ] `GET /search?q=…`, `GET /track/{id}` and `POST /stream/{id}` work
+- [ ] The audio URL from `/stream` is HTTPS, needs no headers and supports range requests (`206`)
+- [ ] Tracks have `title`, `artists`, `duration`, otherwise matching with other sources fails
+- [ ] Optional but recommended: send `isrc`, offer `lookup`, `contact` with a legal notice
 
-## Schnelltest mit curl
+## Quick test with curl
 
 ```bash
-Q=https://deine-quelle.example.org
+Q=https://your-source.example.org
 curl -s $Q/muzic.json
 curl -s -X OPTIONS -D - -o /dev/null $Q/search | grep -i allow-origin
 curl -s "$Q/search?q=test"
-curl -s -X POST $Q/stream/<id-aus-der-suche>
-curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-aus-stream>"   # erwartet 206
+curl -s -X POST $Q/stream/<id-from-search>
+curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-from-stream>"   # expects 206
 ```
 
-## Passwort
+## Password
 
-Soll nicht jeder deine Quelle nutzen, setze ein Passwort (`"auth": "password"` im Manifest). Der Player schickt es dann als `Authorization: Bearer …`. Die Audio-Links müssen dabei signiert und kurzlebig sein, weil ein `<audio>`-Element keine Header senden kann. Alle Quellen hier können das (`SOURCE_PASSWORD`).
+If not everyone should use your source, set a password (`"auth": "password"` in the manifest). The player then sends it as `Authorization: Bearer …`. The audio links must then be signed and short-lived, because an `<audio>` element can't send headers. All sources here support this (`SOURCE_PASSWORD`).

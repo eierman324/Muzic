@@ -13,7 +13,7 @@ repository = "https://github.com/eierman324/Muzic"
 # gpui-kit pins the exact GPUI snapshot it was built against.
 gpui-kit = "=0.12.0"
 
-# Kleine, schnelle Release-Binary mit wenig Speicherbedarf.
+# Small, fast release binary with a low memory footprint.
 [profile.release]
 opt-level = 3
 lto = "fat"
@@ -21,6 +21,6 @@ codegen-units = 1
 panic = "abort"
 strip = "symbols"
 
-# GPUI im Debug-Build optimiert, sonst ruckelt die UI beim Entwickeln.
+# Optimize GPUI in debug builds, otherwise the UI stutters during development.
 [profile.dev.package."gpui-pre"]
 opt-level = 3

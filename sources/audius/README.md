@@ -1,24 +1,26 @@
-# Quelle „Audius“
+**English** | [Deutsch](README.de.md)
+
+# Source “Audius”
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius)
 
-Aktuelle Musik unabhängiger Künstler (Hip-Hop, Elektro, Lo-Fi, Pop …) über die offene [Audius-API](https://docs.audius.org). Läuft als **Cloudflare Worker** oder lokal.
+Current music by independent artists (hip-hop, electronic, lo-fi, pop …) via the open [Audius API](https://docs.audius.org). Runs as a **Cloudflare Worker** or locally.
 
-- **Lizenz: nicht gemeinfrei.** Die Rechte bleiben bei den Künstlern. Audius bietet die API ausdrücklich für fremde Apps an. Gesperrte und kostenpflichtige Tracks filtert die Quelle heraus.
-- **Funktionen:** Suche, Startseite („Gerade angesagt“, „Neu entdecken“), Alben, Künstler, Abgleich (`lookup`)
-- **Format:** MP3. Die Stream-URL leitet zu einer kurzlebigen Speicher-Adresse weiter, das Audio läuft nie über den Worker.
+- **License: not public domain.** The artists keep their rights. Audius explicitly offers the API for third-party apps. The source filters out blocked and paid tracks.
+- **Features:** search, home page (“Trending now”, “Discover something new”), albums, artists, matching (`lookup`)
+- **Format:** MP3. The stream URL redirects to a short-lived storage address, the audio never goes through the Worker.
 
-## Selbst betreiben
+## Run it yourself
 
-### Mit einem Klick
+### With one click
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius)
 
-Der Button kopiert diesen Ordner in ein eigenes GitHub-Repo und veröffentlicht ihn als Worker in deinem Cloudflare-Konto. Der kostenlose Plan reicht (100.000 Anfragen pro Tag). Beim ersten Build installiert Cloudflare Rust, das dauert ein paar Minuten. Die Adresse (`https://muzic-audius.<konto>.workers.dev`) trägst du danach in Muzic unter „Quellen“ ein.
+The button copies this folder into a GitHub repo of your own and publishes it as a Worker in your Cloudflare account. The free plan is enough (100,000 requests per day). On the first build Cloudflare installs Rust, which takes a few minutes. Then add the address (`https://muzic-audius.<account>.workers.dev`) in Muzic under “Sources”.
 
-### Von Hand
+### By hand
 
-Braucht [Rust](https://rustup.rs) und Node.
+Needs [Rust](https://rustup.rs) and Node.
 
 ```bash
 cd sources/audius
@@ -27,20 +29,20 @@ npx wrangler login
 npm run deploy
 ```
 
-Lokal: `cargo run --release` startet die Quelle als normalen Server unter `http://localhost:8787` (ohne Cloudflare), `npx wrangler dev` als Worker.
+Locally: `cargo run --release` starts the source as a normal server at `http://localhost:8787` (without Cloudflare), `npx wrangler dev` as a Worker.
 
-### Einstellungen
+### Settings
 
-Im Cloudflare-Dashboard unter *Settings → Variables* (oder `[vars]` in `wrangler.toml`):
+In the Cloudflare dashboard under *Settings → Variables* (or `[vars]` in `wrangler.toml`):
 
-| Variable | Bedeutung |
+| Variable | Meaning |
 |---|---|
-| `SOURCE_NAME`, `SOURCE_SHORT` | Anzeigename und Kurzname (optional) |
-| `SOURCE_CONTACT` | Link zu Impressum/Kontakt des Betreibers |
-| `SOURCE_PASSWORD` | Passwort (als *Secret*), leer = offen |
+| `SOURCE_NAME`, `SOURCE_SHORT` | Display name and short name (optional) |
+| `SOURCE_CONTACT` | Link to the operator's legal notice/contact |
+| `SOURCE_PASSWORD` | Password (as a *secret*), empty = open |
 
-`[env.eierman]` in `wrangler.toml` ist die öffentliche Instanz unter `muzic-audius.eierman.cc`. Die GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) veröffentlicht sie bei jedem Push auf `main` (Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`).
+`[env.eierman]` in `wrangler.toml` is the public instance at `muzic-audius.eierman.cc`. The GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) publishes it on every push to `main` (secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 
 ## Code
 
-Die ganze Quelle steht in [`audius.rs`](./audius.rs), aufgebaut wie jede Quelle hier (siehe [Übersicht](../README.md#aufbau-einer-quelle)). Tests: `cargo test`.
+The whole source is in [`audius.rs`](./audius.rs), laid out like every source here (see [overview](../README.md#how-a-source-is-built)). Tests: `cargo test`.

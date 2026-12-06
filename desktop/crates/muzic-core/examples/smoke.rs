@@ -1,5 +1,5 @@
-//! Schneller Test gegen echte Quellen:
-//! `cargo run -p muzic-core --example smoke -- <quellen-url>... -- <suchbegriff>`
+//! Quick test against real sources:
+//! `cargo run -p muzic-core --example smoke -- <source-url>... -- <search-term>`
 
 use std::sync::Arc;
 
@@ -21,9 +21,9 @@ async fn main() {
     }
 
     let res = m.search(&query).await;
-    println!("\nSuche „{query}“: {} Quellen gefragt, {} Fehler", res.asked, res.errors.len());
+    println!("\nSearch “{query}”: {} sources asked, {} errors", res.asked, res.errors.len());
     for e in &res.errors {
-        println!("  Fehler: {e}");
+        println!("  Error: {e}");
     }
     let mut first = None;
     for sec in &res.value {
@@ -41,8 +41,8 @@ async fn main() {
 
     if let Some(mut song) = first {
         match m.resolve(&mut song, None, &[]).await {
-            Ok(s) => println!("\nStream für „{}“ von {}: {} ({:?} {:?})", song.title, s.src_name, s.url, s.codec, s.bitrate),
-            Err(e) => println!("\nStream-Fehler: {e}"),
+            Ok(s) => println!("\nStream for “{}” from {}: {} ({:?} {:?})", song.title, s.src_name, s.url, s.codec, s.bitrate),
+            Err(e) => println!("\nStream error: {e}"),
         }
     }
 }

@@ -1,7 +1,7 @@
 services:
   muzicstream:
     build: .
-    # Image wird lokal aus dem Repo gebaut, nie aus einer Registry gezogen
+    # The image is built locally from the repo, never pulled from a registry
     pull_policy: build
     container_name: muzicstream
     restart: unless-stopped
@@ -11,20 +11,20 @@ services:
       # Anzeigename im Player
       SOURCE_NAME: ${SOURCE_NAME:-YouTube Music}
       SOURCE_SHORT: ${SOURCE_SHORT:-}
-      # Optional: Passwort für die Quelle (leer = offen)
+      # Optional: password for the source (empty = open)
       SOURCE_PASSWORD: ${SOURCE_PASSWORD:-}
-      # Optional: feste öffentliche Adresse, sonst aus den Proxy-Headern ermittelt
+      # Optional: fixed public address, otherwise taken from the proxy headers
       PUBLIC_URL: ${PUBLIC_URL:-}
-      # Optional: fester Schlüssel für signierte Audio-Links (sonst neu bei jedem Start)
+      # Optional: fixed key for signed audio links (otherwise a new one on every start)
       SIGNING_SECRET: ${SIGNING_SECRET:-}
-      # Optional: Link zu Impressum/Kontakt
+      # Optional: link to legal notice/contact
       SOURCE_CONTACT: ${SOURCE_CONTACT:-}
     ports:
       - "39580:8080"
     depends_on:
       - bgutil
 
-  # Hilfsdienst für yt-dlp (bgutil-ytdlp-pot-provider)
+  # Helper service for yt-dlp (bgutil-ytdlp-pot-provider)
   bgutil:
     image: brainicism/bgutil-ytdlp-pot-provider:latest
     container_name: muzicstream-bgutil

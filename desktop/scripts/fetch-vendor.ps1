@@ -1,9 +1,9 @@
-# Lädt die Laufzeit-Dateien der Desktop-App nach desktop/vendor/ (nicht im Git):
-#   - libmpv-2.dll  (Wiedergabe, LGPL)  aus github.com/shinchiro/mpv-winbuild-cmake
-#   - cloudflared.exe (Quick Tunnel, Apache-2.0) aus github.com/cloudflare/cloudflared
-#   - deno.exe (MIT) für den bgutil-Server und yt-dlp (Quelle YouTube Music)
-#   - yt-dlp.exe (Unlicense) + bgutil-ytdlp-pot-provider (GPL-3.0) für YouTube Music
-# Versionen sind fest eingetragen, damit Builds reproduzierbar bleiben.
+# Downloads the desktop app's runtime files to desktop/vendor/ (not in Git):
+#   - libmpv-2.dll  (playback, LGPL)  from github.com/shinchiro/mpv-winbuild-cmake
+#   - cloudflared.exe (Quick Tunnel, Apache-2.0) from github.com/cloudflare/cloudflared
+#   - deno.exe (MIT) for the bgutil server and yt-dlp (YouTube Music source)
+#   - yt-dlp.exe (Unlicense) + bgutil-ytdlp-pot-provider (GPL-3.0) for YouTube Music
+# Versions are pinned so builds stay reproducible.
 
 $ErrorActionPreference = 'Stop'
 $MpvTag = '20261204'
@@ -21,36 +21,36 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 
 if (-not (Test-Path (Join-Path $vendor 'libmpv-2.dll'))) {
     $archive = Join-Path $tmp $MpvAsset
-    Write-Host "Lade $MpvAsset ..."
+    Write-Host "Downloading $MpvAsset ..."
     Invoke-WebRequest "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$MpvTag/$MpvAsset" -OutFile $archive -UseBasicParsing
     $extract = Join-Path $tmp 'mpv'
     New-Item -ItemType Directory -Force $extract | Out-Null
     tar -xf $archive -C $extract
-    if ($LASTEXITCODE -ne 0) { throw "Entpacken von $MpvAsset fehlgeschlagen (tar ohne 7z-Unterstützung?)" }
+    if ($LASTEXITCODE -ne 0) { throw "Extracting $MpvAsset failed (tar without 7z support?)" }
     $dll = Get-ChildItem $extract -Recurse -Filter 'libmpv-2.dll' | Select-Object -First 1
-    if (-not $dll) { throw 'libmpv-2.dll nicht im Archiv gefunden' }
+    if (-not $dll) { throw 'libmpv-2.dll not found in the archive' }
     Copy-Item $dll.FullName $vendor
-    Write-Host 'libmpv-2.dll bereit'
+    Write-Host 'libmpv-2.dll ready'
 }
 
 if (-not (Test-Path (Join-Path $vendor 'cloudflared.exe'))) {
-    Write-Host "Lade cloudflared $CloudflaredTag ..."
+    Write-Host "Downloading cloudflared $CloudflaredTag ..."
     Invoke-WebRequest "https://github.com/cloudflare/cloudflared/releases/download/$CloudflaredTag/cloudflared-windows-amd64.exe" -OutFile (Join-Path $vendor 'cloudflared.exe') -UseBasicParsing
-    Write-Host 'cloudflared.exe bereit'
+    Write-Host 'cloudflared.exe ready'
 }
 
-# Quellen aus dem Repo (sources/) per One-Click: YouTube Music braucht Deno für bgutil und yt-dlp.
+# One-click repo sources (sources/): YouTube Music needs Deno for bgutil and yt-dlp.
 if (-not (Test-Path (Join-Path $vendor 'deno.exe'))) {
-    Write-Host "Lade Deno $DenoTag ..."
+    Write-Host "Downloading Deno $DenoTag ..."
     $zip = Join-Path $tmp 'deno.zip'
     Invoke-WebRequest "https://github.com/denoland/deno/releases/download/$DenoTag/deno-x86_64-pc-windows-msvc.zip" -OutFile $zip -UseBasicParsing
     Expand-Archive $zip -DestinationPath $vendor -Force
-    Write-Host 'deno.exe bereit'
+    Write-Host 'deno.exe ready'
 }
 
-# YouTube Music: yt-dlp + bgutil (PO-Token). Das Plugin liegt im Plugin-Ordner neben yt-dlp.
+# YouTube Music: yt-dlp + bgutil (PO token). The plugin lives in the plugin folder next to yt-dlp.
 if (-not (Test-Path (Join-Path $vendor 'yt-dlp.exe'))) {
-    Write-Host "Lade yt-dlp $YtDlpTag ..."
+    Write-Host "Downloading yt-dlp $YtDlpTag ..."
     Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$YtDlpTag/yt-dlp.exe" -OutFile (Join-Path $vendor 'yt-dlp.exe') -UseBasicParsing
 }
 $plugins = Join-Path $vendor 'yt-dlp-plugins'
@@ -60,22 +60,22 @@ if (-not (Test-Path (Join-Path $plugins 'bgutil-ytdlp-pot-provider.zip'))) {
 }
 $bgutil = Join-Path $vendor 'bgutil'
 if (-not (Test-Path (Join-Path $bgutil 'node_modules\.deno-ready'))) {
-    Write-Host "Lade bgutil-Server $BgutilTag ..."
+    Write-Host "Downloading bgutil server $BgutilTag ..."
     $tgz = Join-Path $tmp 'bgutil.tar.gz'
     Invoke-WebRequest "https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/$BgutilTag.tar.gz" -OutFile $tgz -UseBasicParsing
     tar -xzf $tgz -C $tmp
     if (Test-Path $bgutil) { Remove-Item -Recurse -Force $bgutil }
     Move-Item (Join-Path $tmp "bgutil-ytdlp-pot-provider-$BgutilTag\server") $bgutil
     Push-Location $bgutil
-    # Deno schreibt Fortschritt nach stderr, das ist kein Fehler
+    # Deno writes progress to stderr, that is not an error
     $ErrorActionPreference = 'Continue'
     & (Join-Path $vendor 'deno.exe') install --allow-scripts=npm:canvas --frozen 2>&1 | Out-Null
     $ok = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     Pop-Location
-    if ($ok -ne 0) { throw 'deno install für bgutil fehlgeschlagen' }
+    if ($ok -ne 0) { throw 'deno install for bgutil failed' }
     New-Item -ItemType File (Join-Path $bgutil 'node_modules\.deno-ready') | Out-Null
-    Write-Host 'bgutil-Server bereit'
+    Write-Host 'bgutil server ready'
 }
 
 Remove-Item -Recurse -Force $tmp

@@ -1,6 +1,7 @@
-// Kein Konsolenfenster im Release-Build unter Windows.
+// No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod i18n;
 mod repo;
 mod rt;
 mod state;
@@ -17,7 +18,7 @@ fn main() {
     let core = match Muzic::open_default() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Muzic konnte seinen Speicher nicht öffnen: {e}");
+            eprintln!("Muzic could not open its storage: {e}");
             std::process::exit(1);
         }
     };
@@ -28,7 +29,7 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             Theme::change(ThemeMode::Dark, None, cx);
-            // Fast schwarzer Rahmen, leicht hellere Inhaltsfläche, Muzic-Rot als Akzent
+            // Near-black frame, slightly lighter content area, Muzic red as accent
             Theme::update(cx, |t| {
                 t.background = ui::PANEL.into();
                 t.sidebar = ui::BG.into();
@@ -71,7 +72,7 @@ fn main() {
                 KeyBinding::new("escape", GoBack, Some("Muzic && !Input")),
             ]);
 
-            // Eigene Titelleiste (wie Spotify/Riff), Fenstersteuerung zeichnet gpui-component
+            // Custom title bar; gpui-component draws the window controls
             let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -80,7 +81,7 @@ fn main() {
             };
             let core = core.clone();
             gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| MuzicApp::new(core, window, cx)))
-                .expect("Fenster konnte nicht geöffnet werden");
+                .expect("could not open the window");
             cx.activate(true);
         });
 }

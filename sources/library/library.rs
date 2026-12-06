@@ -1,4 +1,4 @@
-//! Muzic source "Eigene Musik": the audio files in a folder.
+//! Muzic source "My music": the audio files in a folder.
 //! Runs on: locally only (desktop app, `cargo run`, any server). Not on Cloudflare: a Worker has no file system.
 //! Standard: docs/SOURCE-API.md. Audio files and covers are served by this source, with Range support.
 //!
@@ -9,9 +9,9 @@
 // ==== 1. MANIFEST ====
 
 pub mod manifest {
-    pub const NAME: &str = "Eigene Musik";
-    pub const SHORT: &str = "MEINE";
-    pub const DESCRIPTION: &str = "Deine eigenen Audiodateien aus einem Ordner, mit Titeln, Alben und Covern aus den Tags.";
+    pub const NAME: &str = "My music";
+    pub const SHORT: &str = "MINE";
+    pub const DESCRIPTION: &str = "Your own audio files from a folder, with titles, albums and covers from the tags.";
     pub const FEATURES: &[&str] = &["search", "home", "album", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[];
@@ -197,7 +197,7 @@ pub mod catalog {
                         t.title = title.trim().to_string();
                     }
                 }
-                None => t.artists = vec!["Unbekannt".to_string()],
+                None => t.artists = vec!["Unknown".to_string()],
             }
         }
         if let Some(dir) = path.parent() {
@@ -225,7 +225,7 @@ pub mod catalog {
         let key = |t: &Track| (t.album.clone().unwrap_or_else(|| "\u{10FFFF}".into()), t.disc_no.unwrap_or(1), t.track_no.unwrap_or(u32::MAX), t.title.clone());
         tracks.sort_by_cached_key(key);
         let name = root.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        Library { root: root.to_path_buf(), info: json!({ "description": format!("Ordner „{name}“") }), tracks, scanned: now() }
+        Library { root: root.to_path_buf(), info: json!({ "description": format!("Folder “{name}”") }), tracks, scanned: now() }
     }
 
     /// The library of the current folder, scanned again after `RESCAN_SECS`.
@@ -413,11 +413,11 @@ pub mod catalog {
         let mut sections = Vec::new();
         let recent: Vec<Value> = recent.into_iter().take(20).map(|t| to_track(cx, t)).collect();
         if !recent.is_empty() {
-            sections.push(json!({ "title": "Zuletzt hinzugefügt", "items": recent }));
+            sections.push(json!({ "title": "Recently added", "items": recent }));
         }
         let albums: Vec<Value> = album_cards(cx, lib.tracks.iter()).into_iter().take(30).collect();
         if !albums.is_empty() {
-            sections.push(json!({ "title": "Deine Alben", "items": albums }));
+            sections.push(json!({ "title": "Your albums", "items": albums }));
         }
         Ok(Value::Array(sections))
     }
@@ -492,13 +492,13 @@ pub mod catalog {
             std::fs::write(dir.0.join("music/a.mp3"), b"0123456789").unwrap();
             std::fs::write(
                 dir.0.join("library.json"),
-                r#"{ "name": "Test", "tracks": [ { "title": "Erster Song", "artists": ["Band"], "album": "Demo", "duration": 214, "file": "music/a.mp3" } ] }"#,
+                r#"{ "name": "Test", "tracks": [ { "title": "First song", "artists": ["Band"], "album": "Demo", "duration": 214, "file": "music/a.mp3" } ] }"#,
             )
             .unwrap();
             let env = dir.env();
             let req = Req { origin: "http://localhost:8090".into(), ..Default::default() };
             let cx = Ctx { env: &env, req: &req };
-            let r = search(&cx, "erster").await.unwrap();
+            let r = search(&cx, "first").await.unwrap();
             assert_eq!(r["tracks"][0]["id"], "1");
             assert_eq!(r["albums"][0]["id"], "demo-band");
             let s = stream(&cx, "1", 0).await.unwrap();
@@ -1107,14 +1107,14 @@ pub mod shared {
         let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
-            "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{name} – Muzic-Quelle</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>{name} – Muzic source</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
 main{{max-width:560px;padding:32px;background:#243650;border-radius:13.5px;margin:16px}}h1{{color:#f0484e;font-size:24px;margin:0 0 8px}}\
 code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}}p{{color:#c8d2df}}</style></head>\
-<body><main><h1>{name}</h1><p>Das ist eine <b>Muzic-Quelle</b>, keine Website zum Ansehen.</p>\
-<p>Füge diese Adresse in Muzic unter „Quellen“ hinzu:</p><p><code>{}</code></p>{}</main></body></html>",
+<body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
+<p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
-            if cx.password().is_some() { "<p>Diese Quelle ist mit einem Passwort geschützt.</p>" } else { "" }
+            if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
         )
     }
 

@@ -5,9 +5,9 @@
 // ==== 1. MANIFEST ====
 
 pub mod manifest {
-    pub const NAME: &str = "Wikimedia Commons (gemeinfrei)";
+    pub const NAME: &str = "Wikimedia Commons (public domain)";
     pub const SHORT: &str = "WIKI";
-    pub const DESCRIPTION: &str = "Gemeinfreie und CC0-Aufnahmen von Wikimedia Commons: Klassik, Volkslieder, historische Aufnahmen.";
+    pub const DESCRIPTION: &str = "Public domain and CC0 recordings from Wikimedia Commons: classical music, folk songs, historical recordings.";
     pub const FEATURES: &[&str] = &["search", "home", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[("flac", None), ("vorbis", None), ("mp3", None)];
@@ -32,7 +32,7 @@ pub mod catalog {
     const MIN_SECONDS: f64 = 30.0;
     /// Music only (no speeches, animal sounds …); Musopen has its own source.
     const FILTER: &str = "-deepcat:Musopen deepcat:\"Audio files of music\"";
-    const HOME_TITLE: &str = "Zufällig aus dem Archiv";
+    const HOME_TITLE: &str = "Random from the archive";
     /// Structured data: status public domain or license CC0, so enough is left after the license filter.
     const HOME_QUERY: &str = "filetype:audio -deepcat:Musopen deepcat:\"Audio files of music\" haswbstatement:P6216=Q19652|P275=Q6938433";
     const HOME_LIMIT: u32 = 50;
@@ -64,7 +64,7 @@ pub mod catalog {
         }
         let first: String = chars[..end].iter().collect();
         let name: String = first.strip_suffix('.').unwrap_or(&first).chars().take(80).collect();
-        if name.is_empty() { "Unbekannt".into() } else { name }
+        if name.is_empty() { "Unknown".into() } else { name }
     }
 
     fn kbps(bits: f64, secs: f64) -> Option<u64> {
@@ -198,7 +198,7 @@ pub mod catalog {
         fn artist_name_keeps_first_sentence() {
             assert_eq!(artist_name("Frédéric Chopin. Performed by X."), "Frédéric Chopin");
             assert_eq!(artist_name("<a href=\"x\">J. S. Bach</a>"), "J. S. Bach");
-            assert_eq!(artist_name(""), "Unbekannt");
+            assert_eq!(artist_name(""), "Unknown");
         }
 
         #[test]
@@ -788,14 +788,14 @@ pub mod shared {
         let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
-            "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{name} – Muzic-Quelle</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>{name} – Muzic source</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
 main{{max-width:560px;padding:32px;background:#243650;border-radius:13.5px;margin:16px}}h1{{color:#f0484e;font-size:24px;margin:0 0 8px}}\
 code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}}p{{color:#c8d2df}}</style></head>\
-<body><main><h1>{name}</h1><p>Das ist eine <b>Muzic-Quelle</b>, keine Website zum Ansehen.</p>\
-<p>Füge diese Adresse in Muzic unter „Quellen“ hinzu:</p><p><code>{}</code></p>{}</main></body></html>",
+<body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
+<p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
-            if cx.password().is_some() { "<p>Diese Quelle ist mit einem Passwort geschützt.</p>" } else { "" }
+            if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
         )
     }
 

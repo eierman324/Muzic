@@ -1,8 +1,8 @@
-//! Quellen verwalten und abfragen – Port von `web/sources.js`.
+//! Manage and query sources – port of `web/sources.js`.
 //!
-//! Alle Antworten werden in das interne Format (`model`) umgewandelt und bei
-//! mehreren Quellen zusammengeführt (doppelte Songs werden ein Eintrag mit
-//! mehreren Fundstellen = `alts`).
+//! All responses are converted to the internal format (`model`) and merged
+//! across sources (duplicate songs become one entry with several
+//! locations = `alts`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
@@ -22,7 +22,7 @@ use crate::Error;
 const KEY_SOURCES: &str = "sources";
 const KEY_MODE: &str = "sourceMode";
 
-/// Zentrale Schnittstelle zu allen Quellen. Billig zu klonen.
+/// Central interface to all sources. Cheap to clone.
 #[derive(Clone)]
 pub struct Muzic {
     inner: Arc<Inner>,
@@ -34,7 +34,7 @@ struct Inner {
     sources: RwLock<Vec<SourceConfig>>,
     mode: RwLock<Mode>,
     status: RwLock<HashMap<String, SourceStatus>>,
-    /// `quelle|bucket|dauer|id` → Fundstelle oder `None` (= sicher nicht vorhanden)
+    /// `source|bucket|duration|id` → location or `None` (= definitely not available)
     lookup: Mutex<HashMap<String, Option<Alt>>>,
     changed: watch::Sender<u64>,
 }
@@ -43,18 +43,18 @@ fn enc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")
 }
 
-/// Prüft und vereinheitlicht eine eingegebene Quellen-Adresse.
-/// Anders als im Browser sind auch `http://`-Quellen erlaubt (z. B. im Heimnetz).
+/// Validates and normalizes a source address entered by the user.
+/// Unlike in the browser, `http://` sources are allowed too (e.g. on the home network).
 pub fn normalize_url(input: &str) -> Result<String, Error> {
     let s = input.trim();
     if s.is_empty() {
-        return Err(Error::Invalid("Bitte eine Adresse eingeben".into()));
+        return Err(Error::Invalid("Please enter an address".into()));
     }
     let lower = s.to_ascii_lowercase();
     let with_scheme = if lower.starts_with("http://") || lower.starts_with("https://") { s.to_string() } else { format!("https://{s}") };
-    let mut u = url::Url::parse(&with_scheme).map_err(|_| Error::Invalid("Ungültige Adresse".into()))?;
+    let mut u = url::Url::parse(&with_scheme).map_err(|_| Error::Invalid("Invalid address".into()))?;
     if u.host_str().is_none_or(|h| h.ends_with(".onion")) {
-        return Err(Error::Invalid(".onion-Quellen werden nicht unterstützt".into()));
+        return Err(Error::Invalid(".onion sources are not supported".into()));
     }
     if !u.path().ends_with('/') {
         let p = format!("{}/", u.path());
@@ -93,7 +93,7 @@ fn quality_score(f: &Format) -> f64 {
     }
 }
 
-/// Führt Songs aus mehreren Quellen zusammen (Reihenfolge = Rangfolge der Quellen).
+/// Merges songs from several sources (order = source ranking).
 pub fn merge_tracks(tracks: impl IntoIterator<Item = Song>) -> Vec<Song> {
     let mut out: Vec<Song> = Vec::new();
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
@@ -125,7 +125,7 @@ pub fn merge_tracks(tracks: impl IntoIterator<Item = Song>) -> Vec<Song> {
     out
 }
 
-/// Alben/Künstler aus mehreren Quellen: Doppelte (gleicher Typ, Titel, erster Untertitel) entfernen.
+/// Albums/artists from several sources: drop duplicates (same type, title, first subtitle part).
 fn merge_cards(items: Vec<Card>) -> Vec<Card> {
     let mut seen = HashSet::new();
     items
@@ -147,7 +147,7 @@ fn lookup_key(src: &str, t: &Song) -> String {
     )
 }
 
-/// Ergebnis einer Abfrage über alle Quellen: Fehler werden gesammelt statt abzubrechen.
+/// Result of a query across all sources: errors are collected instead of aborting.
 #[derive(Debug, Default)]
 pub struct Fanout<T> {
     pub value: T,
@@ -156,9 +156,9 @@ pub struct Fanout<T> {
 }
 
 impl Muzic {
-    /// Mit Speicher im Standard-Datenordner.
+    /// With storage in the default data folder.
     pub fn open_default() -> Result<Muzic, Error> {
-        let dir = Store::default_dir().ok_or_else(|| Error::Store("Kein Datenordner gefunden".into()))?;
+        let dir = Store::default_dir().ok_or_else(|| Error::Store("No data folder found".into()))?;
         Ok(Muzic::new(Arc::new(Store::open(&dir.join("muzic.db"))?)))
     }
 
@@ -168,7 +168,7 @@ impl Muzic {
             .connect_timeout(Duration::from_secs(8))
             .pool_idle_timeout(Duration::from_secs(30))
             .build()
-            .expect("HTTP-Client");
+            .expect("HTTP client");
         let sources: Vec<SourceConfig> = store.get(KEY_SOURCES).unwrap_or_default();
         let mode: Mode = store.get(KEY_MODE).unwrap_or_default();
         let (changed, _) = watch::channel(0);
@@ -193,7 +193,7 @@ impl Muzic {
         &self.inner.http
     }
 
-    /// Meldet jede Änderung an Quellen oder Modus.
+    /// Reports every change to sources or mode.
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.inner.changed.subscribe()
     }
@@ -205,12 +205,12 @@ impl Muzic {
     fn save(&self) {
         let list = self.all();
         if let Err(e) = self.inner.store.set(KEY_SOURCES, &list) {
-            eprintln!("Quellen speichern fehlgeschlagen: {e}");
+            eprintln!("Saving sources failed: {e}");
         }
         self.notify();
     }
 
-    // ---------- Zustand ----------
+    // ---------- State ----------
 
     pub fn all(&self) -> Vec<SourceConfig> {
         self.inner.sources.read().unwrap().clone()
@@ -258,7 +258,7 @@ impl Muzic {
     ) -> Result<T, Error> {
         let url = url::Url::parse(&src.url)
             .and_then(|b| b.join(path.trim_start_matches('/')))
-            .map_err(|_| Error::source(src, 0, "ungültige Adresse"))?;
+            .map_err(|_| Error::source(src, 0, "invalid address"))?;
         let mut req = self.inner.http.request(method, url).timeout(timeout);
         if let Some(pw) = src.password.as_deref().filter(|p| !p.is_empty()) {
             req = req.bearer_auth(pw);
@@ -267,10 +267,10 @@ impl Muzic {
             req = req.json(&b);
         }
         let resp = req.send().await.map_err(|e| {
-            Error::source(src, 0, if e.is_timeout() { "Zeitüberschreitung" } else { "nicht erreichbar" })
+            Error::source(src, 0, if e.is_timeout() { "timed out" } else { "unreachable" })
         })?;
         let status = resp.status();
-        let bytes = resp.bytes().await.map_err(|_| Error::source(src, status.as_u16(), "Antwort abgebrochen"))?;
+        let bytes = resp.bytes().await.map_err(|_| Error::source(src, status.as_u16(), "response interrupted"))?;
         if !status.is_success() {
             let msg = serde_json::from_slice::<ErrorBody>(&bytes)
                 .ok()
@@ -278,16 +278,16 @@ impl Muzic {
                 .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
             return Err(Error::source(src, status.as_u16(), &msg));
         }
-        serde_json::from_slice(&bytes).map_err(|_| Error::source(src, status.as_u16(), "ungültige Antwort"))
+        serde_json::from_slice(&bytes).map_err(|_| Error::source(src, status.as_u16(), "invalid response"))
     }
 
     async fn get<T: DeserializeOwned>(&self, src: &SourceConfig, path: &str, timeout: Duration) -> Result<T, Error> {
         self.call(src, path, Method::GET, None, timeout).await
     }
 
-    // ---------- Quellen verwalten ----------
+    // ---------- Managing sources ----------
 
-    /// Lädt das Manifest einer Adresse und prüft, ob dort eine Muzic-Quelle antwortet.
+    /// Loads the manifest at an address and checks whether a Muzic source answers there.
     pub async fn inspect(&self, url: &str) -> Result<(String, Manifest), Error> {
         let u = normalize_url(url)?;
         let resp = self
@@ -297,27 +297,27 @@ impl Muzic {
             .timeout(Duration::from_secs(10))
             .send()
             .await
-            .map_err(|_| Error::Invalid("Unter dieser Adresse antwortet keine Muzic-Quelle".into()))?;
+            .map_err(|_| Error::Invalid("No Muzic source answers at this address".into()))?;
         let m: Manifest = resp
             .json()
             .await
-            .map_err(|_| Error::Invalid("Das ist keine Muzic-Quelle (muzic.json fehlt oder ist ungültig)".into()))?;
+            .map_err(|_| Error::Invalid("This is not a Muzic source (muzic.json is missing or invalid)".into()))?;
         match m.version() {
             Some(1) => {}
-            Some(v) => return Err(Error::Invalid(format!("Quelle nutzt Version {v}, unterstützt wird 1"))),
-            None => return Err(Error::Invalid("Das ist keine Muzic-Quelle (muzic.json fehlt oder ist ungültig)".into())),
+            Some(v) => return Err(Error::Invalid(format!("Source uses version {v}, only 1 is supported"))),
+            None => return Err(Error::Invalid("This is not a Muzic source (muzic.json is missing or invalid)".into())),
         }
         if !m.features.iter().any(|f| f == "search") {
-            return Err(Error::Invalid("Die Quelle bietet keine Suche an".into()));
+            return Err(Error::Invalid("The source does not offer search".into()));
         }
         Ok((u, m))
     }
 
-    /// Fügt eine Quelle hinzu. Braucht sie ein Passwort und fehlt es, kommt `Error::NeedsPassword`.
+    /// Adds a source. If it needs a password and none is given, returns `Error::NeedsPassword`.
     pub async fn add(&self, url: &str, password: Option<&str>) -> Result<SourceConfig, Error> {
         let (u, m) = self.inspect(url).await?;
         if self.all().iter().any(|s| s.url == u) {
-            return Err(Error::Invalid("Diese Quelle ist schon hinzugefügt".into()));
+            return Err(Error::Invalid("This source has already been added".into()));
         }
         let host = url::Url::parse(&u).ok().and_then(|x| x.host_str().map(str::to_string)).unwrap_or_default();
         let password = password.map(str::to_string).filter(|p| !p.is_empty());
@@ -336,10 +336,10 @@ impl Muzic {
         };
         if src.auth == Auth::Password {
             if src.password.is_none() {
-                return Err(Error::NeedsPassword("Diese Quelle braucht ein Passwort".into()));
+                return Err(Error::NeedsPassword("This source needs a password".into()));
             }
             if let Err(Error::Source { status: 401, .. }) = self.get::<serde_json::Value>(&src, "search?q=test", Duration::from_secs(10)).await {
-                return Err(Error::NeedsPassword("Passwort falsch".into()));
+                return Err(Error::NeedsPassword("Wrong password".into()));
             }
         }
         self.inner.sources.write().unwrap().push(src.clone());
@@ -352,7 +352,7 @@ impl Muzic {
         self.save();
     }
 
-    /// Ändert eine Quelle (z. B. aktivieren, Passwort, Name).
+    /// Changes a source (e.g. enable, password, name).
     pub fn update(&self, id: &str, f: impl FnOnce(&mut SourceConfig)) {
         if let Some(s) = self.inner.sources.write().unwrap().iter_mut().find(|s| s.id == id) {
             f(s);
@@ -360,7 +360,7 @@ impl Muzic {
         self.save();
     }
 
-    /// Neue Reihenfolge nach Liste von IDs (Drag & Drop).
+    /// New order from a list of IDs (drag & drop).
     pub fn reorder(&self, ids: &[String]) {
         let pos: HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
         self.inner.sources.write().unwrap().sort_by_key(|s| pos.get(s.id.as_str()).copied().unwrap_or(usize::MAX));
@@ -378,7 +378,7 @@ impl Muzic {
         self.save();
     }
 
-    /// Lädt das Manifest neu. `true`, wenn sich etwas geändert hat.
+    /// Reloads the manifest. `true` if something changed.
     pub async fn refresh_manifest(&self, id: &str) -> bool {
         let Some(src) = self.by_id(id) else { return false };
         let Ok(m) = self.get::<Manifest>(&src, "muzic.json", Duration::from_secs(10)).await else { return false };
@@ -406,7 +406,7 @@ impl Muzic {
         changed
     }
 
-    /// Prüft Erreichbarkeit und Passwort, misst die Antwortzeit.
+    /// Checks reachability and password, measures the response time.
     pub async fn check(&self, id: &str) -> Option<SourceStatus> {
         let src = self.by_id(id)?;
         let t0 = Instant::now();
@@ -416,7 +416,7 @@ impl Muzic {
         );
         let st = match res {
             Ok(_) => SourceStatus::Ok { ms: t0.elapsed().as_millis() as u64 },
-            Err(Error::Source { status: 401, .. }) => SourceStatus::Failed("Passwort falsch".into()),
+            Err(Error::Source { status: 401, .. }) => SourceStatus::Failed("Wrong password".into()),
             Err(Error::Source { message, .. }) => SourceStatus::Failed(message),
             Err(e) => SourceStatus::Failed(e.to_string()),
         };
@@ -425,9 +425,9 @@ impl Muzic {
         Some(st)
     }
 
-    // ---------- Daten für die Seiten ----------
+    // ---------- Data for the pages ----------
 
-    /// Alle aktiven Quellen mit `feature` parallel abfragen.
+    /// Query all active sources with `feature` in parallel.
     async fn fanout<T, F, Fut>(&self, feature: &str, f: F) -> (Vec<(SourceConfig, T)>, Vec<Error>, usize)
     where
         F: Fn(SourceConfig) -> Fut,
@@ -495,7 +495,7 @@ impl Muzic {
         if !tracks.is_empty() {
             sections.push(Section { title: "Songs".into(), layout: Layout::List, items: tracks.into_iter().map(Item::Song).collect(), src: None });
         }
-        for (title, list) in [("Künstler", artists), ("Alben", albums), ("Playlists", playlists)] {
+        for (title, list) in [("Artists", artists), ("Albums", albums), ("Playlists", playlists)] {
             if !list.is_empty() {
                 sections.push(Section { title: title.into(), layout: Layout::Carousel, items: list.into_iter().map(Item::Card).collect(), src: None });
             }
@@ -503,7 +503,7 @@ impl Muzic {
         Fanout { value: sections, errors, asked }
     }
 
-    /// Suchvorschläge der ersten aktiven Quelle, die das kann.
+    /// Search suggestions from the first active source that supports them.
     pub async fn suggest(&self, q: &str) -> Vec<String> {
         let Some(src) = self.active().into_iter().find(|s| s.has("suggest")) else { return Vec::new() };
         self.get::<SuggestResponse>(&src, &format!("suggest?q={}", enc(q)), Duration::from_secs(4))
@@ -513,22 +513,22 @@ impl Muzic {
     }
 
     pub async fn browse(&self, r: &Ref) -> Result<BrowsePage, Error> {
-        let src = self.by_id(&r.src).ok_or_else(|| Error::Invalid("Diese Quelle ist nicht mehr hinzugefügt".into()))?;
+        let src = self.by_id(&r.src).ok_or_else(|| Error::Invalid("This source is no longer added".into()))?;
         if !src.enabled {
-            return Err(Error::Invalid(format!("Die Quelle „{}“ ist deaktiviert", src.name)));
+            return Err(Error::Invalid(format!("The source “{}” is disabled", src.name)));
         }
         if !src.has(r.kind.as_str()) {
             let what = match r.kind {
-                RefKind::Album => "Alben",
-                RefKind::Artist => "Künstlerseiten",
-                RefKind::Playlist => "Playlists",
+                RefKind::Album => "albums",
+                RefKind::Artist => "artist pages",
+                RefKind::Playlist => "playlists",
             };
-            return Err(Error::Invalid(format!("„{}“ bietet keine {what} an", src.name)));
+            return Err(Error::Invalid(format!("“{}” does not offer {what}", src.name)));
         }
         let d: BrowseResponse = self.get(&src, &format!("{}/{}", r.kind.as_str(), enc(&r.id)), Duration::from_secs(15)).await?;
         let tracks: Vec<Item> = d.tracks.iter().filter_map(|t| Song::from_raw(&src, t)).map(Item::Song).collect();
         let n = tracks.len();
-        let count = if n > 0 { format!("{n} Titel") } else { String::new() };
+        let count = if n > 0 { format!("{n} {}", if n == 1 { "track" } else { "tracks" }) } else { String::new() };
         let join = |parts: Vec<String>| parts.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" • ");
         let page = match r.kind {
             RefKind::Album => {
@@ -590,7 +590,7 @@ impl Muzic {
         Ok(page)
     }
 
-    /// Ähnliche Songs („Radio“) aus der ersten Quelle, die den Song hat und Radio kann.
+    /// Similar songs (“radio”) from the first source that has the song and supports radio.
     pub async fn radio(&self, song: &Song) -> Vec<Song> {
         for a in &song.alts {
             let Some(src) = self.by_id(&a.src).filter(|s| s.enabled && s.has("radio")) else { continue };
@@ -601,7 +601,7 @@ impl Muzic {
         Vec::new()
     }
 
-    // ---------- Fundstellen in anderen Quellen ----------
+    // ---------- Locations in other sources ----------
 
     async fn lookup_in(&self, src: &SourceConfig, items: &[Song]) -> Result<Vec<Option<RawItem>>, Error> {
         if src.has("lookup") {
@@ -627,7 +627,7 @@ impl Muzic {
             }
             return Ok(out);
         }
-        // Ohne lookup: einzeln suchen
+        // Without lookup: search one by one
         Ok(join_all(items.iter().map(|t| async move {
             let q = format!("{} {}", t.title, t.artists.first().map(|a| a.name.as_str()).unwrap_or(""));
             match self.get::<SearchResponse>(src, &format!("search?q={}", enc(q.trim())), Duration::from_secs(8)).await {
@@ -638,9 +638,9 @@ impl Muzic {
         .await)
     }
 
-    /// Ergänzt bei Songs die Fundstellen in allen aktiven Quellen, in denen noch
-    /// nicht gesucht wurde. Läuft eine Quelle länger als `timeout`, wird ihr
-    /// Ergebnis trotzdem noch für später gemerkt.
+    /// Adds the songs' locations in all active sources not searched yet.
+    /// If a source takes longer than `timeout`, its result is still
+    /// remembered for later.
     pub async fn resolve_alts(&self, items: &mut [Song], timeout: Duration) {
         let mut jobs = Vec::new();
         for src in self.active() {
@@ -664,7 +664,7 @@ impl Muzic {
                         cache.insert(lookup_key(&src.id, t), hit);
                     }
                 }
-                // Quelle nicht erreichbar: nichts merken, später erneut versuchen
+                // Source unreachable: remember nothing, try again later
             }));
         }
         let _ = tokio::time::timeout(timeout, join_all(jobs)).await;
@@ -686,7 +686,7 @@ impl Muzic {
         }
     }
 
-    /// `Some(true)` = in einer aktiven Quelle vorhanden, `Some(false)` = sicher nicht, `None` = unbekannt.
+    /// `Some(true)` = available in an active source, `Some(false)` = definitely not, `None` = unknown.
     pub fn availability(&self, t: &Song) -> Option<bool> {
         let active = self.active();
         if active.is_empty() {
@@ -699,14 +699,14 @@ impl Muzic {
         active.iter().all(|s| cache.contains_key(&lookup_key(&s.id, t))).then_some(false)
     }
 
-    // ---------- Abspielen ----------
+    // ---------- Playback ----------
 
     async fn stream_from(&self, alt: &Alt) -> Result<Stream, Error> {
-        let src = self.by_id(&alt.src).ok_or_else(|| Error::Invalid("Quelle fehlt".into()))?;
+        let src = self.by_id(&alt.src).ok_or_else(|| Error::Invalid("Source missing".into()))?;
         let s: StreamResponse = self
             .call(&src, &format!("stream/{}", enc(&alt.id)), Method::POST, Some(serde_json::json!({})), Duration::from_secs(20))
             .await?;
-        let url = s.url.filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or_else(|| Error::source(&src, 0, "liefert keine Audio-URL"))?;
+        let url = s.url.filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or_else(|| Error::source(&src, 0, "returned no audio URL"))?;
         Ok(Stream {
             url,
             mime: s.mime,
@@ -719,8 +719,8 @@ impl Muzic {
         })
     }
 
-    /// Wählt die Quelle für einen Song und liefert die Audio-URL.
-    /// `only`: nur diese Quelle (manuelle Wahl); `skip`: Quellen, die schon versagt haben.
+    /// Picks the source for a song and returns the audio URL.
+    /// `only`: just this source (manual choice); `skip`: sources that already failed.
     pub async fn resolve(&self, song: &mut Song, only: Option<&str>, skip: &[String]) -> Result<Stream, Error> {
         let mode = self.mode();
         if only.is_none() {
@@ -736,14 +736,14 @@ impl Muzic {
             .cloned()
             .collect();
         if alts.is_empty() {
-            return Err(Error::Invalid("In keiner aktiven Quelle verfügbar".into()));
+            return Err(Error::Invalid("Not available in any active source".into()));
         }
 
         if mode == Mode::Fast && only.is_none() && alts.len() > 1 {
             let races = alts.iter().map(|a| {
                 Box::pin(async move {
                     let s = self.stream_from(a).await?;
-                    // Wer liefert zuerst Audio-Bytes?
+                    // Who delivers audio bytes first?
                     let r = self
                         .inner
                         .http
@@ -752,9 +752,9 @@ impl Muzic {
                         .timeout(Duration::from_secs(10))
                         .send()
                         .await
-                        .map_err(|_| Error::Invalid("kein Audio".into()))?;
+                        .map_err(|_| Error::Invalid("no audio".into()))?;
                     if !(r.status().is_success() || r.status() == StatusCode::PARTIAL_CONTENT) {
-                        return Err(Error::Invalid("kein Audio".into()));
+                        return Err(Error::Invalid("no audio".into()));
                     }
                     Ok::<_, Error>(s)
                 })
@@ -762,7 +762,7 @@ impl Muzic {
             if let Ok((s, _rest)) = select_ok(races).await {
                 return Ok(s);
             }
-            // alle gescheitert → unten der Reihe nach probieren
+            // all failed → try one after another below
         }
 
         if mode == Mode::Quality && only.is_none() && alts.len() > 1 {
@@ -786,7 +786,7 @@ impl Muzic {
                 Err(e) => last = Some(e),
             }
         }
-        Err(last.unwrap_or_else(|| Error::Invalid("Keine Quelle konnte den Song liefern".into())))
+        Err(last.unwrap_or_else(|| Error::Invalid("No source could deliver the song".into())))
     }
 }
 

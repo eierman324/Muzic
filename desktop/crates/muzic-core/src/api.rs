@@ -1,10 +1,10 @@
-//! JSON-Objekte der Muzic Source API v1 (docs/SOURCE-API.md), so wie sie
-//! über die Leitung kommen. Bewusst nachsichtig: unbekannte Felder werden
-//! ignoriert, fehlende optionale Felder sind `None`, IDs dürfen auch Zahlen sein.
+//! JSON objects of the Muzic Source API v1 (docs/SOURCE-API.md), as they
+//! come over the wire. Deliberately lenient: unknown fields are ignored,
+//! missing optional fields are `None`, IDs may also be numbers.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// Akzeptiert String oder Zahl und macht immer einen String daraus.
+/// Accepts a string or number and always turns it into a string.
 fn de_opt_id<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     let v = Option::<serde_json::Value>::deserialize(d)?;
     Ok(match v {
@@ -14,13 +14,13 @@ fn de_opt_id<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error
     })
 }
 
-/// Zahl oder `null`/fehlend/Unsinn → Option<f64>.
+/// Number or `null`/missing/garbage → Option<f64>.
 fn de_opt_num<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
     let v = Option::<serde_json::Value>::deserialize(d)?;
     Ok(v.and_then(|v| v.as_f64()).filter(|n| n.is_finite()))
 }
 
-/// Liste, die bei `null` oder falschem Typ leer wird statt zu scheitern.
+/// List that becomes empty on `null` or a wrong type instead of failing.
 fn de_lenient_vec<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -84,8 +84,8 @@ pub struct AlbumRef {
     pub title: Option<String>,
 }
 
-/// Ein beliebiges Objekt (Track, Album, Artist, Playlist). Welche Felder
-/// gelten, hängt von `kind` ab.
+/// Any object (track, album, artist, playlist). Which fields apply
+/// depends on `kind`.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RawItem {
     #[serde(default, deserialize_with = "de_opt_id")]
@@ -194,7 +194,7 @@ pub struct BrowseResponse {
     pub sections: Vec<RawSection>,
 }
 
-/// Ein Eintrag für `POST /lookup`.
+/// One entry for `POST /lookup`.
 #[derive(Debug, Clone, Serialize)]
 pub struct LookupQuery {
     pub title: String,
@@ -209,7 +209,7 @@ pub struct LookupQuery {
 
 #[derive(Debug, Default, Deserialize)]
 pub struct LookupResponse {
-    /// `null`-Einträge bleiben als `None` erhalten, damit die Reihenfolge stimmt.
+    /// `null` entries are kept as `None` so the order stays correct.
     #[serde(default)]
     pub results: Vec<Option<serde_json::Value>>,
 }
