@@ -168,7 +168,16 @@ impl Render for MuzicApp {
                                         .relative()
                                         .min_h_full()
                                         .child(glow(page_tint.unwrap_or(fallback), 420.))
-                                        .child(div().relative().px_8().pt_8().pb_12().child(self.render_page(window, cx))),
+                                        .child(
+                                            div()
+                                                .relative()
+                                                .px_8()
+                                                .pt_8()
+                                                .pb_12()
+                                                // Eigener Bild-Cache pro Seite: beim Wechsel werden ihre Cover freigegeben
+                                                .image_cache(retain_all(SharedString::from(format!("page-{:?}", self.page))))
+                                                .child(self.render_page(window, cx)),
+                                        ),
                                 ),
                             ),
                         )
@@ -905,6 +914,7 @@ impl MuzicApp {
             );
         }
         v_flex()
+            .image_cache(retain_all("queue-img"))
             .w(px(320.))
             .h_full()
             .flex_shrink_0()
@@ -995,6 +1005,7 @@ impl MuzicApp {
                     .min_w_0()
                     .child(
                         div()
+                            .image_cache(retain_all(SharedString::from(format!("bar-{}", s.thumb.as_deref().unwrap_or_default()))))
                             .id("bar-cover")
                             .cursor_pointer()
                             .hover(|st| st.opacity(0.85))
@@ -1165,6 +1176,7 @@ impl MuzicApp {
             }));
 
         div()
+            .image_cache(retain_all("np-img"))
             .flex_1()
             .min_h_0()
             .relative()
