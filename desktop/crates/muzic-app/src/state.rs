@@ -1,4 +1,4 @@
-//! Zustand und Logik der App: Seiten, Wiedergabe, Quellen, eigene Quelle.
+//! Zustand und Logik der App: Seiten, Wiedergabe, Quellen.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -8,9 +8,7 @@ use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use muzic_core::{BrowsePage, Item, Muzic, Ref, Section, Song, SourceConfig};
-use muzic_host::{Host, HostConfig, QuickTunnel, Tunnel};
 use muzic_player::{Event as PlayerEvent, Player};
-use serde::{Deserialize, Serialize};
 
 use crate::rt::run;
 
@@ -70,24 +68,6 @@ impl PlayerUi {
     }
 }
 
-/// Gespeicherte Einstellungen der eigenen Quelle.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct HostSettings {
-    pub config: Option<HostConfig>,
-    pub autostart: bool,
-    pub source_id: Option<String>,
-}
-
-#[derive(Default)]
-pub struct HostUi {
-    pub settings: HostSettings,
-    pub host: Option<Host>,
-    pub tunnel: Option<QuickTunnel>,
-    pub busy: bool,
-    pub tunnel_busy: bool,
-    pub error: Option<String>,
-}
-
 pub struct MuzicApp {
     pub core: Muzic,
     pub focus: FocusHandle,
@@ -104,8 +84,6 @@ pub struct MuzicApp {
     pub add_url: Entity<InputState>,
     pub add_pw: Entity<InputState>,
     pub adding: bool,
-    pub host_name: Entity<InputState>,
-    pub host_pw: Entity<InputState>,
 
     pub player: Option<Arc<Player>>,
     pub player_error: Option<String>,
@@ -122,7 +100,6 @@ pub struct MuzicApp {
     /// Aufgeklappte Songlisten („Alle anzeigen“), Schlüssel `bereich-index`
     pub expanded: std::collections::HashSet<String>,
 
-    pub host: HostUi,
     pub repo: crate::repo::RepoUi,
 
     media: Option<muzic_os::MediaKeys>,
@@ -131,7 +108,6 @@ pub struct MuzicApp {
     _tasks: Vec<Task<()>>,
 }
 
-const KEY_HOST: &str = "host";
 const KEY_VOLUME: &str = "volume";
 
 impl MuzicApp {
@@ -139,8 +115,6 @@ impl MuzicApp {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Songs, Alben, Künstler suchen"));
         let add_url = cx.new(|cx| InputState::new(window, cx).placeholder("Adresse der Quelle, z. B. music.example.org"));
         let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder("Passwort (falls nötig)").masked(true));
-        let host_name = cx.new(|cx| InputState::new(window, cx).placeholder("Name der Quelle").default_value("Meine Musik"));
-        let host_pw = cx.new(|cx| InputState::new(window, cx).placeholder("Passwort (empfohlen für den Tunnel)").masked(true));
         let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
         let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
@@ -241,20 +215,11 @@ impl MuzicApp {
             }
         }));
 
-        let settings: HostSettings = core.store().get(KEY_HOST).unwrap_or_default();
-        if let Some(cfg) = &settings.config {
-            host_name.update(cx, |s, cx| s.set_value(cfg.name.clone(), window, cx));
-            if let Some(pw) = &cfg.password {
-                host_pw.update(cx, |s, cx| s.set_value(pw.clone(), window, cx));
-            }
-        }
-        let autostart = settings.autostart && settings.config.is_some();
         let repo = crate::repo::RepoUi::new(&core, window, cx);
 
         // Beim Beenden alle Kindprozesse (Quellen, Tunnel) sofort stoppen
         subs.push(cx.on_app_quit(|this: &mut MuzicApp, _cx| {
             this.repo.kill_all();
-            this.host.tunnel.take();
             async {}
         }));
 
@@ -272,8 +237,6 @@ impl MuzicApp {
             add_url,
             add_pw,
             adding: false,
-            host_name,
-            host_pw,
             player,
             player_error,
             pl: PlayerUi { volume: volume_val, ..Default::default() },
@@ -285,7 +248,6 @@ impl MuzicApp {
             forward: Vec::new(),
             tints: Default::default(),
             expanded: Default::default(),
-            host: HostUi { settings, ..Default::default() },
             repo,
             media,
             _tray: tray,
@@ -294,9 +256,6 @@ impl MuzicApp {
         };
         app.focus.focus(window, cx);
         app.load_page(cx);
-        if autostart {
-            app.start_host(window, cx);
-        }
         app.init_repo(window, cx);
         // Erreichbarkeit der Quellen im Hintergrund prüfen
         for s in app.core.all() {
@@ -780,146 +739,6 @@ impl MuzicApp {
 
     pub fn sources(&self) -> Vec<SourceConfig> {
         self.core.all()
-    }
-
-    // ---------- Eigene Quelle (#23) und Tunnel (#24) ----------
-
-    fn save_host_settings(&self) {
-        let _ = self.core.store().set(KEY_HOST, &self.host.settings);
-    }
-
-    pub fn pick_host_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Musikordner wählen".into()),
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = rx.await
-                && let Some(folder) = paths.into_iter().next()
-            {
-                this.update_in(cx, |this, window, cx| {
-                    let mut cfg = this.host.settings.config.clone().unwrap_or_else(|| HostConfig::new(folder.clone()));
-                    cfg.folder = folder;
-                    this.host.settings.config = Some(cfg);
-                    this.save_host_settings();
-                    if this.host.host.is_some() {
-                        this.stop_host(cx);
-                        this.start_host(window, cx);
-                    }
-                    cx.notify();
-                })
-                .ok();
-            }
-        })
-        .detach();
-    }
-
-    pub fn start_host(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut cfg) = self.host.settings.config.clone() else {
-            window.push_notification("Bitte zuerst einen Musikordner wählen", cx);
-            return;
-        };
-        let name = self.host_name.read(cx).value().trim().to_string();
-        cfg.name = if name.is_empty() { "Meine Musik".into() } else { name };
-        let pw = self.host_pw.read(cx).value().trim().to_string();
-        cfg.password = (!pw.is_empty()).then_some(pw);
-        cfg.cache = muzic_core::Store::default_dir().map(|d| d.join("host-index.json"));
-        self.host.settings.config = Some(cfg.clone());
-        self.host.busy = true;
-        self.host.error = None;
-        cx.notify();
-
-        let core = self.core.clone();
-        let source_id = self.host.settings.source_id.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let res = run(async move {
-                let host = Host::start(cfg.clone()).await?;
-                // Die eigene Quelle in dieser App eintragen bzw. aktualisieren
-                let url = host.local_url();
-                let existing = source_id.and_then(|id| core.by_id(&id));
-                let id = match existing {
-                    Some(s) => {
-                        core.update(&s.id, |s| {
-                            s.url = url.clone();
-                            s.name = cfg.name.clone();
-                            s.password = cfg.password.clone();
-                            s.auth = if cfg.password.is_some() { muzic_core::Auth::Password } else { muzic_core::Auth::None };
-                            s.enabled = true;
-                        });
-                        s.id
-                    }
-                    None => match core.add(&url, cfg.password.as_deref()).await {
-                        Ok(s) => s.id,
-                        Err(e) => return Err(muzic_host::Error::Server(e.to_string())),
-                    },
-                };
-                core.refresh_manifest(&id).await;
-                core.check(&id).await;
-                Ok::<_, muzic_host::Error>((host, id))
-            })
-            .await;
-            this.update_in(cx, |this, window, cx| {
-                this.host.busy = false;
-                match res {
-                    Ok((host, id)) => {
-                        window.push_notification(format!("Eigene Quelle läuft – {} Songs", host.track_count()), cx);
-                        this.host.host = Some(host);
-                        this.host.settings.source_id = Some(id);
-                        this.host.settings.autostart = true;
-                        this.save_host_settings();
-                    }
-                    Err(e) => this.host.error = Some(e.to_string()),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    pub fn stop_host(&mut self, cx: &mut Context<Self>) {
-        if let Some(mut t) = self.host.tunnel.take() {
-            t.stop();
-        }
-        if let Some(h) = self.host.host.take() {
-            // Server auf der Tokio-Laufzeit beenden
-            crate::rt::rt().spawn(async move { h.stop() });
-        }
-        if let Some(id) = &self.host.settings.source_id {
-            self.core.update(id, |s| s.enabled = false);
-        }
-        self.host.settings.autostart = false;
-        self.save_host_settings();
-        cx.notify();
-    }
-
-    pub fn toggle_tunnel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(mut t) = self.host.tunnel.take() {
-            t.stop();
-            cx.notify();
-            return;
-        }
-        let Some(port) = self.host.host.as_ref().map(|h| h.port()) else { return };
-        if self.host.settings.config.as_ref().is_none_or(|c| c.password.is_none()) {
-            window.push_notification("Hinweis: Ohne Passwort kann jeder mit der Adresse deine Musik abrufen.", cx);
-        }
-        self.host.tunnel_busy = true;
-        cx.notify();
-        cx.spawn_in(window, async move |this, cx| {
-            let res = run(async move { QuickTunnel::start(port).await }).await;
-            this.update_in(cx, |this, window, cx| {
-                this.host.tunnel_busy = false;
-                match res {
-                    Ok(t) => this.host.tunnel = Some(t),
-                    Err(e) => window.push_notification(e.to_string(), cx),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
     }
 
     pub fn copy(&self, text: String, window: &mut Window, cx: &mut Context<Self>) {

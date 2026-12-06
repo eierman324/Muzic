@@ -16,6 +16,12 @@ crate-type = ["cdylib", "rlib"]
 name = "muzic-library"
 path = "library.rs"
 
+# Only this source: reading tags and walking the folder. Must stay above the shared
+# dependency tables, which sync-shared.mjs keeps identical in all sources.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lofty = "0.25"
+walkdir = "2"
+
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await-macro"] }

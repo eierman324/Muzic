@@ -13,6 +13,8 @@ pub mod manifest {
     pub const FORMATS: &[(&str, Option<u32>)] = &[("flac", None), ("vorbis", None), ("mp3", None)];
     /// Whether this source can run as a Cloudflare Worker.
     pub const CLOUDFLARE: bool = true;
+    /// Whether this source serves files from a folder the operator picks. It reads the folder from `FOLDER`.
+    pub const FOLDER: bool = false;
     /// Environment variables this source reads in addition to the shared ones.
     pub const VARS: &[&str] = &[];
     /// Default port when started on its own.
@@ -265,6 +267,10 @@ pub mod shared {
     // ---------- Configuration ----------
 
     /// Environment variables every source understands.
+    /// Every manifest says whether the source serves a folder; such a source reads it from `FOLDER`
+    /// and cannot run as a Cloudflare Worker.
+    const _: () = assert!(!(manifest::FOLDER && manifest::CLOUDFLARE), "a FOLDER source cannot run on Cloudflare");
+
     pub const SHARED_VARS: &[&str] = &["SOURCE_NAME", "SOURCE_SHORT", "SOURCE_CONTACT", "SOURCE_PASSWORD", "SIGNING_SECRET", "PUBLIC_URL"];
 
     #[derive(Debug, Clone, Default)]

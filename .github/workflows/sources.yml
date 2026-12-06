@@ -3,9 +3,9 @@ name: Quellen
 on:
   push:
     branches: [main]
-    paths: ["sources/**", ".github/workflows/sources.yml"]
+    paths: ["sources/**", "desktop/crates/muzic-host/**", ".github/workflows/sources.yml"]
   pull_request:
-    paths: ["sources/**", ".github/workflows/sources.yml"]
+    paths: ["sources/**", "desktop/crates/muzic-host/**", ".github/workflows/sources.yml"]
   workflow_dispatch:
 
 permissions:
@@ -15,19 +15,27 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The SHARED block and the dependencies must be identical in every source.
+  # The SHARED block and the dependencies must be identical in every source,
+  # sources.json and the desktop app's source list must match the manifests.
   shared:
     runs-on: ubuntu-latest
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
     steps:
       - uses: actions/checkout@v4
       - run: node sources/sync-shared.mjs --check
+      # Every source from sources.json, so a new one is tested without editing this file
+      - id: list
+        run: |
+          echo "sources=$(node -e 'console.log(JSON.stringify(require("./sources/sources.json").map(s => ({ source: s.id, cloudflare: s.cloudflare }))))')" >> "$GITHUB_OUTPUT"
 
   test:
+    needs: shared
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        source: [commons, musopen, audius, library, youtube-music]
+        include: ${{ fromJSON(needs.shared.outputs.sources) }}
     defaults:
       run:
         working-directory: sources/${{ matrix.source }}
@@ -35,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --locked
       - name: Wasm build (Cloudflare)
-        if: contains(fromJSON('["commons","musopen","audius"]'), matrix.source)
+        if: matrix.cloudflare
         run: |
           rustup target add wasm32-unknown-unknown
           cargo build --locked --release --lib --target wasm32-unknown-unknown

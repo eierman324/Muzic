@@ -1,22 +1,26 @@
-//! Muzic source "Eigene Musik": your own audio files, listed in a library.json.
+//! Muzic source "Eigene Musik": the audio files in a folder.
 //! Runs on: locally only (desktop app, `cargo run`, any server). Not on Cloudflare: a Worker has no file system.
-//! Standard: docs/SOURCE-API.md. Audio files are served by this source, with Range support.
+//! Standard: docs/SOURCE-API.md. Audio files and covers are served by this source, with Range support.
 //!
-//! Settings: LIBRARY (path to library.json, default ./library.json), PORT (default 8090) and the shared ones.
+//! Settings: FOLDER (the music folder, default: the current folder), PORT (default 8090) and the shared ones.
+//! The folder is scanned for audio files and their tags (title, artists, album, embedded cover).
+//! A `library.json` in the folder replaces the scan, see library.example.json.
 
 // ==== 1. MANIFEST ====
 
 pub mod manifest {
     pub const NAME: &str = "Eigene Musik";
-    pub const SHORT: &str = "";
-    pub const DESCRIPTION: &str = "";
-    pub const FEATURES: &[&str] = &["search", "album", "lookup"];
+    pub const SHORT: &str = "MEINE";
+    pub const DESCRIPTION: &str = "Deine eigenen Audiodateien aus einem Ordner, mit Titeln, Alben und Covern aus den Tags.";
+    pub const FEATURES: &[&str] = &["search", "home", "album", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[];
     /// Whether this source can run as a Cloudflare Worker.
     pub const CLOUDFLARE: bool = false;
+    /// Whether this source serves files from a folder the operator picks. It reads the folder from `FOLDER`.
+    pub const FOLDER: bool = true;
     /// Environment variables this source reads in addition to the shared ones.
-    pub const VARS: &[&str] = &["LIBRARY"];
+    pub const VARS: &[&str] = &["FOLDER"];
     /// Default port when started on its own.
     pub const PORT: u16 = 8090;
 }
@@ -26,20 +30,29 @@ pub mod manifest {
 pub mod catalog {
     use crate::shared::*;
     use serde_json::{Value, json};
+    use std::collections::HashMap;
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
 
     /// Validity of signed audio links.
     const LINK_TTL: u64 = 6 * 3600;
+    /// A scan stays valid this long, then the folder is checked again (unchanged files are not re-read).
+    const RESCAN_SECS: u64 = 30;
+    /// Cover image next to the audio files.
+    const COVER_FILES: &[&str] = &["cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "front.png", "album.jpg"];
 
     /// (extension, MIME type, codec; images have no codec)
     const TYPES: &[(&str, &str, &str)] = &[
         ("mp3", "audio/mpeg", "mp3"),
         ("m4a", "audio/mp4", "aac"),
+        ("mp4", "audio/mp4", "aac"),
         ("aac", "audio/aac", "aac"),
         ("ogg", "audio/ogg", "vorbis"),
+        ("oga", "audio/ogg", "vorbis"),
         ("opus", "audio/ogg", "opus"),
         ("flac", "audio/flac", "flac"),
+        // WAV is uncompressed; the API has no codec for it, "flac" stands for lossless.
+        ("wav", "audio/wav", "flac"),
         ("jpg", "image/jpeg", ""),
         ("jpeg", "image/jpeg", ""),
         ("png", "image/png", ""),
@@ -51,34 +64,64 @@ pub mod catalog {
         TYPES.iter().find(|(e, _, _)| *e == ext).map(|(_, mime, codec)| (*mime, *codec))
     }
 
+    fn is_audio(file: &str) -> bool {
+        type_of(file).is_some_and(|(_, c)| !c.is_empty())
+    }
+
     fn audio_type(file: &str) -> (&'static str, &'static str) {
         type_of(file).filter(|(_, c)| !c.is_empty()).unwrap_or(("audio/mpeg", "mp3"))
     }
 
+    #[derive(Clone, Default)]
     struct Track {
         id: String,
         title: String,
         artists: Vec<String>,
         album: Option<String>,
+        album_artist: Option<String>,
+        track_no: Option<u32>,
+        disc_no: Option<u32>,
         duration: Option<f64>,
+        /// Cover file below the folder (or a URL).
         cover: Option<String>,
+        /// The audio file has an embedded cover, served at `/cover/{id}`.
+        embedded: bool,
         isrc: Option<String>,
+        /// Audio file below the folder (or a URL), separated by `/`.
         file: String,
         bitrate: Option<u64>,
+        mtime: u64,
+        size: u64,
+        search: String,
+    }
+
+    impl Track {
+        fn finish(mut self) -> Track {
+            self.search = norm(&format!("{} {} {}", self.title, self.artists.join(" "), self.album.as_deref().unwrap_or("")));
+            self
+        }
     }
 
     struct Library {
         root: PathBuf,
         info: Value,
         tracks: Vec<Track>,
+        scanned: u64,
     }
 
-    fn library_path(cx: &Ctx) -> PathBuf {
-        let p = PathBuf::from(cx.var("LIBRARY").unwrap_or("library.json"));
+    impl Library {
+        fn get(&self, id: &str) -> Result<&Track> {
+            self.tracks.iter().find(|t| t.id == id).ok_or_else(|| Error::not_found("track"))
+        }
+    }
+
+    fn folder(cx: &Ctx) -> PathBuf {
+        let p = PathBuf::from(cx.var("FOLDER").filter(|f| !f.is_empty()).unwrap_or("."));
         std::path::absolute(&p).unwrap_or(p)
     }
 
-    fn load(path: &Path) -> Result<Library> {
+    /// `library.json` in the folder: the track list as written there.
+    fn load_json(root: &Path, path: &Path) -> Result<Library> {
         let text = std::fs::read_to_string(path).map_err(|e| Error::new(500, format!("cannot read {}: {e}", path.display())))?;
         let v: Value = serde_json::from_str(&text).map_err(|e| Error::new(500, format!("invalid {}: {e}", path.display())))?;
         let s = |x: &Value| x.as_str().map(str::to_string).filter(|s| !s.is_empty());
@@ -87,35 +130,120 @@ pub mod catalog {
             .into_iter()
             .flatten()
             .enumerate()
-            .map(|(i, t)| Track {
-                id: s(&t["id"]).or_else(|| t["id"].as_u64().map(|n| n.to_string())).unwrap_or_else(|| (i + 1).to_string()),
-                title: s(&t["title"]).unwrap_or_default(),
-                artists: t["artists"].as_array().into_iter().flatten().filter_map(|a| s(a).or_else(|| s(&a["name"]))).collect(),
-                album: s(&t["album"]),
-                duration: t["duration"].as_f64(),
-                cover: s(&t["cover"]),
-                isrc: s(&t["isrc"]),
-                file: s(&t["file"]).unwrap_or_default(),
-                bitrate: t["bitrate"].as_u64(),
+            .map(|(i, t)| {
+                Track {
+                    id: s(&t["id"]).or_else(|| t["id"].as_u64().map(|n| n.to_string())).unwrap_or_else(|| (i + 1).to_string()),
+                    title: s(&t["title"]).unwrap_or_default(),
+                    artists: t["artists"].as_array().into_iter().flatten().filter_map(|a| s(a).or_else(|| s(&a["name"]))).collect(),
+                    album: s(&t["album"]),
+                    duration: t["duration"].as_f64(),
+                    cover: s(&t["cover"]),
+                    isrc: s(&t["isrc"]),
+                    file: s(&t["file"]).unwrap_or_default(),
+                    bitrate: t["bitrate"].as_u64(),
+                    ..Default::default()
+                }
+                .finish()
             })
-            .collect::<Vec<_>>();
-        eprintln!("loaded {} tracks from {}", tracks.len(), path.display());
+            .collect();
         let info = json!({ "name": v["name"], "description": v["description"], "contact": v["contact"] });
-        Ok(Library { root: path.parent().map(Path::to_path_buf).unwrap_or_default(), info, tracks })
+        Ok(Library { root: root.to_path_buf(), info, tracks, scanned: now() })
     }
 
-    /// The library, read once per path.
-    fn library(cx: &Ctx) -> Result<Arc<Library>> {
-        static LIB: Mutex<Option<(PathBuf, Arc<Library>)>> = Mutex::new(None);
-        let path = library_path(cx);
-        let mut slot = LIB.lock().unwrap();
-        if let Some((p, lib)) = slot.as_ref() {
-            if *p == path {
-                return Ok(lib.clone());
+    /// Stable ID from the path below the folder.
+    fn path_id(rel: &str) -> String {
+        use sha2::Digest;
+        sha2::Sha256::digest(rel.as_bytes())[..9].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// "A; B" and "A / B" are two artists, "Simon & Garfunkel" stays one.
+    fn split_artists(s: &str) -> Vec<String> {
+        s.split([';', '\0']).flat_map(|p| p.split(" / ")).map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
+    }
+
+    fn relative(root: &Path, p: &Path) -> Option<String> {
+        let parts: Vec<&str> = p.strip_prefix(root).ok()?.components().filter_map(|c| c.as_os_str().to_str()).collect();
+        Some(parts.join("/"))
+    }
+
+    /// Reads one audio file: tags if there are any, otherwise "Artist - Title" from the file name.
+    fn read_file(root: &Path, path: &Path, rel: String, mtime: u64, size: u64) -> Track {
+        use lofty::prelude::*;
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
+        let mut t = Track { id: path_id(&rel), title: stem.clone(), file: rel, mtime, size, ..Default::default() };
+        if let Ok(tf) = lofty::read_from_path(path) {
+            let props = tf.properties();
+            t.duration = Some((props.duration().as_secs_f64() * 10.0).round() / 10.0).filter(|d| *d > 0.0);
+            t.bitrate = props.audio_bitrate().map(u64::from);
+            if let Some(tag) = tf.primary_tag().or_else(|| tf.first_tag()) {
+                let text = |v: Option<std::borrow::Cow<str>>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+                if let Some(v) = text(tag.title()) {
+                    t.title = v;
+                }
+                t.artists = tag.artist().map(|v| split_artists(&v)).unwrap_or_default();
+                t.album = text(tag.album());
+                t.album_artist = text(tag.get_string(ItemKey::AlbumArtist).map(Into::into));
+                t.isrc = text(tag.get_string(ItemKey::Isrc).map(Into::into)).map(|v| v.to_uppercase());
+                t.track_no = tag.track();
+                t.disc_no = tag.disk();
+                t.embedded = !tag.pictures().is_empty();
             }
         }
-        let lib = Arc::new(load(&path)?);
-        *slot = Some((path, lib.clone()));
+        if t.artists.is_empty() {
+            match stem.split_once(" - ") {
+                Some((a, title)) => {
+                    t.artists = vec![a.trim().to_string()];
+                    if t.title == stem {
+                        t.title = title.trim().to_string();
+                    }
+                }
+                None => t.artists = vec!["Unbekannt".to_string()],
+            }
+        }
+        if let Some(dir) = path.parent() {
+            t.cover = COVER_FILES.iter().map(|n| dir.join(n)).find(|p| p.is_file()).and_then(|p| relative(root, &p));
+        }
+        t.finish()
+    }
+
+    /// Scans the folder. Files with the same size and modification time are taken from `old`.
+    fn scan(root: &Path, old: &[Track]) -> Library {
+        let old: HashMap<&str, &Track> = old.iter().map(|t| (t.file.as_str(), t)).collect();
+        let mut tracks = Vec::new();
+        for entry in walkdir::WalkDir::new(root).follow_links(true).into_iter().filter_map(|e| e.ok()) {
+            let path = entry.path();
+            if !entry.file_type().is_file() || !path.to_str().is_some_and(is_audio) {
+                continue;
+            }
+            let (Ok(meta), Some(rel)) = (entry.metadata(), relative(root, path)) else { continue };
+            let mtime = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            match old.get(rel.as_str()).filter(|t| t.mtime == mtime && t.size == meta.len()) {
+                Some(t) => tracks.push((*t).clone()),
+                None => tracks.push(read_file(root, path, rel, mtime, meta.len())),
+            }
+        }
+        let key = |t: &Track| (t.album.clone().unwrap_or_else(|| "\u{10FFFF}".into()), t.disc_no.unwrap_or(1), t.track_no.unwrap_or(u32::MAX), t.title.clone());
+        tracks.sort_by_cached_key(key);
+        let name = root.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        Library { root: root.to_path_buf(), info: json!({ "description": format!("Ordner „{name}“") }), tracks, scanned: now() }
+    }
+
+    /// The library of the current folder, scanned again after `RESCAN_SECS`.
+    // shortcut: the rescan runs inside the request and holds the lock; move it to a background task if huge folders make requests slow.
+    fn library(cx: &Ctx) -> Result<Arc<Library>> {
+        static LIB: Mutex<Option<Arc<Library>>> = Mutex::new(None);
+        let root = folder(cx);
+        let mut slot = LIB.lock().unwrap();
+        let current = slot.as_ref().filter(|l| l.root == root);
+        if let Some(lib) = current.filter(|l| now() < l.scanned + RESCAN_SECS) {
+            return Ok(lib.clone());
+        }
+        if !root.is_dir() {
+            return Err(Error::new(500, format!("folder not found: {}", root.display())));
+        }
+        let json = root.join("library.json");
+        let lib = Arc::new(if json.is_file() { load_json(&root, &json)? } else { scan(&root, current.map_or(&[][..], |l| &l.tracks)) });
+        *slot = Some(lib.clone());
         Ok(lib)
     }
 
@@ -130,37 +258,44 @@ pub mod catalog {
         if f.starts_with("http://") || f.starts_with("https://") { f.to_string() } else { format!("{}/files/{}", cx.base_url(), enc_uri(f)) }
     }
 
+    fn cover_url(cx: &Ctx, t: &Track) -> Option<String> {
+        if t.embedded { Some(format!("{}/cover/{}", cx.base_url(), t.id)) } else { t.cover.as_ref().map(|c| file_url(cx, c)) }
+    }
+
     fn album_id(t: &Track) -> String {
-        norm(&format!("{} {}", t.album.as_deref().unwrap_or(""), t.artists.first().map(String::as_str).unwrap_or(""))).replace(' ', "-")
+        let artist = t.album_artist.as_deref().or(t.artists.first().map(String::as_str)).unwrap_or("");
+        norm(&format!("{} {artist}", t.album.as_deref().unwrap_or(""))).replace(' ', "-")
+    }
+
+    fn compact(mut v: Value) -> Value {
+        if let Some(o) = v.as_object_mut() {
+            o.retain(|_, x| !x.is_null());
+        }
+        v
     }
 
     fn to_track(cx: &Ctx, t: &Track) -> Value {
-        let mut v = json!({
+        compact(json!({
             "id": t.id,
             "type": "track",
             "title": t.title,
             "artists": t.artists.iter().map(|a| json!({ "name": a })).collect::<Vec<_>>(),
             "album": t.album.as_ref().map(|a| json!({ "id": album_id(t), "title": a })),
             "duration": t.duration,
-            "cover": t.cover.as_ref().map(|c| file_url(cx, c)),
+            "cover": cover_url(cx, t),
             "isrc": t.isrc,
-        });
-        if let Some(o) = v.as_object_mut() {
-            o.retain(|_, x| !x.is_null());
-        }
-        v
+        }))
     }
 
     fn album_card(cx: &Ctx, t: &Track) -> Value {
-        let mut v = json!({ "id": album_id(t), "type": "album", "title": t.album, "artists": [{ "name": t.artists.first() }], "cover": t.cover.as_ref().map(|c| file_url(cx, c)) });
-        if let Some(o) = v.as_object_mut() {
-            o.retain(|_, x| !x.is_null());
-        }
-        v
+        let artist = t.album_artist.as_ref().or(t.artists.first());
+        compact(json!({ "id": album_id(t), "type": "album", "title": t.album, "artists": [{ "name": artist }], "cover": cover_url(cx, t) }))
     }
 
-    fn find<'a>(lib: &'a Library, id: &str) -> Result<&'a Track> {
-        lib.tracks.iter().find(|t| t.id == id).ok_or_else(|| Error::not_found("track"))
+    /// One card per album, in the order of `tracks`.
+    fn album_cards<'a>(cx: &Ctx, tracks: impl Iterator<Item = &'a Track>) -> Vec<Value> {
+        let mut seen = std::collections::HashSet::new();
+        tracks.filter(|t| t.album.is_some() && seen.insert(album_id(t))).map(|t| album_card(cx, t)).collect()
     }
 
     /// Serves a file below the library folder, with Range requests (206/416).
@@ -214,39 +349,55 @@ pub mod catalog {
         Ok(resp)
     }
 
+    /// The embedded cover of a track.
+    async fn embedded_cover(lib: &Library, id: &str) -> Result<Resp> {
+        let path = lib.root.join(&lib.get(id)?.file);
+        let pic = tokio::task::spawn_blocking(move || {
+            use lofty::prelude::*;
+            let tf = lofty::read_from_path(&path).ok()?;
+            let tag = tf.primary_tag().or_else(|| tf.first_tag())?;
+            let pic = tag.get_picture_type(lofty::picture::PictureType::CoverFront).or_else(|| tag.pictures().first())?;
+            Some((pic.data().to_vec(), pic.mime_type().map_or("image/jpeg".to_string(), |m| m.as_str().to_string())))
+        })
+        .await
+        .ok()
+        .flatten();
+        let (bytes, mime) = pic.ok_or_else(|| Error::not_found("cover"))?;
+        Ok(Resp::new(200).header("Content-Type", &mime).header("Cache-Control", "max-age=86400").bytes(bytes))
+    }
+
     pub fn manifest_extra(cx: &Ctx) -> Value {
         library(cx).map(|l| l.info.clone()).unwrap_or(Value::Null)
     }
 
-    /// `/files/…`: audio (signed when a password is set) and cover images.
+    /// `/files/…`: audio (signed when a password is set) and cover images; `/cover/{id}`: embedded covers.
     pub async fn extra(cx: &Ctx<'_>) -> Option<Result<Resp>> {
         let seg = cx.req.segments();
-        if seg.first().map(String::as_str) != Some("files") {
-            return None;
+        match seg.first().map(String::as_str) {
+            Some("files") => {
+                let rel = seg[1..].join("/");
+                if is_audio(&rel) && !check_signature(cx, &rel) {
+                    return Some(Err(Error::new(403, "link expired")));
+                }
+                Some(match library(cx) {
+                    Ok(lib) => serve_file(cx, &lib, &rel).await,
+                    Err(e) => Err(e),
+                })
+            }
+            Some("cover") if seg.len() == 2 => Some(match library(cx) {
+                Ok(lib) => embedded_cover(&lib, &seg[1]).await,
+                Err(e) => Err(e),
+            }),
+            _ => None,
         }
-        let rel = seg[1..].join("/");
-        let is_audio = type_of(&rel).is_some_and(|(_, codec)| !codec.is_empty());
-        if is_audio && !check_signature(cx, &rel) {
-            return Some(Err(Error::new(403, "link expired")));
-        }
-        Some(match library(cx) {
-            Ok(lib) => serve_file(cx, &lib, &rel).await,
-            Err(e) => Err(e),
-        })
     }
 
     pub async fn search(cx: &Ctx<'_>, q: &str) -> Result<Value> {
         let lib = library(cx)?;
         let q = norm(q);
-        let hits: Vec<&Track> = lib.tracks.iter().filter(|t| norm(&format!("{} {} {}", t.title, t.artists.join(" "), t.album.as_deref().unwrap_or(""))).contains(&q)).collect();
-        let mut albums: Vec<Value> = Vec::new();
-        for t in hits.iter().filter(|t| t.album.is_some()) {
-            let card = album_card(cx, t);
-            match albums.iter_mut().find(|a| a["id"] == card["id"]) {
-                Some(a) => *a = card, // like a Map: the last one wins, position of the first stays
-                None => albums.push(card),
-            }
-        }
+        let words: Vec<&str> = q.split(' ').filter(|w| !w.is_empty()).collect();
+        let hits: Vec<&Track> = lib.tracks.iter().filter(|t| !words.is_empty() && words.iter().all(|w| t.search.contains(w))).collect();
+        let albums: Vec<Value> = album_cards(cx, hits.iter().copied()).into_iter().take(20).collect();
         let tracks: Vec<Value> = hits.iter().take(30).map(|t| to_track(cx, t)).collect();
         Ok(json!({ "tracks": tracks, "albums": albums, "artists": [], "playlists": [] }))
     }
@@ -255,20 +406,32 @@ pub mod catalog {
         Err(Error::unsupported())
     }
 
-    pub async fn home(_cx: &Ctx<'_>) -> Result<Value> {
-        Err(Error::unsupported())
+    pub async fn home(cx: &Ctx<'_>) -> Result<Value> {
+        let lib = library(cx)?;
+        let mut recent: Vec<&Track> = lib.tracks.iter().collect();
+        recent.sort_by_key(|t| std::cmp::Reverse(t.mtime));
+        let mut sections = Vec::new();
+        let recent: Vec<Value> = recent.into_iter().take(20).map(|t| to_track(cx, t)).collect();
+        if !recent.is_empty() {
+            sections.push(json!({ "title": "Zuletzt hinzugefügt", "items": recent }));
+        }
+        let albums: Vec<Value> = album_cards(cx, lib.tracks.iter()).into_iter().take(30).collect();
+        if !albums.is_empty() {
+            sections.push(json!({ "title": "Deine Alben", "items": albums }));
+        }
+        Ok(Value::Array(sections))
     }
 
     pub async fn track(cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let lib = library(cx)?;
-        let t = find(&lib, id)?;
+        let t = lib.get(id)?;
         let (mime, codec) = audio_type(&t.file);
         Ok(json!({ "track": to_track(cx, t), "formats": [{ "codec": codec, "bitrate": t.bitrate, "mime": mime }] }))
     }
 
     pub async fn stream(cx: &Ctx<'_>, id: &str, _format: usize) -> Result<Value> {
         let lib = library(cx)?;
-        let t = find(&lib, id)?;
+        let t = lib.get(id)?;
         let (mime, codec) = audio_type(&t.file);
         let url = file_url(cx, &t.file) + &signed_query(cx, &t.file, LINK_TTL);
         Ok(json!({ "url": url, "mime": mime, "codec": codec, "bitrate": t.bitrate, "expires": now() + LINK_TTL }))
@@ -276,7 +439,7 @@ pub mod catalog {
 
     pub async fn album(cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let lib = library(cx)?;
-        let tracks: Vec<&Track> = lib.tracks.iter().filter(|t| album_id(t) == id).collect();
+        let tracks: Vec<&Track> = lib.tracks.iter().filter(|t| t.album.is_some() && album_id(t) == id).collect();
         let first = tracks.first().ok_or_else(|| Error::not_found("album"))?;
         let mut album = album_card(cx, first);
         album["id"] = id.into();
@@ -303,10 +466,28 @@ pub mod catalog {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use std::collections::HashMap;
 
-        fn setup() -> (tempdir::Dir, Env) {
-            let dir = tempdir::Dir::new();
+        struct Dir(PathBuf);
+        impl Dir {
+            fn new(name: &str) -> Self {
+                let p = std::env::temp_dir().join(format!("muzic-library-test-{name}-{}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&p);
+                std::fs::create_dir_all(&p).unwrap();
+                Dir(p)
+            }
+            fn env(&self) -> Env {
+                Env::new(HashMap::from([("FOLDER".into(), self.0.display().to_string())]))
+            }
+        }
+        impl Drop for Dir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        #[tokio::test]
+        async fn library_json_search_album_and_ranges() {
+            let dir = Dir::new("json");
             std::fs::create_dir_all(dir.0.join("music")).unwrap();
             std::fs::write(dir.0.join("music/a.mp3"), b"0123456789").unwrap();
             std::fs::write(
@@ -314,29 +495,7 @@ pub mod catalog {
                 r#"{ "name": "Test", "tracks": [ { "title": "Erster Song", "artists": ["Band"], "album": "Demo", "duration": 214, "file": "music/a.mp3" } ] }"#,
             )
             .unwrap();
-            let env = Env::new(HashMap::from([("LIBRARY".into(), dir.0.join("library.json").display().to_string())]));
-            (dir, env)
-        }
-
-        mod tempdir {
-            pub struct Dir(pub std::path::PathBuf);
-            impl Dir {
-                pub fn new() -> Self {
-                    let p = std::env::temp_dir().join(format!("muzic-library-test-{}", std::process::id()));
-                    std::fs::create_dir_all(&p).unwrap();
-                    Dir(p)
-                }
-            }
-            impl Drop for Dir {
-                fn drop(&mut self) {
-                    let _ = std::fs::remove_dir_all(&self.0);
-                }
-            }
-        }
-
-        #[tokio::test]
-        async fn search_album_and_ranges() {
-            let (_dir, env) = setup();
+            let env = dir.env();
             let req = Req { origin: "http://localhost:8090".into(), ..Default::default() };
             let cx = Ctx { env: &env, req: &req };
             let r = search(&cx, "erster").await.unwrap();
@@ -353,6 +512,27 @@ pub mod catalog {
             let bad = Req { method: "GET".into(), headers: vec![("range".into(), "bytes=20-".into())], ..Default::default() };
             assert_eq!(serve_file(&Ctx { env: &env, req: &bad }, &lib, "music/a.mp3").await.unwrap().status, 416);
             assert_eq!(serve_file(&cx, &lib, "../x.mp3").await.err().unwrap().status, 403);
+        }
+
+        #[tokio::test]
+        async fn folder_scan_uses_file_names_and_cover_files() {
+            let dir = Dir::new("scan");
+            std::fs::create_dir_all(dir.0.join("Album")).unwrap();
+            std::fs::write(dir.0.join("Album/Daft Punk - Da Funk.mp3"), b"not really audio").unwrap();
+            std::fs::write(dir.0.join("Album/cover.jpg"), b"jpg").unwrap();
+            std::fs::write(dir.0.join("notes.txt"), b"x").unwrap();
+            let env = dir.env();
+            let req = Req { origin: "http://localhost:8090".into(), ..Default::default() };
+            let cx = Ctx { env: &env, req: &req };
+            let r = search(&cx, "funk daft").await.unwrap();
+            let t = &r["tracks"][0];
+            assert_eq!(t["title"], "Da Funk");
+            assert_eq!(t["artists"][0]["name"], "Daft Punk");
+            assert_eq!(t["cover"], "http://localhost:8090/files/Album/cover.jpg");
+            assert_eq!(r["tracks"].as_array().unwrap().len(), 1);
+            let id = t["id"].as_str().unwrap();
+            assert!(stream(&cx, id, 0).await.unwrap()["url"].as_str().unwrap().ends_with("/files/Album/Daft%20Punk%20-%20Da%20Funk.mp3"));
+            assert_eq!(home(&cx).await.unwrap()[0]["items"][0]["id"], id);
         }
     }
 }
@@ -406,6 +586,10 @@ pub mod shared {
     // ---------- Configuration ----------
 
     /// Environment variables every source understands.
+    /// Every manifest says whether the source serves a folder; such a source reads it from `FOLDER`
+    /// and cannot run as a Cloudflare Worker.
+    const _: () = assert!(!(manifest::FOLDER && manifest::CLOUDFLARE), "a FOLDER source cannot run on Cloudflare");
+
     pub const SHARED_VARS: &[&str] = &["SOURCE_NAME", "SOURCE_SHORT", "SOURCE_CONTACT", "SOURCE_PASSWORD", "SIGNING_SECRET", "PUBLIC_URL"];
 
     #[derive(Debug, Clone, Default)]

@@ -1,22 +1,26 @@
 # Quelle „Eigene Musik“
 
-Die kleinste Muzic-Quelle: eine einzelne Rust-Datei, [`library.rs`](library.rs). Sie liest eine `library.json` und liefert die Audiodateien aus einem Ordner aus. Gut geeignet, um den [Standard](../../docs/SOURCE-API.md) zu verstehen oder eigene Aufnahmen und gekaufte Musik bereitzustellen.
+Eine einzelne Rust-Datei, [`library.rs`](library.rs): Sie macht einen Ordner mit Audiodateien zur Muzic-Quelle. Titel, Künstler, Album, Titelnummer und Cover kommen aus den Tags der Dateien; ohne Tags gilt „Künstler - Titel“ aus dem Dateinamen. Ein `cover.jpg` (oder `folder.jpg`, `front.jpg` …) im Album-Ordner wird als Cover genommen, wenn die Datei keins enthält.
 
-## Start
+**Am einfachsten** in der Muzic-Desktop-App unter „Quellen hosten“ → „Eigene Musik“: Ordner wählen, einschalten, fertig.
+
+## Start von Hand
 
 Braucht [Rust](https://rustup.rs).
 
 ```bash
-cp library.example.json library.json   # Songs eintragen
-mkdir music                            # Audiodateien hier ablegen
-cargo run --release                    # Port 8090
+FOLDER=/pfad/zur/musik cargo run --release   # Port 8090
 ```
 
 Läuft nur lokal bzw. auf einem eigenen Server, nicht bei Cloudflare: Ein Worker hat kein Dateisystem.
 
 Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die Adresse in Muzic unter „Quellen“ hinzufügen.
 
-## library.json
+Neue oder geänderte Dateien erkennt die Quelle nach spätestens 30 Sekunden; unveränderte Dateien werden dabei nicht neu gelesen.
+
+## Statt der Tags: library.json
+
+Liegt im Ordner eine `library.json`, gilt nur sie, der Ordner wird dann nicht durchsucht. So lassen sich Songs von Hand beschreiben (Vorlage: [`library.example.json`](library.example.json)):
 
 ```json
 {
@@ -30,18 +34,19 @@ Danach einen HTTPS-Proxy davor setzen (siehe [Übersicht](../README.md)) und die
 }
 ```
 
-- `file` und `cover` sind relativ zur `library.json` (oder volle `https://`-URLs).
-- Unterstützte Formate: `.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.flac`.
+- `file` und `cover` sind relativ zum Ordner (oder volle `https://`-URLs).
 - `duration` in Sekunden ist wichtig, damit Muzic den Song mit anderen Quellen abgleichen kann.
+
+Unterstützte Formate: `.mp3`, `.m4a`, `.mp4`, `.aac`, `.ogg`, `.oga`, `.opus`, `.flac`, `.wav`.
 
 ## Einstellungen (Umgebungsvariablen)
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PORT` | `8090` | Port |
-| `LIBRARY` | `./library.json` | Pfad zur Bibliothek |
-| `SOURCE_NAME` | `name` aus der library.json | Anzeigename |
-| `SOURCE_PASSWORD` | leer | Passwort für die Quelle |
+| `FOLDER` | aktueller Ordner | Musikordner |
+| `SOURCE_NAME` | `Eigene Musik` bzw. `name` aus der library.json | Anzeigename |
+| `SOURCE_PASSWORD` | leer | Passwort für die Quelle (Audio nur noch über signierte Links) |
 | `PUBLIC_URL` | aus Proxy-Headern | Öffentliche Adresse, z. B. `https://musik.example.org` |
 
 Tests: `cargo test`.

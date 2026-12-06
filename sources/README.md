@@ -6,7 +6,7 @@ Eine Quelle ist ein kleiner Webdienst, der die [Muzic Source API](../docs/SOURCE
 
 ## Eine Quelle betreiben
 
-**Am einfachsten:** In der Muzic-Desktop-App unter „Meine Quelle“ → „Quellen aus dem Repo“ startet jede Quelle hier mit einem Klick (außer „Eigene Musik“, dafür hat die App ihre eigene Bibliothek), ohne Docker, Rust oder Cloudflare-Konto. Ein Schalter macht sie über einen Cloudflare-Tunnel auch von unterwegs erreichbar.
+**Am einfachsten:** In der Muzic-Desktop-App unter „Quellen hosten“ startet jede Quelle hier mit einem Klick, ohne Docker, Rust oder Cloudflare-Konto. Ein Schalter macht sie über einen Cloudflare-Tunnel auch von unterwegs erreichbar, ein Passwort schützt sie. Bei „Eigene Musik“ wählst du dort direkt deinen Musikordner.
 
 Von Hand:
 
@@ -17,7 +17,7 @@ Von Hand:
    | [`commons/`](commons/) | Wikimedia Commons, nur gemeinfrei und CC0 | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
    | [`musopen/`](musopen/) | Musopen, klassische Musik, gemeinfrei | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
    | [`audius/`](audius/) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
-   | [`library/`](library/) | Deine eigenen Audiodateien plus eine `library.json` | nur lokal | |
+   | [`library/`](library/) | Deine eigenen Audiodateien aus einem Ordner (Tags werden gelesen) | nur lokal | |
    | [`youtube-music/`](youtube-music/) | YouTube Music mit Startseite, Alben, Künstlern, Radio (yt-dlp + bgutil) | nur lokal (Docker) | |
 
 2. **Starten** (siehe README im jeweiligen Ordner)
@@ -28,20 +28,25 @@ Von Hand:
 
 Jede Quelle ist **eine einzige Rust-Datei** (`<name>/<name>.rs`), und alle sind gleich aufgebaut:
 
-1. `mod manifest` – Steckbrief: Name, Kurzname, Beschreibung, `FEATURES`, `FORMATS`, ob sie auf Cloudflare läuft, eigene Umgebungsvariablen, Port
+1. `mod manifest` – Steckbrief: Name, Kurzname, Beschreibung, `FEATURES`, `FORMATS`, ob sie auf Cloudflare läuft, ob sie einen Ordner ausliefert (`FOLDER`, siehe unten), eigene Umgebungsvariablen, Port
 2. `mod catalog` – **der einzige Teil, der sich zwischen den Quellen unterscheidet:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`. Was eine Quelle nicht kann, liefert `Err(Error::unsupported())` und fehlt in `FEATURES`.
 3. `mod shared` – ab `// ==== SHARED ====` bis zum Ende, **in allen Dateien gleich:** HTTP-Typen, CORS, Router nach dem [Standard](../docs/SOURCE-API.md), Passwort und signierte Links, Cache, Abgleich (`same_track`), Lizenzfilter, Start als Cloudflare Worker (Wasm) oder lokaler Server
 
 Daneben liegen nur die Dateien, die die Werkzeuge verlangen: `Cargo.toml`/`Cargo.lock`, bei Cloudflare-Quellen dazu `wrangler.toml` und `package.json` (für den Deploy-Button). Jeder Ordner ist eigenständig, weil der Deploy-Button nur diesen einen Ordner kopiert. Deshalb steht der gemeinsame Teil in jeder Datei; `node sources/sync-shared.mjs` kopiert ihn (und die Abhängigkeiten in der `Cargo.toml`) aus `commons/` in alle anderen, die CI prüft das mit `--check`.
 
-Die Desktop-App bindet die Quellen als Rust-Crates ein und startet sie im eigenen Prozess.
+Aus den Steckbriefen aller Quellen schreibt dasselbe Skript [`sources.json`](sources.json) (die Liste aller Quellen) und die Quellenliste der Desktop-App (`desktop/crates/muzic-host`). Die App bindet die Quellen als Rust-Crates ein und startet sie im eigenen Prozess. **Eine neue Quelle taucht also automatisch in der App auf**, sobald `node sources/sync-shared.mjs` gelaufen ist.
+
+### Quellen mit Ordner (`FOLDER`)
+
+Liefert eine Quelle Dateien aus einem Ordner aus, den der Betreiber wählt, setzt sie im Steckbrief `FOLDER = true` und liest den Ordner aus der Umgebungsvariable `FOLDER`. Die Desktop-App zeigt für solche Quellen eine Ordnerauswahl und übergibt den Ordner beim Start. Eine `FOLDER`-Quelle kann nicht auf Cloudflare laufen (der gemeinsame Teil prüft das beim Kompilieren). Beispiel: [`library/`](library/).
 
 ## Eine eigene Quelle erstellen
 
 1. Ordner `commons/` kopieren und Datei sowie Namen umbenennen (`commons.rs` → `meine.rs`, in `Cargo.toml`, `wrangler.toml` und `package.json`)
 2. `mod manifest` ausfüllen und `mod catalog` für deinen Katalog neu schreiben. Den `SHARED`-Teil nicht anfassen.
-3. `cargo run` startet sie lokal unter `http://localhost:8787`, `cargo test` testet sie
-4. Läuft sie ohne Dateisystem und Unterprozesse, geht sie auch auf Cloudflare (`npm run deploy`, siehe [`commons/`](commons/)). Sonst `CLOUDFLARE = false` setzen.
+3. `node sources/sync-shared.mjs` ausführen: trägt sie in `sources.json` und in die Desktop-App ein
+4. `cargo run` startet sie lokal unter `http://localhost:8787`, `cargo test` testet sie
+5. Läuft sie ohne Dateisystem und Unterprozesse, geht sie auch auf Cloudflare (`npm run deploy`, siehe [`commons/`](commons/)). Sonst `CLOUDFLARE = false` setzen.
 
 Eine Quelle muss nicht in Rust geschrieben sein: Jeder Webdienst, der den Standard spricht, funktioniert. Die Checkliste:
 

@@ -16,7 +16,6 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use muzic_core::model::fmt_duration;
 use muzic_core::{Card, Item, Layout, Mode, RefKind, Section, Song, SourceStatus};
-use muzic_host::Tunnel;
 
 use crate::state::*;
 
@@ -314,7 +313,7 @@ impl MuzicApp {
                     })),
             )
             .child(item("nav-src", Lucide::Globe, "Quellen", Page::Sources, *page == Page::Sources, cx))
-            .child(item("nav-host", Lucide::Server, "Meine Quelle", Page::MySource, *page == Page::MySource, cx))
+            .child(item("nav-host", Lucide::Server, "Quellen hosten", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
             .child(tile("nav-saved", Lucide::Heart, "Gespeichert", 0x4f46e5, 0x9333ea, LibraryTab::Saved, *page == Page::Library(LibraryTab::Saved), cx))
             .child(tile("nav-hist", Lucide::Clock, "Zuletzt gehört", 0xc2410c, 0x7c2d12, LibraryTab::History, *page == Page::Library(LibraryTab::History), cx))
@@ -329,8 +328,8 @@ impl MuzicApp {
             ("gpui-component", "Apache-2.0", "UI-Bausteine von Longbridge"),
             ("Lucide", "ISC", "Symbole"),
             ("libmpv", "LGPL-2.1+", "Wiedergabe, dynamisch geladen und austauschbar"),
-            ("cloudflared", "Apache-2.0", "Quick Tunnel für „Meine Quelle“"),
-            ("Deno", "MIT", "Laufzeit für die Quellen aus dem Repo, eigener Prozess"),
+            ("cloudflared", "Apache-2.0", "Quick Tunnel für „Quellen hosten“"),
+            ("Deno", "MIT", "Laufzeit für den PO-Token-Server von YouTube Music, eigener Prozess"),
             ("yt-dlp", "Unlicense", "Audio-Adressen für YouTube Music, eigener Prozess"),
             ("bgutil-ytdlp-pot-provider", "GPL-3.0", "PO-Token für yt-dlp, eigener Prozess"),
             ("SQLite", "Public Domain", "Speicher"),
@@ -841,89 +840,15 @@ impl MuzicApp {
 
     fn render_my_source(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let h = &self.host;
-        let folder = h.settings.config.as_ref().map(|c| c.folder.display().to_string());
-        let running = h.host.is_some();
-        let mut col = v_flex()
+        v_flex()
             .gap_6()
             .max_w(px(760.))
-            .child(page_title("Meine Quelle"))
+            .child(page_title("Quellen hosten"))
             .child(div().text_sm().text_color(theme.muted_foreground).child(
-                "Mach deinen Musikordner mit einem Klick zur Muzic-Quelle – ohne Docker oder Terminal. Du bist für die Inhalte verantwortlich, die du teilst.",
+                "Jede Quelle aus dem Repo mit einem Klick auf diesem Gerät betreiben, ohne Docker oder Terminal. Mit Tunnel und Passwort ist sie auch von unterwegs erreichbar. Du bist für die Inhalte verantwortlich, die du teilst.",
             ))
-            .child(
-                v_flex()
-                    .gap_2()
-                    .child(div().font_semibold().child("Musikordner"))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).child(folder.clone().unwrap_or_else(|| "Noch kein Ordner gewählt".into())))
-                            .child(Button::new("pick-folder").icon(Lucide::FolderOpen).label("Wählen …").on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.pick_host_folder(w, cx)))),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .gap_4()
-                    .child(v_flex().flex_1().gap_2().child(div().font_semibold().child("Name")).child(Input::new(&self.host_name).disabled(running)))
-                    .child(v_flex().flex_1().gap_2().child(div().font_semibold().child("Passwort")).child(Input::new(&self.host_pw).mask_toggle().disabled(running))),
-            )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .child(if running {
-                        Button::new("host-stop").danger().icon(Lucide::CircleStop).label("Quelle stoppen").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop_host(cx)))
-                    } else {
-                        Button::new("host-start")
-                            .primary()
-                            .icon(Lucide::Play)
-                            .label("Quelle starten")
-                            .loading(h.busy)
-                            .disabled(folder.is_none())
-                            .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.start_host(w, cx)))
-                    })
-                    .when_some(h.host.as_ref(), |el, host| {
-                        el.child(div().text_sm().text_color(theme.muted_foreground).child(format!("{} Songs · {}", host.track_count(), host.local_url())))
-                    }),
-            )
-            .when_some(h.error.clone(), |el, e| el.child(div().text_color(theme.danger).child(e)));
-
-        if running {
-            let url = h.tunnel.as_ref().map(|t| t.public_url().to_string());
-            let mut tunnel = v_flex()
-                .gap_3()
-                .p_4()
-                .rounded(px(10.))
-                .border_1()
-                .border_color(theme.border)
-                .child(
-                    h_flex()
-                        .gap_3()
-                        .child(v_flex().flex_1().child(div().font_semibold().child("Von unterwegs erreichbar")).child(div().text_sm().text_color(theme.muted_foreground).child(
-                            "Über einen Cloudflare-Tunnel, ohne Portfreigabe im Router. Die Adresse ändert sich bei jedem Start.",
-                        )))
-                        .child(Switch::new("tunnel").checked(url.is_some()).disabled(h.tunnel_busy).on_change(cx.listener(|this, _: &bool, w, cx| this.toggle_tunnel(w, cx)))),
-                );
-            if h.tunnel_busy {
-                tunnel = tunnel.child(h_flex().gap_2().text_sm().child(Icon::new(Lucide::LoaderCircle).small()).child("Tunnel wird aufgebaut …"));
-            }
-            if let Some(url) = url {
-                let u2 = url.clone();
-                tunnel = tunnel
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).font_family("monospace").child(url.clone()))
-                            .child(Button::new("copy-url").icon(Lucide::Copy).label("Kopieren").on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.copy(u2.clone(), w, cx)))),
-                    )
-                    .child(div().text_sm().text_color(theme.muted_foreground).child("Diese Adresse in der Web-App oder einer anderen Muzic-App als Quelle hinzufügen – mit dem Passwort von oben."));
-                if h.settings.config.as_ref().is_none_or(|c| c.password.is_none()) {
-                    tunnel = tunnel.child(div().text_sm().text_color(theme.warning).child("Achtung: Ohne Passwort kann jeder, der die Adresse kennt, deine Musik abrufen."));
-                }
-            }
-            col = col.child(tunnel);
-        }
-        col.child(div().h(px(1.)).bg(theme.border)).child(self.render_repo_sources(cx)).into_any_element()
+            .child(self.render_repo_sources(cx))
+            .into_any_element()
     }
 
     fn render_queue(&self, cx: &mut Context<Self>) -> impl IntoElement {
