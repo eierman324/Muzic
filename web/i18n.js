@@ -31,8 +31,8 @@ export function setLang(l) {
 
 /**
  * Translates static HTML: text nodes and title/placeholder/aria-label attributes whose
- * trimmed value is a key of DE. Also sets <html lang> and wires every [data-lang-switch]
- * element (shows the other language, switches on click; data-lang-switch="long" shows its name).
+ * trimmed value is a key of DE. Also sets <html lang> and wires the
+ * footer language menu ([data-lang-menu]).
  */
 export function translateDom(root = document) {
   document.documentElement.lang = lang;
@@ -48,18 +48,6 @@ export function translateDom(root = document) {
         if (v) el.setAttribute(a, v);
       });
   }
-  const other = lang === "de" ? "en" : "de";
-  const label = t("Language: English – switch to German");
-  root.querySelectorAll("[data-lang-switch]").forEach((el) => {
-    el.textContent = el.dataset.langSwitch === "long" ? (other === "de" ? "Deutsch" : "English") : other.toUpperCase();
-    el.lang = other;
-    el.title = label;
-    el.setAttribute("aria-label", label);
-    el.addEventListener("click", (e) => {
-      e.preventDefault();
-      setLang(other);
-    });
-  });
   root.querySelectorAll("[data-lang-menu]").forEach(langMenu);
 }
 
@@ -84,7 +72,6 @@ function langMenu(menu) {
 
 const DE = {
   // Language switch
-  "Language: English – switch to German": "Sprache: Deutsch – auf Englisch umstellen",
   Language: "Sprache",
 
   // Header, navigation, footer (also on the legal pages)
