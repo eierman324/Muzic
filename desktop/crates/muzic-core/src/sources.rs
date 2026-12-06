@@ -460,6 +460,8 @@ impl Muzic {
                 }
             }
         }
+        // Carousels first, then song lists; the sort is stable, so each group keeps its order.
+        sections.sort_by_key(|s| s.layout == Layout::List);
         Fanout { value: sections, errors, asked }
     }
 
