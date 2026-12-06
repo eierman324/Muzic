@@ -4,9 +4,10 @@
 mod repo;
 mod rt;
 mod state;
+mod tint;
 mod ui;
 
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::*;
 use muzic_core::Muzic;
 
@@ -27,20 +28,37 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             Theme::change(ThemeMode::Dark, None, cx);
-            // Farben wie in der Web-App
+            // Fast schwarzer Rahmen, leicht hellere Inhaltsfläche, Muzic-Rot als Akzent
             Theme::update(cx, |t| {
-                t.background = rgb(0x192332).into();
-                t.sidebar = rgb(0x121a26).into();
-                t.secondary = rgb(0x1f2d43).into();
-                t.muted = rgb(0x253245).into();
-                t.list_hover = rgb(0x1f2c44).into();
-                t.list_active = rgb(0x253650).into();
-                t.popover = rgb(0x1f2d43).into();
+                t.background = ui::PANEL.into();
+                t.sidebar = ui::BG.into();
+                t.title_bar = ui::BG.into();
+                t.title_bar_border = ui::BG.into();
+                t.secondary = ui::RAISED.into();
+                t.secondary_hover = ui::HOVER.into();
+                t.secondary_active = ui::ACTIVE.into();
+                t.muted = ui::RAISED.into();
+                t.list_hover = ui::HOVER.into();
+                t.list_active = ui::ACTIVE.into();
+                t.popover = ui::RAISED.into();
+                t.border = rgb(0x26262c).into();
+                t.input = rgb(0x2c2c33).into();
                 t.primary = rgb(0xf0484e).into();
                 t.primary_hover = rgb(0xf25c61).into();
                 t.primary_active = rgb(0xd93f45).into();
-                t.foreground = rgb(0xe7eef6).into();
-                t.muted_foreground = rgb(0x8a97ab).into();
+                t.foreground = rgb(0xf2f2f5).into();
+                t.muted_foreground = ui::MUTED.into();
+                t.button_primary = rgb(0xf0484e).into();
+                t.button_primary_hover = rgb(0xf25c61).into();
+                t.button_primary_active = rgb(0xd93f45).into();
+                t.button_primary_foreground = rgb(0xffffff).into();
+                t.button = ui::RAISED.into();
+                t.button_hover = ui::HOVER.into();
+                t.button_active = ui::ACTIVE.into();
+                t.slider_bar = rgb(0xf2f2f5).into();
+                t.slider_thumb = rgb(0xffffff).into();
+                t.radius = px(8.);
+                t.radius_lg = px(12.);
             });
 
             cx.bind_keys([
@@ -49,14 +67,16 @@ fn main() {
                 KeyBinding::new("ctrl-left", PrevTrack, Some("Muzic")),
                 KeyBinding::new("ctrl-k", FocusSearch, Some("Muzic")),
                 KeyBinding::new("alt-left", GoBack, Some("Muzic")),
+                KeyBinding::new("alt-right", GoForward, Some("Muzic")),
+                KeyBinding::new("escape", GoBack, Some("Muzic && !Input")),
             ]);
 
+            // Eigene Titelleiste (wie Spotify/Riff), Fenstersteuerung zeichnet gpui-component
             let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(900.), px(560.))),
-                titlebar: Some(TitlebarOptions { title: Some("Muzic".into()), ..Default::default() }),
-                ..Default::default()
+                window_min_size: Some(size(px(900.), px(600.))),
+                ..TitleBar::window_options()
             };
             let core = core.clone();
             gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| MuzicApp::new(core, window, cx)))

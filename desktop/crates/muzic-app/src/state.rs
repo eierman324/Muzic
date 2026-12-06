@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::rt::run;
 
-actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack]);
+actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward]);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
@@ -51,7 +51,17 @@ pub struct PlayerUi {
     pub src: Option<(String, String)>, // (Quell-ID, Name)
     pub failed: Vec<String>,
     pub volume: f64,
+    pub shuffle: bool,
+    pub repeat: Repeat,
     token: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Repeat {
+    #[default]
+    Off,
+    All,
+    One,
 }
 
 impl PlayerUi {
@@ -104,6 +114,13 @@ pub struct MuzicApp {
     pub volume: Entity<SliderState>,
     pub scrubbing: bool,
     pub show_queue: bool,
+    /// Vollbild-Ansicht „Läuft gerade“
+    pub now_playing: bool,
+    pub forward: Vec<Page>,
+    /// Grundfarben der Cover (None = lädt oder keine Farbe)
+    pub tints: std::collections::HashMap<String, Option<Hsla>>,
+    /// Aufgeklappte Songlisten („Alle anzeigen“), Schlüssel `bereich-index`
+    pub expanded: std::collections::HashSet<String>,
 
     pub host: HostUi,
     pub repo: crate::repo::RepoUi,
@@ -264,6 +281,10 @@ impl MuzicApp {
             volume,
             scrubbing: false,
             show_queue: false,
+            now_playing: false,
+            forward: Vec::new(),
+            tints: Default::default(),
+            expanded: Default::default(),
             host: HostUi { settings, ..Default::default() },
             repo,
             media,
@@ -291,7 +312,9 @@ impl MuzicApp {
     // ---------- Navigation ----------
 
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.now_playing = false;
         if self.page != page {
+            self.forward.clear();
             let old = std::mem::replace(&mut self.page, page);
             self.back.push(old);
             if self.back.len() > 50 {
@@ -303,15 +326,56 @@ impl MuzicApp {
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
+        if self.now_playing {
+            self.now_playing = false;
+            cx.notify();
+            return;
+        }
         if let Some(p) = self.back.pop() {
-            self.page = p;
+            let old = std::mem::replace(&mut self.page, p);
+            self.forward.push(old);
             self.load_page(cx);
             cx.notify();
         }
     }
 
+    pub fn go_forward(&mut self, cx: &mut Context<Self>) {
+        if let Some(p) = self.forward.pop() {
+            let old = std::mem::replace(&mut self.page, p);
+            self.back.push(old);
+            self.load_page(cx);
+            cx.notify();
+        }
+    }
+
+    /// Grundfarbe eines Covers; lädt sie beim ersten Aufruf im Hintergrund.
+    pub fn tint(&mut self, url: Option<&str>, cx: &mut Context<Self>) -> Option<Hsla> {
+        let url = url?;
+        if let Some(c) = self.tints.get(url) {
+            return *c;
+        }
+        if self.tints.len() > 300 {
+            self.tints.clear();
+        }
+        self.tints.insert(url.to_string(), None);
+        let key = url.to_string();
+        cx.spawn(async move |this, cx| {
+            let c = crate::tint::of(key.clone()).await;
+            if c.is_some() {
+                this.update(cx, |this, cx| {
+                    this.tints.insert(key, c);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+        None
+    }
+
     /// Lädt die Daten der aktuellen Seite.
     pub fn load_page(&mut self, cx: &mut Context<Self>) {
+        self.expanded.clear();
         let core = self.core.clone();
         match self.page.clone() {
             Page::Home => {
@@ -493,7 +557,14 @@ impl MuzicApp {
             }
             return;
         }
-        let next = i as i64 + delta;
+        if !user && self.pl.repeat == Repeat::One {
+            self.load_current(None, window, cx);
+            return;
+        }
+        let mut next = i as i64 + delta;
+        if self.pl.repeat == Repeat::All && !self.pl.queue.is_empty() {
+            next = next.rem_euclid(self.pl.queue.len() as i64);
+        }
         if next < 0 || next as usize >= self.pl.queue.len() {
             if !user {
                 self.pl.loading = false;
@@ -508,6 +579,34 @@ impl MuzicApp {
         self.pl.failed.clear();
         self.pl.index = Some(next as usize);
         self.load_current(None, window, cx);
+    }
+
+    /// Zufallswiedergabe: mischt die Songs nach dem aktuellen.
+    pub fn toggle_shuffle(&mut self, cx: &mut Context<Self>) {
+        self.pl.shuffle = !self.pl.shuffle;
+        if self.pl.shuffle {
+            let start = self.pl.index.map(|i| i + 1).unwrap_or(0);
+            let len = self.pl.queue.len();
+            shuffle(&mut self.pl.queue[start.min(len)..]);
+        }
+        cx.notify();
+    }
+
+    /// Ganze Liste gemischt abspielen.
+    pub fn play_shuffled(&mut self, list: Rc<Vec<Song>>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut v = (*list).clone();
+        shuffle(&mut v);
+        self.pl.shuffle = true;
+        self.play_list(Rc::new(v), 0, window, cx);
+    }
+
+    pub fn cycle_repeat(&mut self, cx: &mut Context<Self>) {
+        self.pl.repeat = match self.pl.repeat {
+            Repeat::Off => Repeat::All,
+            Repeat::All => Repeat::One,
+            Repeat::One => Repeat::Off,
+        };
+        cx.notify();
     }
 
     pub fn toggle_play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -847,6 +946,17 @@ fn window_hwnd(window: &Window) -> Option<*mut std::ffi::c_void> {
 }
 
 /// Songs aus einer Sektion für die Warteschlange.
+/// Fisher-Yates mit xorshift, ohne zusätzliche Abhängigkeit.
+fn shuffle<T>(v: &mut [T]) {
+    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
+    for i in (1..v.len()).rev() {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        v.swap(i, (seed % (i as u64 + 1)) as usize);
+    }
+}
+
 pub fn songs_of(items: &[Item]) -> Rc<Vec<Song>> {
     Rc::new(
         items

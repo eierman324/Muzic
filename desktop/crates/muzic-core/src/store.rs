@@ -45,7 +45,11 @@ pub fn now() -> i64 {
 
 impl Store {
     /// Datenordner der App, z. B. `%APPDATA%\eierman\Muzic\data` unter Windows.
+    /// `MUZIC_DATA` setzt einen anderen Ordner (z. B. zum Testen).
     pub fn default_dir() -> Option<PathBuf> {
+        if let Some(d) = std::env::var_os("MUZIC_DATA").filter(|d| !d.is_empty()) {
+            return Some(PathBuf::from(d));
+        }
         directories::ProjectDirs::from("cc", "eierman", "Muzic").map(|d| d.data_dir().to_path_buf())
     }
 
