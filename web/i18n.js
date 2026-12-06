@@ -60,11 +60,32 @@ export function translateDom(root = document) {
       setLang(other);
     });
   });
+  root.querySelectorAll("[data-lang-menu]").forEach(langMenu);
+}
+
+// Footer dropdown: button shows the current language, the panel lists both
+function langMenu(menu) {
+  const btn = menu.querySelector(".langbtn");
+  const pop = menu.querySelector(".langpop");
+  btn.textContent = lang === "de" ? "Deutsch" : "English";
+  btn.setAttribute("aria-label", t("Language"));
+  const open = (on) => {
+    pop.hidden = !on;
+    btn.setAttribute("aria-expanded", on);
+  };
+  btn.addEventListener("click", () => open(pop.hidden));
+  pop.querySelectorAll("[data-lang]").forEach((b) => {
+    b.setAttribute("aria-checked", b.dataset.lang === lang);
+    b.addEventListener("click", () => (b.dataset.lang === lang ? open(false) : setLang(b.dataset.lang)));
+  });
+  document.addEventListener("click", (e) => !menu.contains(e.target) && open(false));
+  document.addEventListener("keydown", (e) => e.key === "Escape" && open(false));
 }
 
 const DE = {
   // Language switch
   "Language: English – switch to German": "Sprache: Deutsch – auf Englisch umstellen",
+  Language: "Sprache",
 
   // Header, navigation, footer (also on the legal pages)
   "Search (/ or Ctrl+K)": "Suchen (/ oder Strg+K)",
