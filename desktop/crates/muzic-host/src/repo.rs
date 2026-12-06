@@ -1,7 +1,8 @@
 //! Host the ready-made sources from the repo (`sources/`) with one click.
 //!
 //! Each source is a Rust crate (one file, see `sources/README.md`) compiled into
-//! the app and served in-process on a local port. YouTube Music additionally
+//! the app and served in-process on a local port. The list is generated from
+//! `sources/` (see `sources.rs`), so a new source shows up here by itself. YouTube Music additionally
 //! needs yt-dlp and the bgutil PO token server (run under the bundled Deno).
 
 use std::collections::{HashMap, VecDeque};
@@ -18,75 +19,35 @@ use tokio::process::{Child, Command};
 
 use crate::Error;
 
-/// Eine Quelle aus dem Repo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum RepoKind {
-    Commons,
-    Musopen,
-    Audius,
-    YoutubeMusic,
+pub use crate::sources::{SOURCES, SourceDef};
+
+/// Die Quelle mit dieser ID (Ordnername in `sources/`).
+pub fn source(id: &str) -> Option<&'static SourceDef> {
+    SOURCES.iter().find(|s| s.id == id)
 }
 
-impl RepoKind {
-    pub const ALL: [RepoKind; 4] = [RepoKind::Commons, RepoKind::Musopen, RepoKind::Audius, RepoKind::YoutubeMusic];
+/// Braucht yt-dlp und den bgutil-Server.
+// shortcut: Hilfsprogramme hängen an der ID; ein Feld im Manifest, sobald eine zweite Quelle welche braucht.
+fn needs_ytdlp(def: &SourceDef) -> bool {
+    def.id == "youtube-music"
+}
 
-    pub fn id(self) -> &'static str {
-        match self {
-            RepoKind::Commons => "commons",
-            RepoKind::Musopen => "musopen",
-            RepoKind::Audius => "audius",
-            RepoKind::YoutubeMusic => "youtube-music",
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            RepoKind::Commons => "Wikimedia Commons",
-            RepoKind::Musopen => "Musopen",
-            RepoKind::Audius => "Audius",
-            RepoKind::YoutubeMusic => "YouTube Music",
-        }
-    }
-
-    pub fn description(self) -> &'static str {
-        match self {
-            RepoKind::Commons => "Gemeinfreie und CC0-Musik von Wikimedia Commons: Klassik, Volkslieder, historische Aufnahmen.",
-            RepoKind::Musopen => "Rund 1.000 gemeinfreie Studio-Aufnahmen klassischer Musik, viele als FLAC.",
-            RepoKind::Audius => "Aktuelle Musik unabhängiger Künstler über die offene Audius-API (nicht gemeinfrei).",
-            RepoKind::YoutubeMusic => "Vollständige Quelle mit Startseite, Alben, Künstlern und Radio über yt-dlp. Verstößt gegen die Nutzungsbedingungen von YouTube, Betrieb auf eigene Verantwortung.",
-        }
-    }
-
-    /// Unterstützt ein Passwort (Bearer + signierte Audio-Links).
-    pub fn supports_password(self) -> bool {
-        self == RepoKind::YoutubeMusic
-    }
-
-    /// Bevorzugter Port, damit die Adresse in der App über Neustarts gleich bleibt.
-    pub fn default_port(self) -> u16 {
-        match self {
-            RepoKind::Commons => 39591,
-            RepoKind::Musopen => 39592,
-            RepoKind::Audius => 39593,
-            RepoKind::YoutubeMusic => 39594,
-        }
-    }
-
-    pub fn from_id(id: &str) -> Option<RepoKind> {
-        RepoKind::ALL.into_iter().find(|k| k.id() == id)
-    }
+/// Bevorzugter Port, damit die Adresse in der App über Neustarts gleich bleibt.
+fn default_port(def: &SourceDef) -> u16 {
+    39591 + SOURCES.iter().position(|s| s.id == def.id).unwrap_or(0) as u16
 }
 
 /// Einstellungen beim Start.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RepoOptions {
-    /// Nur YouTube Music.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
     /// Fester Schlüssel für signierte Audio-Links (sonst neu bei jedem Start).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_secret: Option<String>,
+    /// Ordner für Quellen mit `folder` (Variable `FOLDER`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
 }
 
 /// Zufälliger Schlüssel (hex) für [`RepoOptions::signing_secret`].
@@ -126,8 +87,8 @@ impl Runtime {
     }
 
     /// Kann diese Quelle gestartet werden? Sonst: was fehlt.
-    pub fn check(&self, kind: RepoKind) -> Result<(), String> {
-        if kind == RepoKind::YoutubeMusic {
+    pub fn check(&self, def: &SourceDef) -> Result<(), String> {
+        if needs_ytdlp(def) {
             if self.deno.is_none() {
                 return Err("Deno fehlt (scripts/fetch-vendor ausführen)".into());
             }
@@ -212,7 +173,7 @@ async fn wait_ready(port: u16, children: &mut [Child], log: &Log, timeout: Durat
 
 /// A running repo source. Dropping it stops the server and all helper processes.
 pub struct RepoSource {
-    kind: RepoKind,
+    def: &'static SourceDef,
     port: u16,
     server: JoinHandle<std::io::Result<()>>,
     children: Vec<Child>,
@@ -221,10 +182,10 @@ pub struct RepoSource {
 
 impl RepoSource {
     /// Starts the source and waits until it accepts connections. Needs a Tokio runtime.
-    pub async fn start(kind: RepoKind, opts: RepoOptions, rt: &Runtime) -> Result<RepoSource, Error> {
-        rt.check(kind).map_err(Error::Server)?;
+    pub async fn start(def: &'static SourceDef, opts: RepoOptions, rt: &Runtime) -> Result<RepoSource, Error> {
+        rt.check(def).map_err(Error::Server)?;
         let log: Log = Default::default();
-        let listener = listen(kind.default_port()).await?;
+        let listener = listen(default_port(def)).await?;
         let port = listener.local_addr().map_err(|e| Error::Server(e.to_string()))?.port();
         let mut children = Vec::new();
         let mut vars = HashMap::new();
@@ -233,8 +194,15 @@ impl RepoSource {
                 vars.insert(k.to_string(), v.to_string());
             }
         }
+        if def.folder {
+            match opts.folder.as_deref() {
+                Some(f) if f.is_dir() => vars.insert("FOLDER".into(), f.to_string_lossy().into_owned()),
+                Some(f) => return Err(Error::Folder(format!("„{}“ ist kein Ordner", f.display()))),
+                None => return Err(Error::Folder("Bitte zuerst einen Ordner wählen".into())),
+            };
+        }
 
-        if kind == RepoKind::YoutubeMusic {
+        if needs_ytdlp(def) {
             let (deno, yt_dlp, bgutil) = (rt.deno.as_ref().unwrap(), rt.yt_dlp.as_ref().unwrap(), rt.bgutil.as_ref().unwrap());
             // PO token server for yt-dlp
             let pot_port = free_port(port + 100);
@@ -262,17 +230,12 @@ impl RepoSource {
             }
         }
 
-        let server = match kind {
-            RepoKind::Commons => tokio::spawn(muzic_source_commons::serve(listener, muzic_source_commons::Env::new(vars))),
-            RepoKind::Musopen => tokio::spawn(muzic_source_musopen::serve(listener, muzic_source_musopen::Env::new(vars))),
-            RepoKind::Audius => tokio::spawn(muzic_source_audius::serve(listener, muzic_source_audius::Env::new(vars))),
-            RepoKind::YoutubeMusic => tokio::spawn(muzic_source_youtube_music::serve(listener, muzic_source_youtube_music::Env::new(vars))),
-        };
-        Ok(RepoSource { kind, port, server, children, log })
+        let server = (def.serve)(listener, vars);
+        Ok(RepoSource { def, port, server, children, log })
     }
 
-    pub fn kind(&self) -> RepoKind {
-        self.kind
+    pub fn def(&self) -> &'static SourceDef {
+        self.def
     }
 
     pub fn port(&self) -> u16 {
@@ -304,5 +267,33 @@ impl RepoSource {
 impl Drop for RepoSource {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn folder_source_gets_its_folder() {
+        let rt = Runtime { deno: None, yt_dlp: None, bgutil: None };
+        let lib = source("library").expect("sources/library");
+        assert!(lib.folder);
+        let err = RepoSource::start(lib, RepoOptions::default(), &rt).await.err().unwrap();
+        assert!(err.to_string().contains("Ordner"), "{err}");
+
+        let dir = std::env::temp_dir().join(format!("muzic-host-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Band - Song.mp3"), b"x").unwrap();
+        let opts = RepoOptions { folder: Some(dir.clone()), password: Some("pw".into()), ..Default::default() };
+        let src = RepoSource::start(lib, opts, &rt).await.unwrap();
+        let http = reqwest::Client::new();
+        let m: serde_json::Value = http.get(format!("{}muzic.json", src.local_url())).send().await.unwrap().json().await.unwrap();
+        assert_eq!(m["auth"], "password");
+        let r = http.get(format!("{}search?q=song", src.local_url())).bearer_auth("pw").send().await.unwrap();
+        let r: serde_json::Value = r.json().await.unwrap();
+        assert_eq!(r["tracks"][0]["artists"][0]["name"], "Band");
+        drop(src);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
