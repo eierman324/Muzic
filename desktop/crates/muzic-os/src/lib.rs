@@ -4,10 +4,7 @@
 use std::ffi::c_void;
 use std::time::Duration;
 
-use souvlaki::{
-    MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig,
-    SeekDirection,
-};
+use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection};
 
 /// Commands sent from the system (media keys, tray) to the app.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,18 +30,11 @@ pub struct MediaKeys {
 
 impl MediaKeys {
     /// `hwnd`: window handle (only needed on Windows).
-    pub fn new(
-        hwnd: Option<*mut c_void>,
-        on: impl Fn(Command) + Send + 'static,
-    ) -> Option<MediaKeys> {
+    pub fn new(hwnd: Option<*mut c_void>, on: impl Fn(Command) + Send + 'static) -> Option<MediaKeys> {
         if cfg!(windows) && hwnd.is_none() {
             return None;
         }
-        let config = PlatformConfig {
-            dbus_name: "muzic",
-            display_name: "Muzic",
-            hwnd,
-        };
+        let config = PlatformConfig { dbus_name: "muzic", display_name: "Muzic", hwnd };
         let mut controls = MediaControls::new(config).ok()?;
         controls
             .attach(move |e: MediaControlEvent| {
@@ -55,16 +45,8 @@ impl MediaKeys {
                     MediaControlEvent::Next => Command::Next,
                     MediaControlEvent::Previous => Command::Prev,
                     MediaControlEvent::Stop => Command::Stop,
-                    MediaControlEvent::SetPosition(MediaPosition(d)) => {
-                        Command::SeekTo(d.as_secs_f64())
-                    }
-                    MediaControlEvent::Seek(dir) => {
-                        Command::SeekBy(if dir == SeekDirection::Forward {
-                            10.0
-                        } else {
-                            -10.0
-                        })
-                    }
+                    MediaControlEvent::SetPosition(MediaPosition(d)) => Command::SeekTo(d.as_secs_f64()),
+                    MediaControlEvent::Seek(dir) => Command::SeekBy(if dir == SeekDirection::Forward { 10.0 } else { -10.0 }),
                     MediaControlEvent::SeekBy(dir, d) => {
                         let s = d.as_secs_f64();
                         Command::SeekBy(if dir == SeekDirection::Forward { s } else { -s })
@@ -79,14 +61,7 @@ impl MediaKeys {
         Some(MediaKeys { controls })
     }
 
-    pub fn set_track(
-        &mut self,
-        title: &str,
-        artist: &str,
-        album: Option<&str>,
-        cover: Option<&str>,
-        duration: Option<f64>,
-    ) {
+    pub fn set_track(&mut self, title: &str, artist: &str, album: Option<&str>, cover: Option<&str>, duration: Option<f64>) {
         let _ = self.controls.set_metadata(MediaMetadata {
             title: Some(title),
             artist: Some(artist),
@@ -125,16 +100,7 @@ impl Tray {
         let next = MenuItem::new("Next track", true, None);
         let prev = MenuItem::new("Previous track", true, None);
         let quit = MenuItem::new("Quit", true, None);
-        menu.append_items(&[
-            &show,
-            &PredefinedMenuItem::separator(),
-            &toggle,
-            &next,
-            &prev,
-            &PredefinedMenuItem::separator(),
-            &quit,
-        ])
-        .ok()?;
+        menu.append_items(&[&show, &PredefinedMenuItem::separator(), &toggle, &next, &prev, &PredefinedMenuItem::separator(), &quit]).ok()?;
         let ids = [
             (show.id().clone(), Command::Show),
             (toggle.id().clone(), Command::Toggle),

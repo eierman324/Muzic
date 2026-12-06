@@ -16,12 +16,7 @@ pub use store::Store;
 pub enum Error {
     /// Error from a specific source (HTTP status 0 = unreachable).
     #[error("{name}: {message}")]
-    Source {
-        src: String,
-        name: String,
-        status: u16,
-        message: String,
-    },
+    Source { src: String, name: String, status: u16, message: String },
     #[error("{0}")]
     NeedsPassword(String),
     #[error("{0}")]
@@ -32,12 +27,7 @@ pub enum Error {
 
 impl Error {
     pub(crate) fn source(src: &SourceConfig, status: u16, message: &str) -> Error {
-        Error::Source {
-            src: src.id.clone(),
-            name: src.name.clone(),
-            status,
-            message: message.to_string(),
-        }
+        Error::Source { src: src.id.clone(), name: src.name.clone(), status, message: message.to_string() }
     }
 }
 

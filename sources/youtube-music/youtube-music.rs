@@ -13,11 +13,8 @@
 pub mod manifest {
     pub const NAME: &str = "YouTube Music";
     pub const SHORT: &str = "YTM";
-    pub const DESCRIPTION: &str =
-        "Music from YouTube Music, played through this source (yt-dlp + bgutil).";
-    pub const FEATURES: &[&str] = &[
-        "search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup",
-    ];
+    pub const DESCRIPTION: &str = "Music from YouTube Music, played through this source (yt-dlp + bgutil).";
+    pub const FEATURES: &[&str] = &["search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[("aac", Some(128))];
     /// Whether this source can run as a Cloudflare Worker.
@@ -46,20 +43,7 @@ pub mod catalog {
     /// Search filters (songs only / videos only). Only these answers contain length and album.
     const FILTER_SONGS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
     const FILTER_VIDEOS: &str = "EgWKAQIQAWoKEAkQChAFEAMQBA==";
-    const LABELS: &[&str] = &[
-        "Song",
-        "Titel",
-        "Video",
-        "Album",
-        "Single",
-        "EP",
-        "Künstler",
-        "Artist",
-        "Playlist",
-        "Episode",
-        "Podcast",
-        "Profil",
-    ];
+    const LABELS: &[&str] = &["Song", "Titel", "Video", "Album", "Single", "EP", "Künstler", "Artist", "Playlist", "Episode", "Podcast", "Profil"];
     const UNKNOWN: &str = "Unknown";
 
     // ---------- InnerTube client ----------
@@ -67,14 +51,8 @@ pub mod catalog {
     async fn music(endpoint: &str, mut body: Value) -> Result<Value> {
         body["context"] = json!({ "client": { "clientName": "WEB_REMIX", "clientVersion": CLIENT_VERSION, "hl": HL, "gl": GL } });
         let url = format!("https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false");
-        let headers = [
-            ("User-Agent", WEB_UA),
-            ("Origin", "https://music.youtube.com"),
-            ("Referer", "https://music.youtube.com/"),
-        ];
-        post_json(&url, &headers, &body)
-            .await
-            .map_err(|e| Error::upstream(format!("YouTube Music: {}", e.message)))
+        let headers = [("User-Agent", WEB_UA), ("Origin", "https://music.youtube.com"), ("Referer", "https://music.youtube.com/")];
+        post_json(&url, &headers, &body).await.map_err(|e| Error::upstream(format!("YouTube Music: {}", e.message)))
     }
 
     // ---------- Small helpers ----------
@@ -108,17 +86,11 @@ pub mod catalog {
     }
 
     fn split_dot(text: &str) -> Vec<String> {
-        text.split(" • ")
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect()
+        text.split(" • ").filter(|p| !p.is_empty()).map(str::to_string).collect()
     }
 
     fn is_word_id(id: &str, min: usize, max: usize) -> bool {
-        (min..=max).contains(&id.len())
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        (min..=max).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     }
 
     fn valid_video_id(id: &str) -> bool {
@@ -130,9 +102,7 @@ pub mod catalog {
         let parts: Vec<&str> = p.split(':').collect();
         (2..=3).contains(&parts.len())
             && (1..=2).contains(&parts[0].len())
-            && parts
-                .iter()
-                .all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))
+            && parts.iter().all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))
             && parts[1..].iter().all(|x| x.len() == 2)
     }
 
@@ -146,23 +116,13 @@ pub mod catalog {
         if url.is_empty() {
             return Value::Null;
         }
-        let url = if url.starts_with("//") {
-            format!("https:{url}")
-        } else {
-            url.to_string()
-        };
+        let url = if url.starts_with("//") { format!("https:{url}") } else { url.to_string() };
         // lh3/yt3 images can be scaled up through the size suffix
         if url.contains("googleusercontent.com") || url.contains("ggpht.com") {
             for (i, _) in url.match_indices("=w") {
                 let rest = &url[i + 2..];
                 let w = rest.bytes().take_while(u8::is_ascii_digit).count();
-                if w > 0
-                    && rest[w..].starts_with("-h")
-                    && rest[w + 2..]
-                        .bytes()
-                        .next()
-                        .is_some_and(|b| b.is_ascii_digit())
-                {
+                if w > 0 && rest[w..].starts_with("-h") && rest[w + 2..].bytes().next().is_some_and(|b| b.is_ascii_digit()) {
                     return format!("{}=w544-h544-l90-rj", &url[..i]).into();
                 }
             }
@@ -171,52 +131,33 @@ pub mod catalog {
     }
 
     fn thumb_of(o: &Value) -> Value {
-        let list = [
-            &o["musicThumbnailRenderer"]["thumbnail"]["thumbnails"],
-            &o["croppedSquareThumbnailRenderer"]["thumbnail"]["thumbnails"],
-            &o["thumbnail"]["thumbnails"],
-            &o["thumbnails"],
-        ]
-        .into_iter()
-        .find(|l| l.is_array())
-        .map(arr)
-        .unwrap_or(&[]);
-        list.last()
-            .map(|t| big_thumb(s(&t["url"])))
-            .unwrap_or(Value::Null)
+        let list = [&o["musicThumbnailRenderer"]["thumbnail"]["thumbnails"], &o["croppedSquareThumbnailRenderer"]["thumbnail"]["thumbnails"], &o["thumbnail"]["thumbnails"], &o["thumbnails"]]
+            .into_iter()
+            .find(|l| l.is_array())
+            .map(arr)
+            .unwrap_or(&[]);
+        list.last().map(|t| big_thumb(s(&t["url"]))).unwrap_or(Value::Null)
     }
 
     /// Where an endpoint leads: videoId/playlistId, or browseId with its kind (album, artist, playlist …).
     fn nav(ep: &Value) -> Value {
         if ep["watchEndpoint"].is_object() {
-            return clean(
-                json!({ "videoId": ep["watchEndpoint"]["videoId"], "playlistId": ep["watchEndpoint"]["playlistId"] }),
-            );
+            return clean(json!({ "videoId": ep["watchEndpoint"]["videoId"], "playlistId": ep["watchEndpoint"]["playlistId"] }));
         }
         if ep["watchPlaylistEndpoint"].is_object() {
             return clean(json!({ "playlistId": ep["watchPlaylistEndpoint"]["playlistId"] }));
         }
         let b = &ep["browseEndpoint"];
         if b.is_object() {
-            let pt = s(
-                &b["browseEndpointContextSupportedConfigs"]["browseEndpointContextMusicConfig"]["pageType"],
-            );
-            return clean(
-                json!({ "browseId": b["browseId"], "kind": pt.replace("MUSIC_PAGE_TYPE_", "").to_lowercase() }),
-            );
+            let pt = s(&b["browseEndpointContextSupportedConfigs"]["browseEndpointContextMusicConfig"]["pageType"]);
+            return clean(json!({ "browseId": b["browseId"], "kind": pt.replace("MUSIC_PAGE_TYPE_", "").to_lowercase() }));
         }
         json!({})
     }
 
     fn explicit(r: &Value) -> bool {
-        let badges = if r["badges"].is_array() {
-            &r["badges"]
-        } else {
-            &r["subtitleBadges"]
-        };
-        arr(badges)
-            .iter()
-            .any(|b| b["musicInlineBadgeRenderer"]["icon"]["iconType"] == "MUSIC_EXPLICIT_BADGE")
+        let badges = if r["badges"].is_array() { &r["badges"] } else { &r["subtitleBadges"] };
+        arr(badges).iter().any(|b| b["musicInlineBadgeRenderer"]["icon"]["iconType"] == "MUSIC_EXPLICIT_BADGE")
     }
 
     fn artists_from(runs: &Value) -> Vec<Value> {
@@ -229,11 +170,7 @@ pub mod catalog {
 
     /// Splits a leading label ("Song", "Album" …) off the subtitle parts.
     fn take_label(parts: &mut Vec<String>) -> Value {
-        if parts.first().is_some_and(|p| LABELS.contains(&p.as_str())) {
-            parts.remove(0).into()
-        } else {
-            Value::Null
-        }
+        if parts.first().is_some_and(|p| LABELS.contains(&p.as_str())) { parts.remove(0).into() } else { Value::Null }
     }
 
     /// Merges the endpoint into the item and sets `type`; None if it leads nowhere or has no title.
@@ -242,10 +179,7 @@ pub mod catalog {
         for (k, v) in fields.as_object()?.iter() {
             item[k] = v.clone();
         }
-        let kind = item["kind"]
-            .as_str()
-            .filter(|k| !k.is_empty())
-            .map(str::to_string);
+        let kind = item["kind"].as_str().filter(|k| !k.is_empty()).map(str::to_string);
         let t = if item["videoId"].is_string() {
             "song".to_string()
         } else if item["browseId"].is_string() {
@@ -274,16 +208,12 @@ pub mod catalog {
     }
 
     fn responsive(r: &Value) -> Option<Value> {
-        let cols: Vec<&Value> = arr(&r["flexColumns"])
-            .iter()
-            .map(|c| &c["musicResponsiveListItemFlexColumnRenderer"]["text"])
-            .collect();
+        let cols: Vec<&Value> = arr(&r["flexColumns"]).iter().map(|c| &c["musicResponsiveListItemFlexColumnRenderer"]["text"]).collect();
         let title_run = cols.first().map(|c| &c["runs"][0]).unwrap_or(&Value::Null);
         let video_id = [
             &r["playlistItemData"]["videoId"],
             &title_run["navigationEndpoint"]["watchEndpoint"]["videoId"],
-            &r["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]
-                ["playNavigationEndpoint"]["watchEndpoint"]["videoId"],
+            &r["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]["playNavigationEndpoint"]["watchEndpoint"]["videoId"],
         ]
         .into_iter()
         .find_map(|v| v.as_str().filter(|v| !v.is_empty()));
@@ -291,22 +221,11 @@ pub mod catalog {
             Some(v) => json!({ "videoId": v }),
             None => nav(&r["navigationEndpoint"]),
         };
-        let sub_runs: Vec<Value> = cols
-            .iter()
-            .skip(1)
-            .flat_map(|c| arr(&c["runs"]).iter().cloned())
-            .collect();
-        let joined = cols
-            .iter()
-            .skip(1)
-            .map(|c| txt(c))
-            .filter(|t| !t.is_empty())
-            .collect::<Vec<_>>()
-            .join(" • ");
+        let sub_runs: Vec<Value> = cols.iter().skip(1).flat_map(|c| arr(&c["runs"]).iter().cloned()).collect();
+        let joined = cols.iter().skip(1).map(|c| txt(c)).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" • ");
         let mut parts = split_dot(&joined);
         let label = take_label(&mut parts);
-        let mut duration =
-            txt(&r["fixedColumns"][0]["musicResponsiveListItemFixedColumnRenderer"]["text"]);
+        let mut duration = txt(&r["fixedColumns"][0]["musicResponsiveListItemFixedColumnRenderer"]["text"]);
         if let Some(i) = parts.iter().position(|p| is_duration(p)) {
             if duration.is_empty() {
                 duration = parts[i].clone();
@@ -337,11 +256,7 @@ pub mod catalog {
     }
 
     fn card_shelf(r: &Value) -> Option<Value> {
-        let ep = if r["title"]["runs"][0]["navigationEndpoint"].is_object() {
-            &r["title"]["runs"][0]["navigationEndpoint"]
-        } else {
-            &r["onTap"]
-        };
+        let ep = if r["title"]["runs"][0]["navigationEndpoint"].is_object() { &r["title"]["runs"][0]["navigationEndpoint"] } else { &r["onTap"] };
         let mut parts = split_dot(&txt(&r["subtitle"]));
         let label = take_label(&mut parts);
         let duration = parts.iter().find(|p| is_duration(p)).cloned();
@@ -423,33 +338,17 @@ pub mod catalog {
 
     /// Header of an album, artist or playlist page.
     fn header_of(root: &Value) -> Value {
-        const KEYS: &[&str] = &[
-            "musicResponsiveHeaderRenderer",
-            "musicImmersiveHeaderRenderer",
-            "musicDetailHeaderRenderer",
-            "musicVisualHeaderRenderer",
-            "musicEditablePlaylistDetailHeaderRenderer",
-        ];
+        const KEYS: &[&str] = &["musicResponsiveHeaderRenderer", "musicImmersiveHeaderRenderer", "musicDetailHeaderRenderer", "musicVisualHeaderRenderer", "musicEditablePlaylistDetailHeaderRenderer"];
         fn find(o: &Value) -> Option<Value> {
             match o {
                 Value::Array(a) => a.iter().find_map(find),
                 Value::Object(m) => {
                     for k in KEYS {
                         if let Some(x) = m.get(*k).filter(|x| !x.is_null()) {
-                            let h = if x["header"]["musicResponsiveHeaderRenderer"].is_object() {
-                                &x["header"]["musicResponsiveHeaderRenderer"]
-                            } else {
-                                x
-                            };
-                            let subtitle = [txt(&h["subtitle"]), txt(&h["secondSubtitle"])]
-                                .into_iter()
-                                .filter(|t| !t.is_empty())
-                                .collect::<Vec<_>>()
-                                .join(" • ");
+                            let h = if x["header"]["musicResponsiveHeaderRenderer"].is_object() { &x["header"]["musicResponsiveHeaderRenderer"] } else { x };
+                            let subtitle = [txt(&h["subtitle"]), txt(&h["secondSubtitle"])].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" • ");
                             let description = [txt(&h["description"]["musicDescriptionShelfRenderer"]["description"]), txt(&h["description"])].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
-                            let thumb = Some(thumb_of(&h["thumbnail"]))
-                                .filter(|t| !t.is_null())
-                                .unwrap_or_else(|| thumb_of(&h["foregroundThumbnail"]));
+                            let thumb = Some(thumb_of(&h["thumbnail"])).filter(|t| !t.is_null()).unwrap_or_else(|| thumb_of(&h["foregroundThumbnail"]));
                             return Some(clean(json!({
                                 "title": txt(&h["title"]),
                                 "subtitle": subtitle,
@@ -473,10 +372,7 @@ pub mod catalog {
     async fn yt_home() -> Result<Vec<Value>> {
         let (h, charts) = futures_util::join!(
             music("browse", json!({ "browseId": "FEmusic_home" })),
-            music(
-                "browse",
-                json!({ "browseId": "FEmusic_charts", "formData": { "selectedValues": [GL] } })
-            )
+            music("browse", json!({ "browseId": "FEmusic_charts", "formData": { "selectedValues": [GL] } }))
         );
         let mut sections = sections_of(&h?);
         if let Ok(c) = charts {
@@ -486,43 +382,21 @@ pub mod catalog {
     }
 
     async fn yt_search(q: &str) -> Result<Vec<Value>> {
-        let filtered = |params: &'static str| async move {
-            music("search", json!({ "query": q, "params": params }))
-                .await
-                .ok()
-        };
-        let (r, songs, videos) = futures_util::join!(
-            music("search", json!({ "query": q })),
-            filtered(FILTER_SONGS),
-            filtered(FILTER_VIDEOS)
-        );
+        let filtered = |params: &'static str| async move { music("search", json!({ "query": q, "params": params })).await.ok() };
+        let (r, songs, videos) = futures_util::join!(music("search", json!({ "query": q })), filtered(FILTER_SONGS), filtered(FILTER_VIDEOS));
         Ok(group_search(&r?, songs.as_ref(), videos.as_ref()))
     }
 
     /// Search results in display order: top result, then songs, artists, albums, playlists, videos.
     /// `songs` and `videos` are the answers of the filtered searches, if they worked.
     fn group_search(r: &Value, songs: Option<&Value>, videos: Option<&Value>) -> Vec<Value> {
-        let songs_of = |r: &Value| {
-            sections_of(r)
-                .into_iter()
-                .flat_map(|s| arr(&s["items"]).to_vec())
-                .filter(|i| i["type"] == "song" && i["videoId"].is_string())
-                .collect::<Vec<_>>()
-        };
+        let songs_of = |r: &Value| sections_of(r).into_iter().flat_map(|s| arr(&s["items"]).to_vec()).filter(|i| i["type"] == "song" && i["videoId"].is_string()).collect::<Vec<_>>();
         let (songs, videos) = (songs.map(songs_of), videos.map(songs_of));
 
         // Take length and album from the filtered results
-        let extra: Vec<Value> = videos
-            .iter()
-            .flatten()
-            .chain(songs.iter().flatten())
-            .cloned()
-            .collect();
+        let extra: Vec<Value> = videos.iter().flatten().chain(songs.iter().flatten()).cloned().collect();
         let enrich = |mut i: Value| -> Value {
-            if let Some(e) = i["videoId"]
-                .as_str()
-                .and_then(|v| extra.iter().rev().find(|e| e["videoId"] == v))
-            {
+            if let Some(e) = i["videoId"].as_str().and_then(|v| extra.iter().rev().find(|e| e["videoId"] == v)) {
                 for k in ["duration", "album"] {
                     if i[k].is_null() && !e[k].is_null() {
                         i[k] = e[k].clone();
@@ -531,12 +405,7 @@ pub mod catalog {
             }
             i
         };
-        let key = |i: &Value| {
-            [&i["videoId"], &i["browseId"], &i["playlistId"]]
-                .into_iter()
-                .find_map(|x| x.as_str().map(str::to_string))
-                .unwrap_or_default()
-        };
+        let key = |i: &Value| [&i["videoId"], &i["browseId"], &i["playlistId"]].into_iter().find_map(|x| x.as_str().map(str::to_string)).unwrap_or_default();
 
         let all = sections_of(r);
         let mut sections: Vec<Vec<Value>> = Vec::new();
@@ -553,29 +422,12 @@ pub mod catalog {
             .flat_map(|s| arr(&s["items"]).to_vec())
             .filter(|i| {
                 let k = key(i);
-                if rest_seen.contains(&k) {
-                    false
-                } else {
-                    rest_seen.push(k);
-                    true
-                }
+                if rest_seen.contains(&k) { false } else { rest_seen.push(k); true }
             })
             .collect();
         // Songs/videos from the filtered searches; skip only the top result and results already shown
         let mut fresh = |list: &Option<Vec<Value>>| -> Vec<Value> {
-            list.iter()
-                .flatten()
-                .filter(|i| {
-                    let v = s(&i["videoId"]).to_string();
-                    if seen.contains(&v) {
-                        false
-                    } else {
-                        seen.push(v);
-                        true
-                    }
-                })
-                .cloned()
-                .collect()
+            list.iter().flatten().filter(|i| { let v = s(&i["videoId"]).to_string(); if seen.contains(&v) { false } else { seen.push(v); true } }).cloned().collect()
         };
         type Test = fn(&Value) -> bool;
         let groups: [(&str, Test); 5] = [
@@ -591,11 +443,7 @@ pub mod catalog {
             } else if title == "Videos" && videos.as_ref().is_some_and(|l| !l.is_empty()) {
                 fresh(&videos)
             } else {
-                rest.iter()
-                    .filter(|i| test(i))
-                    .cloned()
-                    .map(&enrich)
-                    .collect()
+                rest.iter().filter(|i| test(i)).cloned().map(&enrich).collect()
             };
             if !items.is_empty() {
                 sections.push(items);
@@ -609,14 +457,7 @@ pub mod catalog {
             return Err(Error::bad_request("invalid id"));
         }
         // Playlist IDs (PL…, RD…, OLAK…) need the VL prefix
-        let id = if ["PL", "RD", "OLAK", "LRYR"]
-            .iter()
-            .any(|p| browse_id.starts_with(p))
-        {
-            format!("VL{browse_id}")
-        } else {
-            browse_id.to_string()
-        };
+        let id = if ["PL", "RD", "OLAK", "LRYR"].iter().any(|p| browse_id.starts_with(p)) { format!("VL{browse_id}") } else { browse_id.to_string() };
         let r = music("browse", json!({ "browseId": id })).await?;
         let header = header_of(&r);
         let mut sections = sections_of(&r);
@@ -650,10 +491,7 @@ pub mod catalog {
                     if let Some(p) = m.get("playlistPanelVideoRenderer") {
                         let byline: Vec<String> = txt(&p["longBylineText"])
                             .split(" • ")
-                            .filter(|x| {
-                                !(x.len() == 4 && x.bytes().all(|b| b.is_ascii_digit()))
-                                    && !mentions(x, &["Aufrufe", "Likes", "views"])
-                            })
+                            .filter(|x| !(x.len() == 4 && x.bytes().all(|b| b.is_ascii_digit())) && !mentions(x, &["Aufrufe", "Likes", "views"]))
                             .map(str::to_string)
                             .collect();
                         out.push(clean(json!({
@@ -675,16 +513,7 @@ pub mod catalog {
         let mut out = Vec::new();
         walk(&r, &mut out);
         let mut seen = Vec::new();
-        out.retain(|x| {
-            x["videoId"].as_str().is_some_and(|v| {
-                if seen.contains(&v.to_string()) {
-                    false
-                } else {
-                    seen.push(v.to_string());
-                    true
-                }
-            })
-        });
+        out.retain(|x| x["videoId"].as_str().is_some_and(|v| if seen.contains(&v.to_string()) { false } else { seen.push(v.to_string()); true }));
         Ok(json!({ "items": out }))
     }
 
@@ -696,36 +525,20 @@ pub mod catalog {
         }
         let t = s(v);
         let parts: Vec<&str> = t.split(':').collect();
-        let ok = (2..=3).contains(&parts.len())
-            && !parts[0].is_empty()
-            && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()))
-            && parts[1..].iter().all(|p| p.len() == 2);
+        let ok = (2..=3).contains(&parts.len()) && !parts[0].is_empty() && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit())) && parts[1..].iter().all(|p| p.len() == 2);
         if !ok {
             return Value::Null;
         }
-        parts
-            .iter()
-            .fold(0u64, |a, p| a * 60 + p.parse::<u64>().unwrap_or(0))
-            .into()
+        parts.iter().fold(0u64, |a, p| a * 60 + p.parse::<u64>().unwrap_or(0)).into()
     }
 
     fn year_of(text: &str) -> Value {
         let b = text.as_bytes();
-        let is_w = |i: usize| {
-            b.get(i)
-                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
-        };
+        let is_w = |i: usize| b.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
         for i in 0..b.len().saturating_sub(3) {
             let four = &text.as_bytes()[i..i + 4];
-            if four.iter().all(u8::is_ascii_digit)
-                && (four.starts_with(b"19") || four.starts_with(b"20"))
-                && (i == 0 || !is_w(i - 1))
-                && !is_w(i + 4)
-            {
-                return text[i..i + 4]
-                    .parse::<u64>()
-                    .map(Value::from)
-                    .unwrap_or(Value::Null);
+            if four.iter().all(u8::is_ascii_digit) && (four.starts_with(b"19") || four.starts_with(b"20")) && (i == 0 || !is_w(i - 1)) && !is_w(i + 4) {
+                return text[i..i + 4].parse::<u64>().map(Value::from).unwrap_or(Value::Null);
             }
         }
         Value::Null
@@ -734,18 +547,9 @@ pub mod catalog {
     fn artists_of(i: &Value, fallback: Option<&str>) -> Value {
         let list = arr(&i["artists"]);
         if !list.is_empty() {
-            return list
-                .iter()
-                .map(|a| clean(json!({ "id": a["browseId"], "name": a["name"] })))
-                .collect();
+            return list.iter().map(|a| clean(json!({ "id": a["browseId"], "name": a["name"] }))).collect();
         }
-        let name = fallback
-            .unwrap_or(s(&i["subtitle"]))
-            .split(" • ")
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_string();
+        let name = fallback.unwrap_or(s(&i["subtitle"])).split(" • ").next().unwrap_or("").trim().to_string();
         json!([{ "name": if name.is_empty() { UNKNOWN.to_string() } else { name } }])
     }
 
@@ -758,11 +562,7 @@ pub mod catalog {
 
     fn to_track(i: &Value, cx: &TrackCtx) -> Option<Value> {
         let id = i["videoId"].as_str()?;
-        let album = if i["album"].is_object() {
-            json!({ "id": i["album"]["browseId"], "title": i["album"]["name"] })
-        } else {
-            cx.album.clone()
-        };
+        let album = if i["album"].is_object() { json!({ "id": i["album"]["browseId"], "title": i["album"]["name"] }) } else { cx.album.clone() };
         Some(clean(json!({
             "id": id,
             "type": "track",
@@ -802,12 +602,7 @@ pub mod catalog {
         list.into_iter()
             .filter(|x| {
                 let k = format!("{}{}", s(&x["type"]), x["id"]);
-                if seen.contains(&k) {
-                    false
-                } else {
-                    seen.push(k);
-                    true
-                }
+                if seen.contains(&k) { false } else { seen.push(k); true }
             })
             .collect()
     }
@@ -824,26 +619,12 @@ pub mod catalog {
     async fn browse_tracks(id: &str) -> Result<(Value, TrackCtx, Vec<Value>)> {
         let b = browse_cached(id).await?;
         let h = b["header"].clone();
-        let artist = h["artists"][0]["name"]
-            .as_str()
-            .or(h["strapline"].as_str())
-            .filter(|a| !a.is_empty())
-            .map(str::to_string);
-        let cx = TrackCtx {
-            artist,
-            cover: h["thumb"].clone(),
-            album: Value::Null,
-        };
+        let artist = h["artists"][0]["name"].as_str().or(h["strapline"].as_str()).filter(|a| !a.is_empty()).map(str::to_string);
+        let cx = TrackCtx { artist, cover: h["thumb"].clone(), album: Value::Null };
         let tracks = arr(&b["sections"])
             .iter()
             .filter(|s| arr(&s["items"]).iter().any(|i| i["videoId"].is_string()))
-            .flat_map(|s| {
-                arr(&s["items"])
-                    .iter()
-                    .filter(|i| i["videoId"].is_string())
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
+            .flat_map(|s| arr(&s["items"]).iter().filter(|i| i["videoId"].is_string()).cloned().collect::<Vec<_>>())
             .collect();
         Ok((h, cx, tracks))
     }
@@ -921,24 +702,14 @@ pub mod catalog {
     }
 
     pub async fn home(_cx: &Ctx<'_>) -> Result<Value> {
-        memo("home", 1800, || async {
-            Ok(Value::Array(sections_out(&Value::Array(yt_home().await?))))
-        })
-        .await
+        memo("home", 1800, || async { Ok(Value::Array(sections_out(&Value::Array(yt_home().await?)))) }).await
     }
 
     pub async fn track(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let r = next_cached(id).await?;
         let items = arr(&r["items"]);
-        let t = items
-            .iter()
-            .find(|x| x["videoId"] == id)
-            .or(items.first())
-            .filter(|t| t["videoId"] == id)
-            .ok_or_else(|| Error::not_found("track"))?;
-        Ok(
-            json!({ "track": to_track(t, &TrackCtx::default()), "formats": [{ "codec": FORMAT.0, "bitrate": FORMAT.1, "mime": FORMAT.2 }] }),
-        )
+        let t = items.iter().find(|x| x["videoId"] == id).or(items.first()).filter(|t| t["videoId"] == id).ok_or_else(|| Error::not_found("track"))?;
+        Ok(json!({ "track": to_track(t, &TrackCtx::default()), "formats": [{ "codec": FORMAT.0, "bitrate": FORMAT.1, "mime": FORMAT.2 }] }))
     }
 
     pub async fn stream(cx: &Ctx<'_>, id: &str, _format: usize) -> Result<Value> {
@@ -951,14 +722,8 @@ pub mod catalog {
         tokio::spawn(async move {
             let _ = ytdlp::audio_source(&config, &vid).await;
         });
-        let url = format!(
-            "{}/audio/{id}{}",
-            cx.base_url(),
-            signed_query(cx, id, STREAM_TTL)
-        );
-        Ok(
-            json!({ "url": url, "codec": FORMAT.0, "bitrate": FORMAT.1, "mime": FORMAT.2, "expires": now() + STREAM_TTL }),
-        )
+        let url = format!("{}/audio/{id}{}", cx.base_url(), signed_query(cx, id, STREAM_TTL));
+        Ok(json!({ "url": url, "codec": FORMAT.0, "bitrate": FORMAT.1, "mime": FORMAT.2, "expires": now() + STREAM_TTL }))
     }
 
     pub async fn album(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
@@ -966,46 +731,28 @@ pub mod catalog {
         let artists = if arr(&h["artists"]).is_empty() {
             json!([{ "name": tcx.artist.clone().unwrap_or_else(|| UNKNOWN.into()) }])
         } else {
-            arr(&h["artists"])
-                .iter()
-                .map(|a| clean(json!({ "id": a["browseId"], "name": a["name"] })))
-                .collect()
+            arr(&h["artists"]).iter().map(|a| clean(json!({ "id": a["browseId"], "name": a["name"] }))).collect()
         };
-        let album = clean(
-            json!({ "id": id, "type": "album", "title": h["title"], "artists": artists, "cover": h["thumb"], "year": year_of(s(&h["subtitle"])) }),
-        );
+        let album = clean(json!({ "id": id, "type": "album", "title": h["title"], "artists": artists, "cover": h["thumb"], "year": year_of(s(&h["subtitle"])) }));
         tcx.album = json!({ "id": id, "title": h["title"] });
-        Ok(
-            json!({ "album": album, "tracks": tracks.iter().filter_map(|t| to_track(t, &tcx)).collect::<Vec<_>>() }),
-        )
+        Ok(json!({ "album": album, "tracks": tracks.iter().filter_map(|t| to_track(t, &tcx)).collect::<Vec<_>>() }))
     }
 
     pub async fn artist(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let b = browse_cached(id).await?;
         let h = &b["header"];
-        Ok(
-            json!({ "artist": clean(json!({ "id": id, "type": "artist", "name": h["title"], "cover": h["thumb"] })), "sections": sections_out(&b["sections"]) }),
-        )
+        Ok(json!({ "artist": clean(json!({ "id": id, "type": "artist", "name": h["title"], "cover": h["thumb"] })), "sections": sections_out(&b["sections"]) }))
     }
 
     pub async fn playlist(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let (h, _, tracks) = browse_tracks(id).await?;
-        let playlist = clean(
-            json!({ "id": id, "type": "playlist", "title": h["title"], "subtitle": nonempty(s(&h["subtitle"]).to_string()), "cover": h["thumb"] }),
-        );
-        Ok(
-            json!({ "playlist": playlist, "tracks": tracks.iter().filter_map(|t| to_track(t, &TrackCtx::default())).collect::<Vec<_>>() }),
-        )
+        let playlist = clean(json!({ "id": id, "type": "playlist", "title": h["title"], "subtitle": nonempty(s(&h["subtitle"]).to_string()), "cover": h["thumb"] }));
+        Ok(json!({ "playlist": playlist, "tracks": tracks.iter().filter_map(|t| to_track(t, &TrackCtx::default())).collect::<Vec<_>>() }))
     }
 
     pub async fn radio(_cx: &Ctx<'_>, id: &str) -> Result<Value> {
         let r = next_cached(id).await?;
-        Ok(Value::Array(
-            arr(&r["items"])
-                .iter()
-                .filter_map(|t| to_track(t, &TrackCtx::default()))
-                .collect(),
-        ))
+        Ok(Value::Array(arr(&r["items"]).iter().filter_map(|t| to_track(t, &TrackCtx::default())).collect()))
     }
 
     pub async fn lookup(cx: &Ctx<'_>, want: &Value) -> Result<Option<Value>> {
@@ -1017,10 +764,7 @@ pub mod catalog {
             return Ok(None);
         }
         let r = search_cached(format!("{title} {}", primary_artist(want)).trim()).await?;
-        Ok(arr(&r["tracks"])
-            .iter()
-            .find(|t| same_track(t, want))
-            .cloned())
+        Ok(arr(&r["tracks"]).iter().find(|t| same_track(t, want)).cloned())
     }
 
     /// Unix seconds as an ISO 8601 UTC time.
@@ -1037,12 +781,7 @@ pub mod catalog {
         let d = doy - (153 * mp + 2) / 5 + 1;
         let m = if mp < 10 { mp + 3 } else { mp - 9 };
         let y = yoe + era * 400 + i64::from(m <= 2);
-        format!(
-            "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
-            rem / 3600,
-            rem % 3600 / 60,
-            rem % 60
-        )
+        format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
     }
 
     // ---------- yt-dlp ----------
@@ -1071,15 +810,9 @@ pub mod catalog {
                 Config {
                     bin: cx.var("YTDLP").unwrap_or("yt-dlp").to_string(),
                     path: cx.var("PATH").map(str::to_string),
-                    bgutil: cx
-                        .var("BGUTIL_URL")
-                        .unwrap_or("http://bgutil:4416")
-                        .to_string(),
+                    bgutil: cx.var("BGUTIL_URL").unwrap_or("http://bgutil:4416").to_string(),
                     // AAC (itag 140) first: plays in all browsers incl. Safari/iOS
-                    format: cx
-                        .var("AUDIO_FORMAT")
-                        .unwrap_or("140/bestaudio[ext=m4a]/bestaudio")
-                        .to_string(),
+                    format: cx.var("AUDIO_FORMAT").unwrap_or("140/bestaudio[ext=m4a]/bestaudio").to_string(),
                 }
             }
         }
@@ -1096,8 +829,7 @@ pub mod catalog {
         }
 
         static CACHE: Mutex<Vec<(String, Source)>> = Mutex::new(Vec::new());
-        static LOCKS: Mutex<Option<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
-            Mutex::new(None);
+        static LOCKS: Mutex<Option<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = Mutex::new(None);
         static STATS: Mutex<Option<Value>> = Mutex::new(None);
 
         pub fn stats() -> Value {
@@ -1115,9 +847,7 @@ pub mod catalog {
 
         async fn run(config: &Config, args: &[&str]) -> Result<String> {
             let mut cmd = tokio::process::Command::new(&config.bin);
-            cmd.args(args)
-                .stdin(std::process::Stdio::null())
-                .kill_on_drop(true);
+            cmd.args(args).stdin(std::process::Stdio::null()).kill_on_drop(true);
             if let Some(p) = &config.path {
                 cmd.env("PATH", p);
             }
@@ -1131,72 +861,26 @@ pub mod catalog {
                 return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
             }
             let err = String::from_utf8_lossy(&out.stderr);
-            let line = err
-                .lines()
-                .filter(|l| l.contains("ERROR") || l.contains("WARNING"))
-                .last()
-                .map(str::trim)
-                .map(str::to_string);
-            Err(Error::upstream(line.unwrap_or_else(|| {
-                format!("yt-dlp exited with {}", out.status)
-            })))
+            let line = err.lines().filter(|l| l.contains("ERROR") || l.contains("WARNING")).last().map(str::trim).map(str::to_string);
+            Err(Error::upstream(line.unwrap_or_else(|| format!("yt-dlp exited with {}", out.status))))
         }
 
         fn query_param(url: &str, key: &str) -> Option<u64> {
-            url.split_once('?')?
-                .1
-                .split('&')
-                .find_map(|p| p.strip_prefix(&format!("{key}=")))?
-                .parse()
-                .ok()
+            url.split_once('?')?.1.split('&').find_map(|p| p.strip_prefix(&format!("{key}=")))?.parse().ok()
         }
 
         async fn fetch_source(config: &Config, video_id: &str) -> Result<Source> {
             let pot = format!("youtubepot-bgutilhttp:base_url={}", config.bgutil);
             let url = format!("https://music.youtube.com/watch?v={video_id}");
-            let out = run(
-                config,
-                &[
-                    "--no-playlist",
-                    "--no-warnings",
-                    "--no-progress",
-                    "-f",
-                    &config.format,
-                    "--extractor-args",
-                    &pot,
-                    "-j",
-                    &url,
-                ],
-            )
-            .await?;
-            let j: Value =
-                serde_json::from_str(&out).map_err(|e| Error::upstream(format!("yt-dlp: {e}")))?;
+            let out = run(config, &["--no-playlist", "--no-warnings", "--no-progress", "-f", &config.format, "--extractor-args", &pot, "-j", &url]).await?;
+            let j: Value = serde_json::from_str(&out).map_err(|e| Error::upstream(format!("yt-dlp: {e}")))?;
             // With a single format the URL is at the top, otherwise in the first requested format
-            let f = if j["url"].is_string() {
-                &j
-            } else {
-                &j["requested_formats"][0]
-            };
-            let url = f["url"]
-                .as_str()
-                .ok_or_else(|| Error::upstream("yt-dlp returned no URL"))?
-                .to_string();
-            let headers = f["http_headers"]
-                .as_object()
-                .map(|h| {
-                    h.iter()
-                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let f = if j["url"].is_string() { &j } else { &j["requested_formats"][0] };
+            let url = f["url"].as_str().ok_or_else(|| Error::upstream("yt-dlp returned no URL"))?.to_string();
+            let headers = f["http_headers"].as_object().map(|h| h.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default();
             Ok(Source {
                 headers,
-                mime: if f["ext"] == "webm" {
-                    "audio/webm"
-                } else {
-                    "audio/mp4"
-                }
-                .into(),
+                mime: if f["ext"] == "webm" { "audio/webm" } else { "audio/mp4" }.into(),
                 length: f["filesize"].as_u64().or_else(|| query_param(&url, "clen")),
                 format: f["format_id"].as_str().unwrap_or("").into(),
                 expires: query_param(&url, "expire").unwrap_or(now() + 3 * 3600),
@@ -1210,20 +894,9 @@ pub mod catalog {
 
         /// Audio URL for a video, cached until shortly before it expires. Concurrent calls share one yt-dlp run.
         pub async fn audio_source(config: &Config, video_id: &str) -> Result<Source> {
-            let lock = LOCKS
-                .lock()
-                .unwrap()
-                .get_or_insert_with(HashMap::new)
-                .entry(video_id.to_string())
-                .or_default()
-                .clone();
+            let lock = LOCKS.lock().unwrap().get_or_insert_with(HashMap::new).entry(video_id.to_string()).or_default().clone();
             let _guard = lock.lock().await;
-            if let Some((_, hit)) = CACHE
-                .lock()
-                .unwrap()
-                .iter()
-                .find(|(k, s)| k == video_id && s.expires > now() + 300)
-            {
+            if let Some((_, hit)) = CACHE.lock().unwrap().iter().find(|(k, s)| k == video_id && s.expires > now() + 300) {
                 count("cached", None);
                 return Ok(hit.clone());
             }
@@ -1239,23 +912,14 @@ pub mod catalog {
                     Ok(src)
                 }
                 Err(e) => {
-                    count(
-                        "failed",
-                        Some((
-                            "lastError",
-                            json!({ "at": iso_time(now()), "videoId": video_id, "message": e.message }),
-                        )),
-                    );
+                    count("failed", Some(("lastError", json!({ "at": iso_time(now()), "videoId": video_id, "message": e.message }))));
                     Err(e)
                 }
             }
         }
 
         pub async fn version(config: &Config) -> Option<String> {
-            run(config, &["--version"])
-                .await
-                .ok()
-                .map(|v| v.trim().to_string())
+            run(config, &["--version"]).await.ok().map(|v| v.trim().to_string())
         }
     }
 
@@ -1287,10 +951,7 @@ pub mod catalog {
                 for (k, v) in &self.src.headers {
                     rb = rb.header(k, v);
                 }
-                rb.header("Range", format!("bytes={s}-{e}"))
-                    .send()
-                    .await
-                    .map_err(|err| Error::upstream(format!("googlevideo: {err}")))
+                rb.header("Range", format!("bytes={s}-{e}")).send().await.map_err(|err| Error::upstream(format!("googlevideo: {err}")))
             }
 
             async fn pull(&mut self, s: u64, e: u64) -> Result<reqwest::Response> {
@@ -1300,11 +961,7 @@ pub mod catalog {
                         break;
                     }
                     if i == 2 {
-                        eprintln!(
-                            "{}: googlevideo {} at bytes={s}-, fetching a new URL",
-                            self.id,
-                            r.status().as_u16()
-                        );
+                        eprintln!("{}: googlevideo {} at bytes={s}-, fetching a new URL", self.id, r.status().as_u16());
                         ytdlp::forget(&self.id);
                         self.src = ytdlp::audio_source(&self.config, &self.id).await?;
                     }
@@ -1316,27 +973,16 @@ pub mod catalog {
         }
 
         fn body_of(r: reqwest::Response) -> Bytes {
-            r.bytes_stream()
-                .map(|b| b.map_err(std::io::Error::other))
-                .boxed()
+            r.bytes_stream().map(|b| b.map_err(std::io::Error::other)).boxed()
         }
 
         pub async fn serve(cx: &Ctx<'_>, id: &str) -> Result<Resp> {
             let config = ytdlp::Config::from(cx);
             let src = ytdlp::audio_source(&config, id).await?;
-            let range = cx
-                .req
-                .header("range")
-                .and_then(|r| r.trim().strip_prefix("bytes="))
-                .and_then(|r| r.split_once('-'))
-                .and_then(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok())));
+            let range = cx.req.header("range").and_then(|r| r.trim().strip_prefix("bytes=")).and_then(|r| r.split_once('-')).and_then(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok())));
             let start = range.map_or(0, |r| r.0);
             let wanted = range.and_then(|r| r.1).unwrap_or(u64::MAX);
-            let mut p = Puller {
-                config,
-                id: id.to_string(),
-                src,
-            };
+            let mut p = Puller { config, id: id.to_string(), src };
 
             let first_end = wanted.min(start + CHUNK - 1);
             let first = p.pull(start, first_end).await?;
@@ -1345,31 +991,12 @@ pub mod catalog {
                 return Ok(Resp::new(416).header("Content-Range", &format!("bytes */{total}")));
             }
             if !first.status().is_success() {
-                eprintln!(
-                    "{id}: googlevideo {} ({}), giving up",
-                    first.status().as_u16(),
-                    p.src.format
-                );
-                return Err(Error::upstream(format!(
-                    "stream error {}",
-                    first.status().as_u16()
-                )));
+                eprintln!("{id}: googlevideo {} ({}), giving up", first.status().as_u16(), p.src.format);
+                return Err(Error::upstream(format!("stream error {}", first.status().as_u16())));
             }
-            let first_range = first
-                .headers()
-                .get("content-range")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("")
-                .to_string();
-            let total = p
-                .src
-                .length
-                .or_else(|| first_range.rsplit('/').next().and_then(|t| t.parse().ok()))
-                .unwrap_or(0);
-            let resp = Resp::new(200)
-                .header("Content-Type", &p.src.mime)
-                .header("Accept-Ranges", "bytes")
-                .header("Cache-Control", "private, max-age=3600");
+            let first_range = first.headers().get("content-range").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+            let total = p.src.length.or_else(|| first_range.rsplit('/').next().and_then(|t| t.parse().ok())).unwrap_or(0);
+            let resp = Resp::new(200).header("Content-Type", &p.src.mime).header("Accept-Ranges", "bytes").header("Cache-Control", "private, max-age=3600");
             if total == 0 {
                 let mut r = resp.header("Content-Range", &first_range);
                 r.status = 206;
@@ -1385,43 +1012,27 @@ pub mod catalog {
             if cx.req.method == "HEAD" {
                 return Ok(resp);
             }
-            let chunks = futures_util::stream::unfold(
-                (Some(body_of(first)), first_end + 1, p),
-                move |(mut cur, mut pos, mut p)| async move {
-                    loop {
-                        if let Some(s) = cur.as_mut() {
-                            if let Some(item) = s.next().await {
-                                return Some((item, (cur, pos, p)));
-                            }
-                        }
-                        if pos > end {
-                            return None;
-                        }
-                        let e = end.min(pos + CHUNK - 1);
-                        match p.pull(pos, e).await {
-                            Ok(r) if r.status().is_success() => {
-                                cur = Some(body_of(r));
-                                pos = e + 1;
-                            }
-                            Ok(r) => {
-                                return Some((
-                                    Err(std::io::Error::other(format!(
-                                        "chunk {pos}: {}",
-                                        r.status().as_u16()
-                                    ))),
-                                    (None, end + 1, p),
-                                ));
-                            }
-                            Err(err) => {
-                                return Some((
-                                    Err(std::io::Error::other(err.message)),
-                                    (None, end + 1, p),
-                                ));
-                            }
+            let chunks = futures_util::stream::unfold((Some(body_of(first)), first_end + 1, p), move |(mut cur, mut pos, mut p)| async move {
+                loop {
+                    if let Some(s) = cur.as_mut() {
+                        if let Some(item) = s.next().await {
+                            return Some((item, (cur, pos, p)));
                         }
                     }
-                },
-            );
+                    if pos > end {
+                        return None;
+                    }
+                    let e = end.min(pos + CHUNK - 1);
+                    match p.pull(pos, e).await {
+                        Ok(r) if r.status().is_success() => {
+                            cur = Some(body_of(r));
+                            pos = e + 1;
+                        }
+                        Ok(r) => return Some((Err(std::io::Error::other(format!("chunk {pos}: {}", r.status().as_u16()))), (None, end + 1, p))),
+                        Err(err) => return Some((Err(std::io::Error::other(err.message)), (None, end + 1, p))),
+                    }
+                }
+            });
             resp.body = Body::Stream(axum::body::Body::from_stream(chunks));
             Ok(resp)
         }
@@ -1434,45 +1045,21 @@ pub mod catalog {
         /// Prints the search result for recorded InnerTube answers in $YTM_REPLAY/{search,songs,videos}.json.
         #[test]
         fn replay_search() {
-            let Ok(dir) = std::env::var("YTM_REPLAY") else {
-                return;
-            };
-            let read = |n: &str| {
-                std::fs::read_to_string(format!("{dir}/{n}.json"))
-                    .ok()
-                    .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            };
-            let items: Vec<Value> = group_search(
-                &read("search").unwrap(),
-                read("songs").as_ref(),
-                read("videos").as_ref(),
-            )
-            .iter()
-            .filter_map(to_item)
-            .collect();
+            let Ok(dir) = std::env::var("YTM_REPLAY") else { return };
+            let read = |n: &str| std::fs::read_to_string(format!("{dir}/{n}.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            let items: Vec<Value> = group_search(&read("search").unwrap(), read("songs").as_ref(), read("videos").as_ref()).iter().filter_map(to_item).collect();
             println!("REPLAY {}", serde_json::to_string(&items).unwrap());
         }
 
         #[test]
         fn helpers() {
-            assert!(
-                is_duration("3:45")
-                    && is_duration("1:02:03")
-                    && !is_duration("123")
-                    && !is_duration("2026")
-            );
+            assert!(is_duration("3:45") && is_duration("1:02:03") && !is_duration("123") && !is_duration("2026"));
             assert_eq!(parse_duration(&json!("1:02:03")), json!(3723));
             assert_eq!(parse_duration(&json!("abc")), Value::Null);
             assert_eq!(year_of("Album • 2019"), json!(2019));
             assert_eq!(year_of("12019"), Value::Null);
-            assert_eq!(
-                big_thumb("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"),
-                json!("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj")
-            );
-            assert_eq!(
-                big_thumb("//i.ytimg.com/x.jpg"),
-                json!("https://i.ytimg.com/x.jpg")
-            );
+            assert_eq!(big_thumb("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"), json!("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj"));
+            assert_eq!(big_thumb("//i.ytimg.com/x.jpg"), json!("https://i.ytimg.com/x.jpg"));
             assert_eq!(iso_time(0), "1970-01-01T00:00:00Z");
             assert_eq!(iso_time(1_765_000_000), "2025-12-06T05:46:40Z");
         }
@@ -1499,10 +1086,7 @@ pub mod catalog {
             assert_eq!(item["subtitle"], "Adele");
             let out = sections_out(&json!(secs));
             assert_eq!(out[0]["title"], "Hits von Heute");
-            assert_eq!(
-                out[0]["items"][0]["artists"][0],
-                json!({ "id": "UC1", "name": "Adele" })
-            );
+            assert_eq!(out[0]["items"][0]["artists"][0], json!({ "id": "UC1", "name": "Adele" }));
             assert_eq!(out[0]["items"][0]["duration"], 295);
         }
     }
@@ -1529,10 +1113,7 @@ pub mod shared {
 
     impl Error {
         pub fn new(status: u16, message: impl Into<String>) -> Self {
-            Error {
-                status,
-                message: message.into(),
-            }
+            Error { status, message: message.into() }
         }
         pub fn not_found(what: &str) -> Self {
             Error::new(404, format!("{what} not found"))
@@ -1562,19 +1143,9 @@ pub mod shared {
     /// Environment variables every source understands.
     /// Every manifest says whether the source serves a folder; such a source reads it from `FOLDER`
     /// and cannot run as a Cloudflare Worker.
-    const _: () = assert!(
-        !(manifest::FOLDER && manifest::CLOUDFLARE),
-        "a FOLDER source cannot run on Cloudflare"
-    );
+    const _: () = assert!(!(manifest::FOLDER && manifest::CLOUDFLARE), "a FOLDER source cannot run on Cloudflare");
 
-    pub const SHARED_VARS: &[&str] = &[
-        "SOURCE_NAME",
-        "SOURCE_SHORT",
-        "SOURCE_CONTACT",
-        "SOURCE_PASSWORD",
-        "SIGNING_SECRET",
-        "PUBLIC_URL",
-    ];
+    pub const SHARED_VARS: &[&str] = &["SOURCE_NAME", "SOURCE_SHORT", "SOURCE_CONTACT", "SOURCE_PASSWORD", "SIGNING_SECRET", "PUBLIC_URL"];
 
     #[derive(Debug, Clone, Default)]
     pub struct Env {
@@ -1587,10 +1158,7 @@ pub mod shared {
         }
         /// A variable, `None` if unset or empty.
         pub fn var(&self, key: &str) -> Option<&str> {
-            self.vars
-                .get(key)
-                .map(String::as_str)
-                .filter(|v| !v.is_empty())
+            self.vars.get(key).map(String::as_str).filter(|v| !v.is_empty())
         }
         #[cfg(not(target_arch = "wasm32"))]
         pub fn from_process() -> Self {
@@ -1616,25 +1184,14 @@ pub mod shared {
 
     impl Req {
         pub fn header(&self, name: &str) -> Option<&str> {
-            self.headers
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(name))
-                .map(|(_, v)| v.as_str())
+            self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
         }
         pub fn param(&self, key: &str) -> Option<String> {
-            self.query
-                .split('&')
-                .filter_map(|p| p.split_once('=').or(Some((p, ""))))
-                .find(|(k, _)| pct_decode(k) == key)
-                .map(|(_, v)| pct_decode(&v.replace('+', " ")))
+            self.query.split('&').filter_map(|p| p.split_once('=').or(Some((p, "")))).find(|(k, _)| pct_decode(k) == key).map(|(_, v)| pct_decode(&v.replace('+', " ")))
         }
         /// Decoded path segments without empty ones.
         pub fn segments(&self) -> Vec<String> {
-            self.path
-                .split('/')
-                .filter(|s| !s.is_empty())
-                .map(pct_decode)
-                .collect()
+            self.path.split('/').filter(|s| !s.is_empty()).map(pct_decode).collect()
         }
         /// Body as JSON, `{}` if empty or invalid.
         pub fn json(&self) -> Value {
@@ -1657,29 +1214,16 @@ pub mod shared {
 
     const CORS: &[(&str, &str)] = &[
         ("Access-Control-Allow-Origin", "*"),
-        (
-            "Access-Control-Allow-Headers",
-            "Authorization, Content-Type, Range",
-        ),
+        ("Access-Control-Allow-Headers", "Authorization, Content-Type, Range"),
         ("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS"),
-        (
-            "Access-Control-Expose-Headers",
-            "Content-Length, Content-Range, Accept-Ranges",
-        ),
+        ("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges"),
         ("Access-Control-Max-Age", "86400"),
     ];
 
     impl Resp {
         /// Empty response with CORS headers.
         pub fn new(status: u16) -> Self {
-            Resp {
-                status,
-                headers: CORS
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect(),
-                body: Body::Empty,
-            }
+            Resp { status, headers: CORS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), body: Body::Empty }
         }
         pub fn json(value: &Value) -> Self {
             Resp::json_status(200, value)
@@ -1691,9 +1235,7 @@ pub mod shared {
                 .bytes(serde_json::to_vec(value).unwrap_or_default())
         }
         pub fn html(html: String) -> Self {
-            Resp::new(200)
-                .header("Content-Type", "text/html; charset=utf-8")
-                .bytes(html.into_bytes())
+            Resp::new(200).header("Content-Type", "text/html; charset=utf-8").bytes(html.into_bytes())
         }
         pub fn error(e: &Error) -> Self {
             Resp::json_status(e.status, &json!({ "error": e.message }))
@@ -1732,18 +1274,9 @@ pub mod shared {
             if let Some(url) = self.var("PUBLIC_URL") {
                 return url.trim_end_matches('/').to_string();
             }
-            let first = |name: &str| {
-                self.req
-                    .header(name)
-                    .and_then(|v| v.split(',').next())
-                    .map(|v| v.trim().to_string())
-                    .filter(|v| !v.is_empty())
-            };
+            let first = |name: &str| self.req.header(name).and_then(|v| v.split(',').next()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
             match first("x-forwarded-host") {
-                Some(host) => format!(
-                    "{}://{host}",
-                    first("x-forwarded-proto").unwrap_or_else(|| "https".into())
-                ),
+                Some(host) => format!("{}://{host}", first("x-forwarded-proto").unwrap_or_else(|| "https".into())),
                 None => self.req.origin.trim_end_matches('/').to_string(),
             }
         }
@@ -1759,10 +1292,7 @@ pub mod shared {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0)
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
         }
     }
 
@@ -1770,24 +1300,13 @@ pub mod shared {
 
     /// Comparison in constant time.
     pub fn safe_eq(a: &str, b: &str) -> bool {
-        a.len() == b.len()
-            && a.bytes()
-                .zip(b.bytes())
-                .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-                == 0
+        a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
     }
 
     pub fn authorized(cx: &Ctx) -> bool {
         match cx.password() {
             None => true,
-            Some(pw) => safe_eq(
-                cx.req
-                    .header("authorization")
-                    .unwrap_or("")
-                    .strip_prefix("Bearer ")
-                    .unwrap_or(""),
-                pw,
-            ),
+            Some(pw) => safe_eq(cx.req.header("authorization").unwrap_or("").strip_prefix("Bearer ").unwrap_or(""), pw),
         }
     }
 
@@ -1815,8 +1334,7 @@ pub mod shared {
     pub fn sign(cx: &Ctx, subject: &str, exp: u64) -> String {
         use base64::Engine;
         use hmac::{Hmac, Mac};
-        let mut mac =
-            Hmac::<sha2::Sha256>::new_from_slice(&secret(cx)).expect("HMAC accepts any key length");
+        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&secret(cx)).expect("HMAC accepts any key length");
         mac.update(format!("{subject}.{exp}").as_bytes());
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     }
@@ -1836,16 +1354,8 @@ pub mod shared {
         if cx.password().is_none() {
             return true;
         }
-        let exp = cx
-            .req
-            .param("exp")
-            .and_then(|e| e.parse::<u64>().ok())
-            .unwrap_or(0);
-        exp >= now()
-            && safe_eq(
-                &sign(cx, subject, exp),
-                &cx.req.param("sig").unwrap_or_default(),
-            )
+        let exp = cx.req.param("exp").and_then(|e| e.parse::<u64>().ok()).unwrap_or(0);
+        exp >= now() && safe_eq(&sign(cx, subject, exp), &cx.req.param("sig").unwrap_or_default())
     }
 
     // ---------- Cache ----------
@@ -1860,12 +1370,7 @@ pub mod shared {
         Fut: std::future::Future<Output = Result<Value>>,
     {
         let t = now();
-        if let Some((_, _, v)) = CACHE
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(k, exp, _)| k == key && *exp > t)
-        {
+        if let Some((_, _, v)) = CACHE.lock().unwrap().iter().find(|(k, exp, _)| k == key && *exp > t) {
             return Ok(v.clone());
         }
         let value = produce().await?;
@@ -1883,10 +1388,7 @@ pub mod shared {
     pub const USER_AGENT: &str = "Muzic-Source/1.0 (+https://github.com/eierman324/Muzic)";
 
     fn host_of(url: &str) -> &str {
-        url.split("://")
-            .nth(1)
-            .and_then(|r| r.split('/').next())
-            .unwrap_or(url)
+        url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or(url)
     }
 
     /// GET JSON from an upstream API, cached for an hour.
@@ -1902,56 +1404,30 @@ pub mod shared {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn client() -> &'static reqwest::Client {
         static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-        CLIENT.get_or_init(|| {
-            reqwest::Client::builder()
-                .user_agent(USER_AGENT)
-                .build()
-                .expect("HTTP client")
-        })
+        CLIENT.get_or_init(|| reqwest::Client::builder().user_agent(USER_AGENT).build().expect("HTTP client"))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    async fn fetch_json(
-        method: &str,
-        url: &str,
-        headers: &[(&str, &str)],
-        body: Option<&Value>,
-    ) -> Result<Value> {
+    async fn fetch_json(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&Value>) -> Result<Value> {
         let fail = |e: reqwest::Error| Error::upstream(format!("upstream {}: {e}", host_of(url)));
-        let mut rb = if method == "POST" {
-            client().post(url)
-        } else {
-            client().get(url)
-        };
+        let mut rb = if method == "POST" { client().post(url) } else { client().get(url) };
         rb = rb.header("Accept", "application/json");
         for (k, v) in headers {
             rb = rb.header(*k, *v);
         }
         if let Some(b) = body {
-            rb = rb
-                .header("Content-Type", "application/json")
-                .body(serde_json::to_vec(b).unwrap_or_default());
+            rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(b).unwrap_or_default());
         }
         let res = rb.send().await.map_err(fail)?;
         if !res.status().is_success() {
-            return Err(Error::upstream(format!(
-                "upstream {}: {}",
-                res.status().as_u16(),
-                host_of(url)
-            )));
+            return Err(Error::upstream(format!("upstream {}: {}", res.status().as_u16(), host_of(url))));
         }
         let bytes = res.bytes().await.map_err(fail)?;
-        serde_json::from_slice(&bytes)
-            .map_err(|e| Error::upstream(format!("upstream {}: {e}", host_of(url))))
+        serde_json::from_slice(&bytes).map_err(|e| Error::upstream(format!("upstream {}: {e}", host_of(url))))
     }
 
     #[cfg(target_arch = "wasm32")]
-    async fn fetch_json(
-        method: &str,
-        url: &str,
-        headers: &[(&str, &str)],
-        body: Option<&Value>,
-    ) -> Result<Value> {
+    async fn fetch_json(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&Value>) -> Result<Value> {
         let fail = |e: worker::Error| Error::upstream(format!("upstream {}: {e}", host_of(url)));
         let h = worker::Headers::new();
         h.set("User-Agent", USER_AGENT).map_err(fail)?;
@@ -1962,25 +1438,15 @@ pub mod shared {
         let mut init = worker::RequestInit::new();
         if let Some(b) = body {
             h.set("Content-Type", "application/json").map_err(fail)?;
-            init.with_method(worker::Method::Post)
-                .with_body(Some(serde_json::to_string(b).unwrap_or_default().into()));
+            init.with_method(worker::Method::Post).with_body(Some(serde_json::to_string(b).unwrap_or_default().into()));
         } else {
-            init.with_method(worker::Method::Get)
-                .with_cf_properties(worker::CfProperties {
-                    cache_ttl: Some(3600),
-                    cache_everything: Some(true),
-                    ..Default::default()
-                });
+            init.with_method(worker::Method::Get).with_cf_properties(worker::CfProperties { cache_ttl: Some(3600), cache_everything: Some(true), ..Default::default() });
         }
         init.with_headers(h);
         let req = worker::Request::new_with_init(url, &init).map_err(fail)?;
         let mut res = worker::Fetch::Request(req).send().await.map_err(fail)?;
         if !(200..300).contains(&res.status_code()) {
-            return Err(Error::upstream(format!(
-                "upstream {}: {}",
-                res.status_code(),
-                host_of(url)
-            )));
+            return Err(Error::upstream(format!("upstream {}: {}", res.status_code(), host_of(url))));
         }
         let _ = method;
         res.json::<Value>().await.map_err(fail)
@@ -1991,13 +1457,7 @@ pub mod shared {
     /// Like JavaScript's `encodeURIComponent`.
     pub fn enc(s: &str) -> String {
         s.bytes()
-            .map(|b| {
-                if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-                    (b as char).to_string()
-                } else {
-                    format!("%{b:02X}")
-                }
-            })
+            .map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
             .collect()
     }
 
@@ -2040,12 +1500,7 @@ pub mod shared {
             // A lone "<" is text, not a tag.
             return collapse(&html.replace("&amp;", "&"));
         }
-        let s = s
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#039;", "'")
-            .replace("&#39;", "'")
-            .replace("&nbsp;", " ");
+        let s = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'").replace("&#39;", "'").replace("&nbsp;", " ");
         collapse(&s)
     }
 
@@ -2072,9 +1527,7 @@ pub mod shared {
         let s = license.trim().to_lowercase();
         s.contains("creativecommons.org/publicdomain/zero/")
             || s.contains("creativecommons.org/publicdomain/mark/")
-            || ["cc0", "cc-zero", "public domain", "pd-"]
-                .iter()
-                .any(|p| s.starts_with(p))
+            || ["cc0", "cc-zero", "public domain", "pd-"].iter().any(|p| s.starts_with(p))
             || s == "pd"
     }
 
@@ -2092,54 +1545,21 @@ pub mod shared {
 
     // ---------- Matching (docs/SOURCE-API.md, section 7; same rules as web/match.js) ----------
 
-    const DROP: &[&str] = &[
-        "feat",
-        "ft",
-        "with",
-        "official",
-        "video",
-        "audio",
-        "lyric",
-        "lyrics",
-        "visualiser",
-        "visualizer",
-        "hd",
-        "4k",
-        "remaster",
-        "remastered",
-    ];
-    const KEEP: &[&str] = &[
-        "live",
-        "remix",
-        "mix",
-        "edit",
-        "acoustic",
-        "instrumental",
-        "version",
-        "sped up",
-        "slowed",
-        "cover",
-        "karaoke",
-    ];
+    const DROP: &[&str] = &["feat", "ft", "with", "official", "video", "audio", "lyric", "lyrics", "visualiser", "visualizer", "hd", "4k", "remaster", "remastered"];
+    const KEEP: &[&str] = &["live", "remix", "mix", "edit", "acoustic", "instrumental", "version", "sped up", "slowed", "cover", "karaoke"];
 
     /// Whether `s` contains one of `words` as a whole word (ASCII word boundaries like JavaScript's `\b`).
     fn has_word(s: &str, words: &[&str]) -> bool {
         let is_word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
         words.iter().any(|w| {
-            s.match_indices(w).any(|(i, _)| {
-                !is_word(s[..i].chars().next_back()) && !is_word(s[i + w.len()..].chars().next())
-            })
+            s.match_indices(w).any(|(i, _)| !is_word(s[..i].chars().next_back()) && !is_word(s[i + w.len()..].chars().next()))
         })
     }
 
     /// Normalizes titles and artist names for comparison.
     pub fn norm(text: &str) -> String {
         use unicode_normalization::UnicodeNormalization;
-        let s: String = text
-            .to_lowercase()
-            .nfkd()
-            .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
-            .collect();
+        let s: String = text.to_lowercase().nfkd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).collect();
         // Bracketed additions: keep versions, drop fluff, otherwise keep the content.
         let mut out = String::with_capacity(s.len());
         let mut rest = s.as_str();
@@ -2164,46 +1584,22 @@ pub mod shared {
         }
         out.push_str(rest);
         // " feat. …" up to the end goes.
-        let cut = out
-            .char_indices()
-            .filter(|(_, c)| c.is_whitespace())
-            .map(|(i, c)| (i, i + c.len_utf8()))
-            .find(|&(_, after)| {
-                let tail = &out[after..];
-                ["featuring", "feat.", "feat", "ft.", "ft"].iter().any(|w| {
-                    tail.starts_with(w)
-                        && tail[w.len()..]
-                            .chars()
-                            .next()
-                            .is_some_and(char::is_whitespace)
-                })
-            });
+        let cut = out.char_indices().filter(|(_, c)| c.is_whitespace()).map(|(i, c)| (i, i + c.len_utf8())).find(|&(_, after)| {
+            let tail = &out[after..];
+            ["featuring", "feat.", "feat", "ft.", "ft"].iter().any(|w| tail.starts_with(w) && tail[w.len()..].chars().next().is_some_and(char::is_whitespace))
+        });
         if let Some((i, _)) = cut {
             out.truncate(i);
         }
         let out = out.replace('&', " and ");
-        let out: String = out
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == ' ' {
-                    c
-                } else {
-                    ' '
-                }
-            })
-            .collect();
+        let out: String = out.chars().map(|c| if c.is_alphanumeric() || c == ' ' { c } else { ' ' }).collect();
         collapse(&out)
     }
 
     /// Name of the first artist of a track object (`artists` as objects or strings, or `artist`).
     pub fn primary_artist(t: &Value) -> String {
         let a = &t["artists"][0];
-        a["name"]
-            .as_str()
-            .or(a.as_str())
-            .or(t["artist"].as_str())
-            .unwrap_or("")
-            .to_string()
+        a["name"].as_str().or(a.as_str()).or(t["artist"].as_str()).unwrap_or("").to_string()
     }
 
     /// Are `a` and `b` the same song?
@@ -2221,10 +1617,7 @@ pub mod shared {
         if norm(&primary_artist(a)) != norm(&primary_artist(b)) {
             return false;
         }
-        match (
-            a["duration"].as_f64().filter(|d| *d > 0.0),
-            b["duration"].as_f64().filter(|d| *d > 0.0),
-        ) {
+        match (a["duration"].as_f64().filter(|d| *d > 0.0), b["duration"].as_f64().filter(|d| *d > 0.0)) {
             (Some(x), Some(y)) => (x - y).abs() <= 3.0,
             _ => true,
         }
@@ -2239,16 +1632,7 @@ pub mod shared {
     fn manifest_json(cx: &Ctx) -> Value {
         let extra = catalog::manifest_extra(cx);
         let pick = |var: &str, key: &str, default: &str| -> Value {
-            cx.var(var)
-                .map(Value::from)
-                .or_else(|| extra[key].as_str().map(Value::from))
-                .unwrap_or_else(|| {
-                    if default.is_empty() {
-                        Value::Null
-                    } else {
-                        default.into()
-                    }
-                })
+            cx.var(var).map(Value::from).or_else(|| extra[key].as_str().map(Value::from)).unwrap_or_else(|| if default.is_empty() { Value::Null } else { default.into() })
         };
         let formats: Vec<Value> = manifest::FORMATS
             .iter()
@@ -2275,11 +1659,7 @@ pub mod shared {
 
     fn info_page(cx: &Ctx) -> String {
         let m = manifest_json(cx);
-        let esc = |s: &str| {
-            s.replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-        };
+        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
@@ -2289,11 +1669,7 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 <body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
 <p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
-            if cx.password().is_some() {
-                "<p>This source is password protected.</p>"
-            } else {
-                ""
-            }
+            if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
         )
     }
 
@@ -2334,50 +1710,21 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
         let seg = cx.req.segments();
         let id = seg.get(1).map(String::as_str).unwrap_or("");
         let post = cx.req.method == "POST";
-        let need_post = || {
-            if post {
-                Ok(())
-            } else {
-                Err(Error::new(405, "use POST"))
-            }
-        };
+        let need_post = || if post { Ok(()) } else { Err(Error::new(405, "use POST")) };
         let first = seg.first().map(String::as_str).unwrap_or("");
         if !has(first) && !matches!(first, "track" | "stream") {
             return Err(Error::unsupported());
         }
         let value = match first {
             "search" => {
-                let q: String = cx
-                    .req
-                    .param("q")
-                    .unwrap_or_default()
-                    .trim()
-                    .chars()
-                    .take(200)
-                    .collect();
-                if q.is_empty() {
-                    json!({ "tracks": [], "albums": [], "artists": [], "playlists": [] })
-                } else {
-                    catalog::search(cx, &q).await?
-                }
+                let q: String = cx.req.param("q").unwrap_or_default().trim().chars().take(200).collect();
+                if q.is_empty() { json!({ "tracks": [], "albums": [], "artists": [], "playlists": [] }) } else { catalog::search(cx, &q).await? }
             }
             "suggest" => {
-                let q: String = cx
-                    .req
-                    .param("q")
-                    .unwrap_or_default()
-                    .trim()
-                    .chars()
-                    .take(100)
-                    .collect();
-                return Ok(
-                    Resp::json(&json!({ "suggestions": catalog::suggest(cx, &q).await? }))
-                        .max_age(3600),
-                );
+                let q: String = cx.req.param("q").unwrap_or_default().trim().chars().take(100).collect();
+                return Ok(Resp::json(&json!({ "suggestions": catalog::suggest(cx, &q).await? })).max_age(3600));
             }
-            "home" => {
-                return Ok(Resp::json(&json!({ "sections": catalog::home(cx).await? })).max_age(300));
-            }
+            "home" => return Ok(Resp::json(&json!({ "sections": catalog::home(cx).await? })).max_age(300)),
             "track" => catalog::track(cx, id).await?,
             "stream" => {
                 need_post()?;
@@ -2400,29 +1747,13 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
     async fn lookup(cx: &Ctx<'_>) -> Vec<Value> {
         use futures_util::StreamExt;
         let body = cx.req.json();
-        let wanted: Vec<Value> = body["tracks"]
-            .as_array()
-            .map(|a| a.iter().take(25).cloned().collect())
-            .unwrap_or_default();
+        let wanted: Vec<Value> = body["tracks"].as_array().map(|a| a.iter().take(25).cloned().collect()).unwrap_or_default();
         futures_util::stream::iter(wanted)
             .map(|mut want| async move {
                 if let Some(list) = want["artists"].as_array() {
-                    want["artists"] = list
-                        .iter()
-                        .map(|a| {
-                            if a.is_string() {
-                                json!({ "name": a })
-                            } else {
-                                a.clone()
-                            }
-                        })
-                        .collect();
+                    want["artists"] = list.iter().map(|a| if a.is_string() { json!({ "name": a }) } else { a.clone() }).collect();
                 }
-                catalog::lookup(cx, &want)
-                    .await
-                    .ok()
-                    .flatten()
-                    .unwrap_or(Value::Null)
+                catalog::lookup(cx, &want).await.ok().flatten().unwrap_or(Value::Null)
             })
             .buffered(6)
             .collect()
@@ -2432,46 +1763,22 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
     // ---------- Start: Cloudflare Worker ----------
 
     #[cfg(target_arch = "wasm32")]
-    const _: () = assert!(
-        manifest::CLOUDFLARE,
-        "this source cannot run as a Cloudflare Worker"
-    );
+    const _: () = assert!(manifest::CLOUDFLARE, "this source cannot run as a Cloudflare Worker");
 
     #[cfg(target_arch = "wasm32")]
-    pub async fn worker_fetch(
-        mut req: worker::Request,
-        env: worker::Env,
-    ) -> worker::Result<worker::Response> {
+    pub async fn worker_fetch(mut req: worker::Request, env: worker::Env) -> worker::Result<worker::Response> {
         let url = req.url()?;
-        let headers: Vec<(String, String)> = req
-            .headers()
-            .entries()
-            .map(|(k, v)| (k.to_lowercase(), v))
-            .collect();
+        let headers: Vec<(String, String)> = req.headers().entries().map(|(k, v)| (k.to_lowercase(), v)).collect();
         let method = req.method().to_string().to_uppercase();
-        let body = if method == "POST" {
-            req.bytes().await.unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        let body = if method == "POST" { req.bytes().await.unwrap_or_default() } else { Vec::new() };
         let mut vars = HashMap::new();
         for key in SHARED_VARS.iter().chain(manifest::VARS) {
-            let value = env
-                .var(key)
-                .map(|v| v.to_string())
-                .or_else(|_| env.secret(key).map(|v| v.to_string()));
+            let value = env.var(key).map(|v| v.to_string()).or_else(|_| env.secret(key).map(|v| v.to_string()));
             if let Ok(v) = value {
                 vars.insert(key.to_string(), v);
             }
         }
-        let r = Req {
-            method,
-            path: url.path().to_string(),
-            query: url.query().unwrap_or("").to_string(),
-            headers,
-            body,
-            origin: url.origin().ascii_serialization(),
-        };
+        let r = Req { method, path: url.path().to_string(), query: url.query().unwrap_or("").to_string(), headers, body, origin: url.origin().ascii_serialization() };
         let resp = handle(r, &Env::new(vars)).await;
         let out = match resp.body {
             Body::Empty => worker::Response::empty()?,
@@ -2495,28 +1802,14 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             let env = env.clone();
             async move {
                 let (parts, body) = req.into_parts();
-                let headers: Vec<(String, String)> = parts
-                    .headers
-                    .iter()
-                    .filter_map(|(k, v)| {
-                        Some((k.as_str().to_lowercase(), v.to_str().ok()?.to_string()))
-                    })
-                    .collect();
-                let host = parts
-                    .headers
-                    .get("host")
-                    .and_then(|h| h.to_str().ok())
-                    .unwrap_or("localhost")
-                    .to_string();
+                let headers: Vec<(String, String)> = parts.headers.iter().filter_map(|(k, v)| Some((k.as_str().to_lowercase(), v.to_str().ok()?.to_string()))).collect();
+                let host = parts.headers.get("host").and_then(|h| h.to_str().ok()).unwrap_or("localhost").to_string();
                 let r = Req {
                     method: parts.method.as_str().to_uppercase(),
                     path: parts.uri.path().to_string(),
                     query: parts.uri.query().unwrap_or("").to_string(),
                     headers,
-                    body: to_bytes(body, 1 << 20)
-                        .await
-                        .map(|b| b.to_vec())
-                        .unwrap_or_default(),
+                    body: to_bytes(body, 1 << 20).await.map(|b| b.to_vec()).unwrap_or_default(),
                     origin: format!("http://{host}"),
                 };
                 let resp = handle(r, &env).await;
@@ -2538,22 +1831,11 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
     /// Standalone start: `PORT` (default `manifest::PORT`) and all variables from the environment.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn run() {
-        let port: u16 = std::env::var("PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(manifest::PORT);
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("tokio runtime");
+        let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(manifest::PORT);
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
         rt.block_on(async move {
-            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
-                .await
-                .expect("bind port");
-            eprintln!(
-                "Muzic source \"{}\" listening on port {port}",
-                manifest::NAME
-            );
+            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.expect("bind port");
+            eprintln!("Muzic source \"{}\" listening on port {port}", manifest::NAME);
             serve(listener, Env::from_process()).await.expect("server");
         });
     }
@@ -2564,25 +1846,10 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 
         #[test]
         fn is_free_accepts_pd_and_cc0_only() {
-            for ok in [
-                "Public domain",
-                "CC0",
-                "CC0 1.0",
-                "PD-old",
-                "pd",
-                "http://creativecommons.org/publicdomain/zero/1.0/",
-                "https://creativecommons.org/publicdomain/mark/1.0/",
-            ] {
+            for ok in ["Public domain", "CC0", "CC0 1.0", "PD-old", "pd", "http://creativecommons.org/publicdomain/zero/1.0/", "https://creativecommons.org/publicdomain/mark/1.0/"] {
                 assert!(is_free(ok), "{ok}");
             }
-            for no in [
-                "CC BY 3.0",
-                "CC BY-SA 4.0",
-                "http://creativecommons.org/licenses/by/3.0/",
-                "",
-                "GFDL",
-                "Copyrighted",
-            ] {
+            for no in ["CC BY 3.0", "CC BY-SA 4.0", "http://creativecommons.org/licenses/by/3.0/", "", "GFDL", "Copyrighted"] {
                 assert!(!is_free(no), "{no}");
             }
         }
@@ -2598,10 +1865,7 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 
         #[test]
         fn plain_strips_html() {
-            assert_eq!(
-                plain("<bdi><a href=\"x\">Fr&eacute; Chopin</a></bdi> &amp; Co"),
-                "Fr&eacute; Chopin & Co"
-            );
+            assert_eq!(plain("<bdi><a href=\"x\">Fr&eacute; Chopin</a></bdi> &amp; Co"), "Fr&eacute; Chopin & Co");
         }
 
         #[test]
@@ -2615,10 +1879,7 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             let c = json!({ "title": "Hello", "artists": ["Adele"], "duration": 320 });
             assert!(same_track(&a, &b));
             assert!(!same_track(&a, &c));
-            assert!(same_track(
-                &json!({ "isrc": "gbbkS1500214" }),
-                &json!({ "isrc": "GBBKS1500214", "title": "x" })
-            ));
+            assert!(same_track(&json!({ "isrc": "gbbkS1500214" }), &json!({ "isrc": "GBBKS1500214", "title": "x" })));
         }
 
         #[test]
@@ -2626,34 +1887,19 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             assert_eq!(enc("a b/ü"), "a%20b%2F%C3%BC");
             assert_eq!(pct_decode("a%20b%2F%C3%BC"), "a b/ü");
             assert_eq!(pct_decode("100%"), "100%");
-            let r = Req {
-                query: "q=a+b%26c&x".into(),
-                ..Default::default()
-            };
+            let r = Req { query: "q=a+b%26c&x".into(), ..Default::default() };
             assert_eq!(r.param("q").as_deref(), Some("a b&c"));
             assert_eq!(r.param("x").as_deref(), Some(""));
         }
 
         #[test]
         fn signed_links() {
-            let env = Env::new(HashMap::from([
-                ("SOURCE_PASSWORD".into(), "pw".into()),
-                ("SIGNING_SECRET".into(), "s".into()),
-            ]));
+            let env = Env::new(HashMap::from([("SOURCE_PASSWORD".into(), "pw".into()), ("SIGNING_SECRET".into(), "s".into())]));
             let req = Req::default();
-            let cx = Ctx {
-                env: &env,
-                req: &req,
-            };
+            let cx = Ctx { env: &env, req: &req };
             let q = signed_query(&cx, "song", 60);
-            let req2 = Req {
-                query: q.trim_start_matches('?').into(),
-                ..Default::default()
-            };
-            let cx2 = Ctx {
-                env: &env,
-                req: &req2,
-            };
+            let req2 = Req { query: q.trim_start_matches('?').into(), ..Default::default() };
+            let cx2 = Ctx { env: &env, req: &req2 };
             assert!(check_signature(&cx2, "song"));
             assert!(!check_signature(&cx2, "other"));
         }
@@ -2662,11 +1908,7 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
 
 #[cfg(target_arch = "wasm32")]
 #[worker::event(fetch)]
-pub async fn fetch(
-    req: worker::Request,
-    env: worker::Env,
-    _ctx: worker::Context,
-) -> worker::Result<worker::Response> {
+pub async fn fetch(req: worker::Request, env: worker::Env, _ctx: worker::Context) -> worker::Result<worker::Response> {
     shared::worker_fetch(req, env).await
 }
 

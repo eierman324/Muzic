@@ -15,22 +15,13 @@ async fn main() {
     let m = Muzic::new(Arc::new(Store::open_in_memory().unwrap()));
     for u in urls {
         match m.add(u, None).await {
-            Ok(s) => println!(
-                "+ {} ({}) features={:?}",
-                s.name,
-                s.short_name(),
-                s.features
-            ),
+            Ok(s) => println!("+ {} ({}) features={:?}", s.name, s.short_name(), s.features),
             Err(e) => println!("! {u}: {e}"),
         }
     }
 
     let res = m.search(&query).await;
-    println!(
-        "\nSearch “{query}”: {} sources asked, {} errors",
-        res.asked,
-        res.errors.len()
-    );
+    println!("\nSearch “{query}”: {} sources asked, {} errors", res.asked, res.errors.len());
     for e in &res.errors {
         println!("  Error: {e}");
     }
@@ -40,13 +31,7 @@ async fn main() {
         for it in sec.items.iter().take(5) {
             match it {
                 Item::Song(s) => {
-                    println!(
-                        "  ♪ {} – {} [{}] alts={}",
-                        s.title,
-                        s.subtitle(),
-                        s.duration_text().unwrap_or_default(),
-                        s.alts.len()
-                    );
+                    println!("  ♪ {} – {} [{}] alts={}", s.title, s.subtitle(), s.duration_text().unwrap_or_default(), s.alts.len());
                     first.get_or_insert_with(|| s.clone());
                 }
                 Item::Card(c) => println!("  ▢ {} {} – {}", c.label(), c.title, c.subtitle),
@@ -56,10 +41,7 @@ async fn main() {
 
     if let Some(mut song) = first {
         match m.resolve(&mut song, None, &[]).await {
-            Ok(s) => println!(
-                "\nStream for “{}” from {}: {} ({:?} {:?})",
-                song.title, s.src_name, s.url, s.codec, s.bitrate
-            ),
+            Ok(s) => println!("\nStream for “{}” from {}: {} ({:?} {:?})", song.title, s.src_name, s.url, s.codec, s.bitrate),
             Err(e) => println!("\nStream error: {e}"),
         }
     }

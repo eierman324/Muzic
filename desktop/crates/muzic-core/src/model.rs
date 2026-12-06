@@ -80,18 +80,9 @@ impl SourceConfig {
         if (2..=4).contains(&n) {
             return caps;
         }
-        let words: Vec<&str> = self
-            .name
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| !w.is_empty())
-            .collect();
+        let words: Vec<&str> = self.name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
         if words.len() >= 2 {
-            return words
-                .iter()
-                .take(3)
-                .filter_map(|w| w.chars().next())
-                .flat_map(char::to_uppercase)
-                .collect();
+            return words.iter().take(3).filter_map(|w| w.chars().next()).flat_map(char::to_uppercase).collect();
         }
         self.name.chars().take(6).collect()
     }
@@ -202,22 +193,14 @@ impl Song {
             .filter_map(|a| {
                 Some(Link {
                     name: a.name.clone().filter(|n| !n.is_empty())?,
-                    r#ref: a.id.clone().map(|id| Ref {
-                        kind: RefKind::Artist,
-                        src: src.id.clone(),
-                        id,
-                    }),
+                    r#ref: a.id.clone().map(|id| Ref { kind: RefKind::Artist, src: src.id.clone(), id }),
                 })
             })
             .collect();
         let album = t.album.as_ref().and_then(|al| {
             Some(Link {
                 name: al.title.clone()?,
-                r#ref: al.id.clone().map(|id| Ref {
-                    kind: RefKind::Album,
-                    src: src.id.clone(),
-                    id,
-                }),
+                r#ref: al.id.clone().map(|id| Ref { kind: RefKind::Album, src: src.id.clone(), id }),
             })
         });
         Some(Song {
@@ -230,20 +213,13 @@ impl Song {
             explicit: t.explicit.unwrap_or(false),
             isrc: t.isrc.clone().filter(|s| !s.is_empty()),
             yt_id: t.yt_id.clone().filter(|s| !s.is_empty()),
-            alts: vec![Alt {
-                src: src.id.clone(),
-                id,
-            }],
+            alts: vec![Alt { src: src.id.clone(), id }],
         })
     }
 
     /// Artists as text, e.g. “Daft Punk, Pharrell Williams”.
     pub fn subtitle(&self) -> String {
-        self.artists
-            .iter()
-            .map(|a| a.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+        self.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
     }
 
     /// Duration as `m:ss` or `h:mm:ss`.
@@ -275,10 +251,7 @@ impl Matchable for RawItem {
         self.title.as_deref().unwrap_or("")
     }
     fn primary_artist(&self) -> &str {
-        self.artists
-            .first()
-            .and_then(|a| a.name.as_deref())
-            .unwrap_or("")
+        self.artists.first().and_then(|a| a.name.as_deref()).unwrap_or("")
     }
     fn duration(&self) -> Option<f64> {
         self.duration
@@ -294,11 +267,7 @@ impl Matchable for RawItem {
 pub fn fmt_duration(secs: f64) -> String {
     let s = secs.max(0.0).round() as u64;
     let (h, m, ss) = (s / 3600, (s % 3600) / 60, s % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{ss:02}")
-    } else {
-        format!("{m}:{ss:02}")
-    }
+    if h > 0 { format!("{h}:{m:02}:{ss:02}") } else { format!("{m}:{ss:02}") }
 }
 
 /// Tile for an album, artist or playlist.
@@ -330,31 +299,18 @@ pub enum Item {
 impl Item {
     pub fn from_raw(src: &SourceConfig, x: &RawItem) -> Option<Item> {
         let id = x.id.clone()?;
-        let mk = |kind| Ref {
-            kind,
-            src: src.id.clone(),
-            id: id.clone(),
-        };
-        let artists = || {
-            x.artists
-                .iter()
-                .filter_map(|a| a.name.clone())
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
+        let mk = |kind| Ref { kind, src: src.id.clone(), id: id.clone() };
+        let artists = || x.artists.iter().filter_map(|a| a.name.clone()).collect::<Vec<_>>().join(", ");
         match x.kind.as_deref()? {
             "track" => Song::from_raw(src, x).map(Item::Song),
             "album" => Some(Item::Card(Card {
                 r#ref: mk(RefKind::Album),
                 title: x.title.clone()?,
-                subtitle: [
-                    artists(),
-                    x.year.map(|y| (y as i64).to_string()).unwrap_or_default(),
-                ]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" • "),
+                subtitle: [artists(), x.year.map(|y| (y as i64).to_string()).unwrap_or_default()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" • "),
                 thumb: x.cover.clone(),
             })),
             "playlist" => Some(Item::Card(Card {
@@ -394,17 +350,8 @@ pub struct Section {
 impl Section {
     pub fn from_items(title: String, items: Vec<Item>, src: Option<String>) -> Section {
         let songs = items.iter().filter(|i| matches!(i, Item::Song(_))).count();
-        let layout = if songs * 2 > items.len() {
-            Layout::List
-        } else {
-            Layout::Carousel
-        };
-        Section {
-            title,
-            items,
-            layout,
-            src,
-        }
+        let layout = if songs * 2 > items.len() { Layout::List } else { Layout::Carousel };
+        Section { title, items, layout, src }
     }
 }
 

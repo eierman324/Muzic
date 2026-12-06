@@ -58,11 +58,7 @@ unsafe impl Sync for Mpv {}
 
 impl Mpv {
     fn check(&self, code: c_int) -> Result<(), Error> {
-        if code < 0 {
-            Err(Error::Mpv(self.api.error_text(code)))
-        } else {
-            Ok(())
-        }
+        if code < 0 { Err(Error::Mpv(self.api.error_text(code))) } else { Ok(()) }
     }
 
     fn option(&self, name: &str, value: &str) -> Result<(), Error> {
@@ -154,32 +150,21 @@ impl Player {
             .name("muzic-mpv-events".into())
             .spawn(move || event_loop(&m, on_event))
             .map_err(|e| Error::Mpv(e.to_string()))?;
-        Ok(Player {
-            mpv,
-            events: Some(events),
-        })
+        Ok(Player { mpv, events: Some(events) })
     }
 
     /// Plays a URL (or file), optionally from `start` seconds.
     pub fn load(&self, url: &str, start: f64, paused: bool) -> Result<(), Error> {
-        self.mpv
-            .property("pause", if paused { "yes" } else { "no" })?;
+        self.mpv.property("pause", if paused { "yes" } else { "no" })?;
         if start > 0.5 {
-            self.mpv.command(&[
-                "loadfile",
-                url,
-                "replace",
-                "-1",
-                &format!("start={start:.1}"),
-            ])
+            self.mpv.command(&["loadfile", url, "replace", "-1", &format!("start={start:.1}")])
         } else {
             self.mpv.command(&["loadfile", url, "replace"])
         }
     }
 
     pub fn set_paused(&self, paused: bool) -> Result<(), Error> {
-        self.mpv
-            .property("pause", if paused { "yes" } else { "no" })
+        self.mpv.property("pause", if paused { "yes" } else { "no" })
     }
 
     pub fn toggle_pause(&self) -> Result<(), Error> {
@@ -192,14 +177,12 @@ impl Player {
 
     /// Seeks to an absolute position in seconds.
     pub fn seek(&self, secs: f64) -> Result<(), Error> {
-        self.mpv
-            .command(&["seek", &format!("{:.2}", secs.max(0.0)), "absolute"])
+        self.mpv.command(&["seek", &format!("{:.2}", secs.max(0.0)), "absolute"])
     }
 
     /// Volume 0–100.
     pub fn set_volume(&self, volume: f64) -> Result<(), Error> {
-        self.mpv
-            .property("volume", &format!("{:.0}", volume.clamp(0.0, 100.0)))
+        self.mpv.property("volume", &format!("{:.0}", volume.clamp(0.0, 100.0)))
     }
 
     pub fn set_muted(&self, muted: bool) -> Result<(), Error> {
@@ -253,17 +236,11 @@ fn event_loop(mpv: &Mpv, emit: impl Fn(Event)) {
                         }
                     }
                     // SAFETY: FORMAT_DOUBLE → f64.
-                    (ID_DURATION, FORMAT_DOUBLE) => {
-                        emit(Event::Duration(unsafe { *(prop.data as *const f64) }))
-                    }
+                    (ID_DURATION, FORMAT_DOUBLE) => emit(Event::Duration(unsafe { *(prop.data as *const f64) })),
                     // SAFETY: FORMAT_FLAG → c_int.
-                    (ID_PAUSE, FORMAT_FLAG) => {
-                        emit(Event::Paused(unsafe { *(prop.data as *const c_int) } != 0))
-                    }
+                    (ID_PAUSE, FORMAT_FLAG) => emit(Event::Paused(unsafe { *(prop.data as *const c_int) } != 0)),
                     // SAFETY: FORMAT_FLAG → c_int.
-                    (ID_BUFFERING, FORMAT_FLAG) => emit(Event::Buffering(
-                        unsafe { *(prop.data as *const c_int) } != 0,
-                    )),
+                    (ID_BUFFERING, FORMAT_FLAG) => emit(Event::Buffering(unsafe { *(prop.data as *const c_int) } != 0)),
                     _ => {}
                 }
             }

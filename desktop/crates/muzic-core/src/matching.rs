@@ -7,18 +7,13 @@ use regex::Regex;
 use unicode_normalization::UnicodeNormalization;
 
 static DROP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(feat|ft|with|official|video|audio|lyrics?|visuali[sz]er|hd|4k|remaster(ed)?)\b")
-        .unwrap()
+    Regex::new(r"\b(feat|ft|with|official|video|audio|lyrics?|visuali[sz]er|hd|4k|remaster(ed)?)\b").unwrap()
 });
 static KEEP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\b(live|remix|mix|edit|acoustic|instrumental|version|sped up|slowed|cover|karaoke)\b",
-    )
-    .unwrap()
+    Regex::new(r"\b(live|remix|mix|edit|acoustic|instrumental|version|sped up|slowed|cover|karaoke)\b").unwrap()
 });
 static BRACKET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[(\[]([^)\]]*)[)\]]").unwrap());
-static FEAT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\s(feat\.?|ft\.?|featuring)\s.*$").unwrap());
+static FEAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s(feat\.?|ft\.?|featuring)\s.*$").unwrap());
 static NON_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N} ]+").unwrap());
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
@@ -26,10 +21,7 @@ static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 pub fn norm(text: &str) -> String {
     let lower = text.to_lowercase();
     // NFKD and strip accents (U+0300–U+036F)
-    let s: String = lower
-        .nfkd()
-        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
-        .collect();
+    let s: String = lower.nfkd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).collect();
     // Bracketed additions: keep versions, drop filler, otherwise keep the content
     let s = BRACKET.replace_all(&s, |caps: &regex::Captures| {
         let inner = &caps[1];
@@ -68,10 +60,7 @@ pub fn same_track(a: &impl Matchable, b: &impl Matchable) -> bool {
     if norm(a.primary_artist()) != norm(b.primary_artist()) {
         return false;
     }
-    match (
-        a.duration().filter(|d| *d > 0.0),
-        b.duration().filter(|d| *d > 0.0),
-    ) {
+    match (a.duration().filter(|d| *d > 0.0), b.duration().filter(|d| *d > 0.0)) {
         (Some(x), Some(y)) => (x - y).abs() <= 3.0,
         _ => true,
     }
@@ -115,13 +104,7 @@ mod tests {
         }
     }
     fn t(title: &'static str, artist: &'static str, dur: Option<f64>) -> T {
-        T {
-            title,
-            artist,
-            dur,
-            isrc: None,
-            yt: None,
-        }
+        T { title, artist, dur, isrc: None, yt: None }
     }
 
     #[test]
@@ -139,10 +122,7 @@ mod tests {
         assert_eq!(norm("Song (Remastered)"), "song");
         assert_eq!(norm("Song (Live)"), "song live");
         assert_eq!(norm("Song (Radio Edit)"), "song radio edit");
-        assert_eq!(
-            norm("Song (Official Remix Video)"),
-            "song official remix video"
-        );
+        assert_eq!(norm("Song (Official Remix Video)"), "song official remix video");
         assert_eq!(norm("Song (Part 2)"), "song part 2");
     }
 
@@ -155,56 +135,22 @@ mod tests {
 
     #[test]
     fn same_by_isrc_and_ytid() {
-        let a = T {
-            isrc: Some("gbduw0000059"),
-            ..t("A", "X", None)
-        };
-        let b = T {
-            isrc: Some("GBDUW0000059"),
-            ..t("B", "Y", None)
-        };
+        let a = T { isrc: Some("gbduw0000059"), ..t("A", "X", None) };
+        let b = T { isrc: Some("GBDUW0000059"), ..t("B", "Y", None) };
         assert!(same_track(&a, &b));
-        let c = T {
-            isrc: Some("OTHER"),
-            ..t("A", "X", None)
-        };
+        let c = T { isrc: Some("OTHER"), ..t("A", "X", None) };
         assert!(!same_track(&a, &c));
-        let d = T {
-            yt: Some("abc"),
-            ..t("A", "X", None)
-        };
-        let e = T {
-            yt: Some("abc"),
-            ..t("Z", "Q", None)
-        };
+        let d = T { yt: Some("abc"), ..t("A", "X", None) };
+        let e = T { yt: Some("abc"), ..t("Z", "Q", None) };
         assert!(same_track(&d, &e));
     }
 
     #[test]
     fn same_by_title_artist_duration() {
-        assert!(same_track(
-            &t("Around the World", "Daft Punk", Some(429.0)),
-            &t(
-                "Around The World (Official Audio)",
-                "Daft Punk",
-                Some(431.0)
-            )
-        ));
-        assert!(!same_track(
-            &t("Around the World", "Daft Punk", Some(429.0)),
-            &t("Around the World", "Daft Punk", Some(440.0))
-        ));
-        assert!(same_track(
-            &t("Song", "Artist", None),
-            &t("Song", "Artist", Some(200.0))
-        ));
-        assert!(!same_track(
-            &t("Song", "Artist", None),
-            &t("Song (Remix)", "Artist", None)
-        ));
-        assert!(!same_track(
-            &t("Song", "Artist", None),
-            &t("Song", "Other", None)
-        ));
+        assert!(same_track(&t("Around the World", "Daft Punk", Some(429.0)), &t("Around The World (Official Audio)", "Daft Punk", Some(431.0))));
+        assert!(!same_track(&t("Around the World", "Daft Punk", Some(429.0)), &t("Around the World", "Daft Punk", Some(440.0))));
+        assert!(same_track(&t("Song", "Artist", None), &t("Song", "Artist", Some(200.0))));
+        assert!(!same_track(&t("Song", "Artist", None), &t("Song (Remix)", "Artist", None)));
+        assert!(!same_track(&t("Song", "Artist", None), &t("Song", "Other", None)));
     }
 }

@@ -28,10 +28,7 @@ where
 {
     let v = Option::<serde_json::Value>::deserialize(d)?;
     Ok(match v {
-        Some(serde_json::Value::Array(items)) => items
-            .into_iter()
-            .filter_map(|x| serde_json::from_value(x).ok())
-            .collect(),
+        Some(serde_json::Value::Array(items)) => items.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect(),
         _ => Vec::new(),
     })
 }

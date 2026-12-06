@@ -12,9 +12,7 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, Sizable, StyledExt, WindowExt, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use muzic_core::{Auth, Muzic};
@@ -57,12 +55,7 @@ impl RepoSettings {
             self.passwords.entry("youtube-music".into()).or_insert(pw);
         }
         let Some(h) = old_host else { return };
-        let Some(folder) = h["config"]["folder"]
-            .as_str()
-            .filter(|_| !self.folders.contains_key("library"))
-        else {
-            return;
-        };
+        let Some(folder) = h["config"]["folder"].as_str().filter(|_| !self.folders.contains_key("library")) else { return };
         self.folders.insert("library".into(), folder.into());
         if let Some(pw) = h["config"]["password"].as_str() {
             self.passwords.insert("library".into(), pw.into());
@@ -103,9 +96,7 @@ impl RepoUi {
             .map(|def| {
                 let saved = settings.passwords.get(def.id).cloned();
                 let input = cx.new(|cx| {
-                    let s = InputState::new(window, cx)
-                        .placeholder(t!("Password (recommended for the tunnel)"))
-                        .masked(true);
+                    let s = InputState::new(window, cx).placeholder(t!("Password (recommended for the tunnel)")).masked(true);
                     match saved {
                         Some(pw) => s.default_value(pw),
                         None => s,
@@ -114,24 +105,14 @@ impl RepoUi {
                 (def.id, input)
             })
             .collect();
-        RepoUi {
-            settings,
-            entries: SOURCES
-                .iter()
-                .map(|d| (d.id, RepoEntry::default()))
-                .collect(),
-            runtime: Runtime::locate().map_err(|e| e.to_string()),
-            passwords,
-        }
+        RepoUi { settings, entries: SOURCES.iter().map(|d| (d.id, RepoEntry::default())).collect(), runtime: Runtime::locate().map_err(|e| e.to_string()), passwords }
     }
 
     /// What is missing for `def` to start (None = ready).
     pub fn missing(&self, def: &SourceDef) -> Option<String> {
         match &self.runtime {
             Err(e) => Some(e.clone()),
-            Ok(_) if def.folder && !self.settings.folders.contains_key(def.id) => {
-                Some(t!("No folder chosen yet").into())
-            }
+            Ok(_) if def.folder && !self.settings.folders.contains_key(def.id) => Some(t!("No folder chosen yet").into()),
             Ok(rt) => rt.check(def).err(),
         }
     }
@@ -146,32 +127,18 @@ impl RepoUi {
 }
 
 /// Adds a locally running source to the app or updates it.
-async fn register(
-    core: Muzic,
-    existing: Option<String>,
-    url: String,
-    password: Option<String>,
-) -> Result<String, String> {
+async fn register(core: Muzic, existing: Option<String>, url: String, password: Option<String>) -> Result<String, String> {
     let id = match existing.and_then(|id| core.by_id(&id)) {
         Some(s) => {
             core.update(&s.id, |s| {
                 s.url = url.clone();
                 s.password = password.clone();
-                s.auth = if password.is_some() {
-                    Auth::Password
-                } else {
-                    Auth::None
-                };
+                s.auth = if password.is_some() { Auth::Password } else { Auth::None };
                 s.enabled = true;
             });
             s.id
         }
-        None => {
-            core.add(&url, password.as_deref())
-                .await
-                .map_err(|e| e.to_string())?
-                .id
-        }
+        None => core.add(&url, password.as_deref()).await.map_err(|e| e.to_string())?.id,
     };
     core.refresh_manifest(&id).await;
     core.check(&id).await;
@@ -185,14 +152,7 @@ impl MuzicApp {
 
     /// On app start: restart what ran last; detect crashed processes.
     pub fn init_repo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for def in self
-            .repo
-            .settings
-            .running
-            .clone()
-            .iter()
-            .filter_map(|id| source(id))
-        {
+        for def in self.repo.settings.running.clone().iter().filter_map(|id| source(id)) {
             self.repo_start(def, window, cx);
         }
         cx.spawn(async move |this, cx| {
@@ -204,14 +164,7 @@ impl MuzicApp {
                         if let Some(src) = &mut e.source
                             && !src.is_running()
                         {
-                            let tail = src
-                                .log_tail()
-                                .into_iter()
-                                .rev()
-                                .take(3)
-                                .rev()
-                                .collect::<Vec<_>>()
-                                .join(" · ");
+                            let tail = src.log_tail().into_iter().rev().take(3).rev().collect::<Vec<_>>().join(" · ");
                             e.error = Some(t!("{} stopped. {}", src.def().name, tail));
                             e.source = None;
                             e.tunnel = None;
@@ -236,15 +189,8 @@ impl MuzicApp {
         .detach();
     }
 
-    pub fn repo_start(
-        &mut self,
-        def: &'static SourceDef,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Ok(rt) = self.repo.runtime.clone() else {
-            return;
-        };
+    pub fn repo_start(&mut self, def: &'static SourceDef, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(rt) = self.repo.runtime.clone() else { return };
         let entry = self.repo.entries.entry(def.id).or_default();
         if entry.busy || entry.source.is_some() {
             return;
@@ -252,31 +198,16 @@ impl MuzicApp {
         entry.busy = true;
         entry.error = None;
 
-        let pw = self
-            .repo
-            .passwords
-            .get(def.id)
-            .map(|i| i.read(cx).value().trim().to_string())
-            .unwrap_or_default();
+        let pw = self.repo.passwords.get(def.id).map(|i| i.read(cx).value().trim().to_string()).unwrap_or_default();
         let password = (!pw.is_empty()).then_some(pw);
         match &password {
-            Some(pw) => self
-                .repo
-                .settings
-                .passwords
-                .insert(def.id.into(), pw.clone()),
+            Some(pw) => self.repo.settings.passwords.insert(def.id.into(), pw.clone()),
             None => self.repo.settings.passwords.remove(def.id),
         };
         let opts = RepoOptions {
             password,
             // Fixed key so audio links survive a restart
-            signing_secret: Some(
-                self.repo
-                    .settings
-                    .signing_secret
-                    .get_or_insert_with(muzic_host::repo::new_secret)
-                    .clone(),
-            ),
+            signing_secret: Some(self.repo.settings.signing_secret.get_or_insert_with(muzic_host::repo::new_secret).clone()),
             folder: self.repo.settings.folders.get(def.id).cloned(),
         };
         self.save_repo_settings();
@@ -286,9 +217,7 @@ impl MuzicApp {
         let existing = self.repo.settings.source_ids.get(def.id).cloned();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
-                let src = RepoSource::start(def, opts.clone(), &rt)
-                    .await
-                    .map_err(|e| e.to_string())?;
+                let src = RepoSource::start(def, opts.clone(), &rt).await.map_err(|e| e.to_string())?;
                 let id = register(core, existing, src.local_url(), opts.password).await?;
                 Ok::<_, String>((src, id))
             })
@@ -337,18 +266,8 @@ impl MuzicApp {
     }
 
     /// Pick the folder for a source with `folder`; if it's running, restart it with it.
-    pub fn repo_pick_folder(
-        &mut self,
-        def: &'static SourceDef,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(t!("Choose folder").into()),
-        });
+    pub fn repo_pick_folder(&mut self, def: &'static SourceDef, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(t!("Choose folder").into()) });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(folder) = paths.into_iter().next()
@@ -356,12 +275,7 @@ impl MuzicApp {
                 this.update_in(cx, |this, window, cx| {
                     this.repo.settings.folders.insert(def.id.into(), folder);
                     this.save_repo_settings();
-                    if this
-                        .repo
-                        .entries
-                        .get(def.id)
-                        .is_some_and(|e| e.source.is_some())
-                    {
+                    if this.repo.entries.get(def.id).is_some_and(|e| e.source.is_some()) {
                         this.repo_stop(def, cx);
                         this.repo_start(def, window, cx);
                     }
@@ -373,23 +287,14 @@ impl MuzicApp {
         .detach();
     }
 
-    pub fn repo_toggle_tunnel(
-        &mut self,
-        def: &'static SourceDef,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(e) = self.repo.entries.get_mut(def.id) else {
-            return;
-        };
+    pub fn repo_toggle_tunnel(&mut self, def: &'static SourceDef, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(e) = self.repo.entries.get_mut(def.id) else { return };
         if let Some(mut t) = e.tunnel.take() {
             t.stop();
             cx.notify();
             return;
         }
-        let Some(port) = e.source.as_ref().map(|s| s.port()) else {
-            return;
-        };
+        let Some(port) = e.source.as_ref().map(|s| s.port()) else { return };
         if !self.repo.settings.passwords.contains_key(def.id) {
             window.push_notification(t!("Note: without a password, anyone with the address can stream over your connection."), cx);
         }
@@ -417,12 +322,7 @@ impl MuzicApp {
         let theme = cx.theme();
         let mut col = v_flex().gap_3();
         if let Err(e) = &self.repo.runtime {
-            col = col.child(
-                div()
-                    .text_sm()
-                    .text_color(theme.danger)
-                    .child(t!("Not available: {}", e)),
-            );
+            col = col.child(div().text_sm().text_color(theme.danger).child(t!("Not available: {}", e)));
         }
         for (ix, def) in SOURCES.iter().enumerate() {
             col = col.child(self.render_repo_card(ix, def, cx));
@@ -430,12 +330,7 @@ impl MuzicApp {
         col.into_any_element()
     }
 
-    fn render_repo_card(
-        &self,
-        ix: usize,
-        def: &'static SourceDef,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_repo_card(&self, ix: usize, def: &'static SourceDef, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let e = self.repo.entries.get(def.id);
         let running = e.is_some_and(|e| e.source.is_some());
@@ -466,19 +361,8 @@ impl MuzicApp {
                             .min_w_0()
                             .gap_1()
                             .child(div().font_semibold().child(def.name))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(theme.muted_foreground)
-                                    .child(def.description),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .text_sm()
-                                    .child(div().size(px(8.)).rounded_full().bg(status.0))
-                                    .child(status.1),
-                            ),
+                            .child(div().text_sm().text_color(theme.muted_foreground).child(def.description))
+                            .child(h_flex().gap_2().text_sm().child(div().size(px(8.)).rounded_full().bg(status.0)).child(status.1)),
                     )
                     .child(
                         Switch::new(("repo-run", ix))
@@ -494,34 +378,12 @@ impl MuzicApp {
                     ),
             );
         if def.folder {
-            let folder = self
-                .repo
-                .settings
-                .folders
-                .get(def.id)
-                .map(|f| f.display().to_string());
+            let folder = self.repo.settings.folders.get(def.id).map(|f| f.display().to_string());
             card = card.child(
                 h_flex()
                     .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .px_3()
-                            .py_2()
-                            .rounded(px(6.))
-                            .bg(theme.secondary)
-                            .child(folder.unwrap_or_else(|| t!("No folder chosen yet").into())),
-                    )
-                    .child(
-                        Button::new(("repo-folder", ix))
-                            .icon(Lucide::FolderOpen)
-                            .label(t!("Choose folder …"))
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
-                                this.repo_pick_folder(def, w, cx)
-                            })),
-                    ),
+                    .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).child(folder.unwrap_or_else(|| t!("No folder chosen yet").into())))
+                    .child(Button::new(("repo-folder", ix)).icon(Lucide::FolderOpen).label(t!("Choose folder …")).disabled(busy).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.repo_pick_folder(def, w, cx)))),
             );
         }
         if let Some(pw) = self.repo.passwords.get(def.id) {
@@ -537,45 +399,17 @@ impl MuzicApp {
                 h_flex()
                     .gap_3()
                     .pt_1()
-                    .child(div().flex_1().text_sm().child(t!(
-                        "Publicly reachable (Cloudflare tunnel, no port forwarding)"
-                    )))
-                    .when(e.tunnel_busy, |el| {
-                        el.child(Icon::new(Lucide::LoaderCircle).small())
-                    })
-                    .child(
-                        Switch::new(("repo-tunnel", ix))
-                            .checked(url.is_some())
-                            .disabled(e.tunnel_busy)
-                            .on_change(cx.listener(move |this, _: &bool, w, cx| {
-                                this.repo_toggle_tunnel(def, w, cx)
-                            })),
-                    ),
+                    .child(div().flex_1().text_sm().child(t!("Publicly reachable (Cloudflare tunnel, no port forwarding)")))
+                    .when(e.tunnel_busy, |el| el.child(Icon::new(Lucide::LoaderCircle).small()))
+                    .child(Switch::new(("repo-tunnel", ix)).checked(url.is_some()).disabled(e.tunnel_busy).on_change(cx.listener(move |this, _: &bool, w, cx| this.repo_toggle_tunnel(def, w, cx)))),
             );
             if let Some(url) = url {
                 let u2 = url.clone();
                 card = card.child(
                     h_flex()
                         .gap_2()
-                        .child(
-                            div()
-                                .flex_1()
-                                .truncate()
-                                .px_3()
-                                .py_2()
-                                .rounded(px(6.))
-                                .bg(theme.secondary)
-                                .font_family("monospace")
-                                .child(url),
-                        )
-                        .child(
-                            Button::new(("repo-copy", ix))
-                                .icon(Lucide::Copy)
-                                .label(t!("Copy"))
-                                .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| {
-                                    this.copy(u2.clone(), w, cx)
-                                })),
-                        ),
+                        .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).font_family("monospace").child(url))
+                        .child(Button::new(("repo-copy", ix)).icon(Lucide::Copy).label(t!("Copy")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.copy(u2.clone(), w, cx)))),
                 );
                 card = card.child(div().text_sm().text_color(theme.muted_foreground).child(t!("Add this address as a source in the web app or another Muzic app, with the password above. It changes every time the tunnel starts.")));
                 if !self.repo.settings.passwords.contains_key(def.id) {

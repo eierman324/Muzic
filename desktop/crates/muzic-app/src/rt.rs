@@ -51,10 +51,7 @@ impl HttpClient for Http {
         None
     }
 
-    fn send(
-        &self,
-        req: Request<AsyncBody>,
-    ) -> BoxFuture<'static, anyhow::Result<Response<AsyncBody>>> {
+    fn send(&self, req: Request<AsyncBody>) -> BoxFuture<'static, anyhow::Result<Response<AsyncBody>>> {
         let client = self.client.clone();
         let url = req.uri().to_string();
         let task = rt().spawn(async move {
@@ -65,9 +62,7 @@ impl HttpClient for Http {
         });
         Box::pin(async move {
             let (status, body) = task.await??;
-            Ok(Response::builder()
-                .status(status)
-                .body(AsyncBody::from(body))?)
+            Ok(Response::builder().status(status).body(AsyncBody::from(body))?)
         })
     }
 }
