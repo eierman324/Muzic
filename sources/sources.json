@@ -1,0 +1,92 @@
+[
+  {
+    "id": "audius",
+    "name": "Audius",
+    "short": "AUD",
+    "description": "Aktuelle Musik unabhängiger Künstler von Audius. Nicht gemeinfrei: Die Rechte liegen bei den Künstlern, abgespielt wird über die offene Audius-API.",
+    "features": [
+      "search",
+      "home",
+      "album",
+      "artist",
+      "lookup"
+    ],
+    "cloudflare": true,
+    "folder": false,
+    "vars": [],
+    "port": 8787
+  },
+  {
+    "id": "commons",
+    "name": "Wikimedia Commons (gemeinfrei)",
+    "short": "WIKI",
+    "description": "Gemeinfreie und CC0-Aufnahmen von Wikimedia Commons: Klassik, Volkslieder, historische Aufnahmen.",
+    "features": [
+      "search",
+      "home",
+      "lookup"
+    ],
+    "cloudflare": true,
+    "folder": false,
+    "vars": [],
+    "port": 8787
+  },
+  {
+    "id": "library",
+    "name": "Eigene Musik",
+    "short": "MEINE",
+    "description": "Deine eigenen Audiodateien aus einem Ordner, mit Titeln, Alben und Covern aus den Tags.",
+    "features": [
+      "search",
+      "home",
+      "album",
+      "lookup"
+    ],
+    "cloudflare": false,
+    "folder": true,
+    "vars": [
+      "FOLDER"
+    ],
+    "port": 8090
+  },
+  {
+    "id": "musopen",
+    "name": "Musopen (gemeinfrei)",
+    "short": "MUSO",
+    "description": "Klassik-Aufnahmen der gemeinnützigen Organisation Musopen, gemeinfrei oder CC0, über Wikimedia Commons.",
+    "features": [
+      "search",
+      "home",
+      "lookup"
+    ],
+    "cloudflare": true,
+    "folder": false,
+    "vars": [],
+    "port": 8787
+  },
+  {
+    "id": "youtube-music",
+    "name": "YouTube Music",
+    "short": "YTM",
+    "description": "Musik aus YouTube Music, abgespielt über diese Quelle (yt-dlp + bgutil).",
+    "features": [
+      "search",
+      "home",
+      "album",
+      "artist",
+      "playlist",
+      "radio",
+      "suggest",
+      "lookup"
+    ],
+    "cloudflare": false,
+    "folder": false,
+    "vars": [
+      "YTDLP",
+      "BGUTIL_URL",
+      "AUDIO_FORMAT",
+      "PATH"
+    ],
+    "port": 8080
+  }
+]
