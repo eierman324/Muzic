@@ -101,8 +101,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The source's entry from sources.json (name, description, folder …) for the desktop app
+          jq --arg id "${{ matrix.id }}" '.[] | select(.id == $id) | . + {version: "${{ matrix.version }}"}' sources/sources.json > dist/source.json
           cd dist && sha256sum * > SHA256SUMS && cd ..
-          name=$(jq -r --arg id "${{ matrix.id }}" '.[] | select(.id == $id) | .name' sources/sources.json)
+          name=$(jq -r .name dist/source.json)
           # --latest=false: the "Latest" badge stays with the desktop app
           gh release create "${{ matrix.tag }}" dist/* --target "$GITHUB_SHA" --latest=false \
             --title "$name ${{ matrix.version }}" \
