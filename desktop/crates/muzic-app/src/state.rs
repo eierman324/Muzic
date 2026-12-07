@@ -217,7 +217,10 @@ impl MuzicApp {
             }
         }));
 
-        let repo = crate::repo::RepoUi::new(&core, window, cx);
+        // The hostable sources: newest releases from GitHub, otherwise the list from the last start
+        let sources_dir = muzic_core::Store::default_dir().unwrap_or_else(std::env::temp_dir).join("sources");
+        let sources_err = crate::rt::rt().block_on(muzic_host::sources::load(&sources_dir)).err().map(|e| e.to_string());
+        let repo = crate::repo::RepoUi::new(&core, sources_err, window, cx);
 
         // On quit, stop all child processes (sources, tunnels) right away
         subs.push(cx.on_app_quit(|this: &mut MuzicApp, _cx| {

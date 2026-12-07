@@ -170,6 +170,7 @@ const DE: &[(&str, &str)] = &[
     ("Choose folder", "Ordner wählen"),
     ("Note: without a password, anyone with the address can stream over your connection.", "Hinweis: Ohne Passwort kann jeder mit der Adresse über deinen Anschluss streamen."),
     ("Not available: {}", "Nicht verfügbar: {}"),
+    ("Could not load the sources, check the internet connection and restart the app. ({})", "Die Quellen konnten nicht geladen werden. Prüfe die Internetverbindung und starte die App neu. ({})"),
     ("Starting …", "Startet …"),
     ("Running · {}", "Läuft · {}"),
     ("Stopped", "Gestoppt"),

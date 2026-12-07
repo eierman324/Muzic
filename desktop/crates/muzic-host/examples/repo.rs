@@ -1,16 +1,20 @@
-//! Starts all repo sources and checks `/muzic.json`, a search and the first stream.
-//! `cargo run -p muzic-host --example repo [<id from sources/> …]`
+//! Downloads all repo sources from their releases, starts them and checks `/muzic.json`, a search
+//! and the first stream. `cargo run -p muzic-host --example repo [<id from sources/> …]`
 
-use muzic_host::{RepoOptions, RepoSource, Runtime, SOURCES, SourceDef};
+use muzic_host::{RepoOptions, RepoSource, Runtime, SourceDef, sources};
 
 #[tokio::main]
 async fn main() {
     let rt = Runtime::locate().expect("runtime");
     println!("{rt:#?}");
+    let dir = std::env::temp_dir().join("muzic-host-example");
+    for s in muzic_host::sources::load(&dir).await.expect("source list") {
+        println!("{} {} ({})", s.id, s.version, s.exe_url.as_deref().unwrap_or("no build for this system"));
+    }
     let kinds: Vec<&'static SourceDef> = {
         let args: Vec<String> = std::env::args().skip(1).collect();
         // Folder sources need a folder, the others run without settings
-        SOURCES.iter().filter(|s| if args.is_empty() { !s.folder } else { args.iter().any(|a| a == s.id) }).collect()
+        sources().iter().filter(|s| if args.is_empty() { !s.folder } else { args.contains(&s.id) }).collect()
     };
     let http = reqwest::Client::builder().user_agent("Muzic/0.1 (repo example)").build().unwrap();
     let mut running = Vec::new();

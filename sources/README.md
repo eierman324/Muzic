@@ -37,7 +37,7 @@ Every source is **a single Rust file** (`<name>/<name>.rs`), and they all share 
 
 Next to it are only the files the tools require: `Cargo.toml`/`Cargo.lock`, plus `wrangler.toml` and `package.json` for Cloudflare sources (for the deploy button). Each folder stands on its own because the deploy button copies just that one folder. That's why the shared part is in every file; `node sources/sync-shared.mjs` copies it (and the dependencies in `Cargo.toml`) from `commons/` into all the others, and CI checks this with `--check`.
 
-From the profiles of all sources the same script writes [`sources.json`](sources.json) (the list of all sources) and the desktop app's source list (`desktop/crates/muzic-host`). The app includes the sources as Rust crates and runs them in its own process. **So a new source shows up in the app automatically** once `node sources/sync-shared.mjs` has run.
+From the profiles of all sources the same script writes [`sources.json`](sources.json) (the list of all sources). CI builds every source listed there and releases it (see [Releases](#releases)). The desktop app loads the newest release of every source at startup, **so a new source or version shows up in the app after its release**, without a new app.
 
 ### Sources with a folder (`FOLDER`)
 
@@ -47,7 +47,7 @@ If a source serves files from a folder the operator picks, it sets `FOLDER = tru
 
 1. Copy the `commons/` folder and rename the file and the names (`commons.rs` → `mine.rs`, in `Cargo.toml`, `wrangler.toml` and `package.json`)
 2. Fill in `mod manifest` and rewrite `mod catalog` for your catalog. Don't touch the `SHARED` part.
-3. Run `node sources/sync-shared.mjs`: it adds the source to `sources.json` and to the desktop app
+3. Run `node sources/sync-shared.mjs`: it adds the source to `sources.json`, so CI tests and releases it and the desktop app offers it
 4. `cargo run` starts it locally at `http://localhost:8787`, `cargo test` tests it
 5. If it runs without a file system and subprocesses, it also works on Cloudflare (`npm run deploy`, see [`commons/`](commons/)). Otherwise set `CLOUDFLARE = false`.
 
