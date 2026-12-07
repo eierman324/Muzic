@@ -98,6 +98,17 @@ jobs:
           pattern: ${{ matrix.id }}-*
           path: dist
           merge-multiple: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      # THIRD-PARTY.txt: Muzic's LICENSE, the source's own notices (THIRD_PARTY_LICENSES.md, if any)
+      # and the licenses of its Rust crates. The desktop app saves it next to the executable.
+      - name: Third-party licenses
+        run: |
+          id="${{ matrix.id }}"
+          notices=()
+          [ -f "sources/$id/THIRD_PARTY_LICENSES.md" ] && notices+=("Notices of this source=sources/$id/THIRD_PARTY_LICENSES.md")
+          bash .github/licenses/third-party.sh "sources/$id/Cargo.toml" dist/THIRD-PARTY.txt "${notices[@]}"
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -108,4 +119,4 @@ jobs:
           # --latest=false: the "Latest" badge stays with the desktop app
           gh release create "${{ matrix.tag }}" dist/* --target "$GITHUB_SHA" --latest=false \
             --title "$name ${{ matrix.version }}" \
-            --notes "Source \`${{ matrix.id }}\` ${{ matrix.version }}, standalone executable for Windows, macOS and Linux (x86_64 and aarch64). See [sources/${{ matrix.id }}](https://github.com/${{ github.repository }}/tree/${{ matrix.tag }}/sources/${{ matrix.id }})."
+            --notes "Source \`${{ matrix.id }}\` ${{ matrix.version }}, standalone executable for Windows, macOS and Linux (x86_64 and aarch64), licenses in THIRD-PARTY.txt. See [sources/${{ matrix.id }}](https://github.com/${{ github.repository }}/tree/${{ matrix.tag }}/sources/${{ matrix.id }})."

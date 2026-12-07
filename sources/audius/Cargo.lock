@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "muzic-source-audius"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "axum",
  "base64 0.22.1",

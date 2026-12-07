@@ -1,6 +1,7 @@
 //! The sources the app can host: the newest GitHub release of every source in `sources/`
 //! (tag `<id>-v<version>`, see `.github/workflows/source-releases.yml`), loaded once per app start.
-//! Each release has `source.json` (name, description …) and one executable per system.
+//! Each release has `source.json` (name, description …), one executable per system and
+//! `THIRD-PARTY.txt` (licenses), which is saved next to the executable.
 //! Without internet the list from the last start is used, and the executables downloaded then.
 
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ use crate::Error;
 
 const RELEASES: &str = "https://api.github.com/repos/eierman324/Muzic/releases?per_page=100";
 const CATALOG: &str = "catalog.json";
+const LICENSES: &str = "THIRD-PARTY.txt";
 
 /// One source from its newest release.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,6 +29,9 @@ pub struct SourceDef {
     pub version: String,
     /// Download address of the executable for this system (None: no build for it).
     pub exe_url: Option<String>,
+    /// Download address of the release's `THIRD-PARTY.txt` (older releases have none).
+    #[serde(default)]
+    pub licenses_url: Option<String>,
 }
 
 static SOURCES: OnceLock<(PathBuf, Vec<SourceDef>)> = OnceLock::new();
@@ -97,6 +102,7 @@ async fn fetch(known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
             description: m["description"].as_str().unwrap_or_default().to_string(),
             folder: m["folder"].as_bool().unwrap_or(false),
             exe_url: rel.assets.iter().find(|a| a.name == exe).map(|a| a.browser_download_url.clone()),
+            licenses_url: rel.assets.iter().find(|a| a.name == LICENSES).map(|a| a.browser_download_url.clone()),
             id,
             version,
         });
@@ -143,6 +149,11 @@ pub(crate) async fn executable(def: &SourceDef) -> Result<PathBuf, Error> {
     let bytes = http().get(url).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
     let io = |e: std::io::Error| Error::Server(format!("saving {}: {e}", path.display()));
     std::fs::create_dir_all(path.parent().unwrap()).map_err(io)?;
+    // The license texts belong to the executable: without them the download counts as failed
+    if let Some(url) = &def.licenses_url {
+        let text = http().get(url).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
+        std::fs::write(path.with_file_name(LICENSES), &text).map_err(io)?;
+    }
     // Write next to it and rename, so a broken download never looks complete
     let part = path.with_extension("part");
     std::fs::write(&part, &bytes).map_err(io)?;

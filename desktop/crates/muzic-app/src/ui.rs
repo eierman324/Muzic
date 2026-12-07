@@ -352,16 +352,14 @@ impl MuzicApp {
     }
 
     fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
-        // Bundled components and their licenses (full list: THIRD-PARTY in the installer).
+        // Bundled components and their licenses; full texts in THIRD-PARTY.txt (installer, built in CI).
+        // Sources and the helpers they download bring their own THIRD-PARTY.txt.
         const PARTS: &[(&str, &str, &str)] = &[
             ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
             ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
             ("Lucide", "ISC", "Icons"),
-            ("libmpv", "LGPL-2.1+", "Playback, loaded dynamically and replaceable"),
+            ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
             ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
-            ("Deno", "MIT", "Runtime for the YouTube Music PO token server, separate process"),
-            ("yt-dlp", "Unlicense", "Audio URLs for YouTube Music, separate process"),
-            ("bgutil-ytdlp-pot-provider", "GPL-3.0", "PO tokens for yt-dlp, separate process"),
             ("SQLite", "Public Domain", "Storage"),
             ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
             ("image", "MIT / Apache-2.0", "Cover colors"),
@@ -384,6 +382,10 @@ impl MuzicApp {
                     .child(pill("lang-de", "Deutsch", is_german(), cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(true, w, cx)))),
             )
             .child(section_title(t!("Open source software used")).pt_4())
+            .when_some(third_party_file(), |el, path| {
+                let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+                el.child(Button::new("about-licenses").ghost().icon(Lucide::FileText).label(t!("All license texts")).on_click(move |_, _, cx| cx.open_url(&url)))
+            })
             .child(v_flex().children(PARTS.iter().map(|(name, license, what)| {
                 h_flex()
                     .py_2p5()
@@ -1443,4 +1445,11 @@ impl MuzicApp {
             )
             .into_any_element()
     }
+}
+
+/// THIRD-PARTY.txt from the installer: next to the executable, in Resources (macOS) or lib/muzic (Linux).
+fn third_party_file() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    [dir.to_path_buf(), dir.join("../Resources"), dir.join("../lib/muzic")].into_iter().map(|d| d.join("THIRD-PARTY.txt")).find(|p| p.is_file())
 }

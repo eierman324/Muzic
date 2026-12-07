@@ -63,6 +63,7 @@
       <li>eigener Code und eigene Grafiken – <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">MIT-Lizenz</a>,</li>
       <li>Schriftart Open Sans – SIL Open Font License 1.1.</li>
     </ul>
+    <p>Die <strong>Desktop-App</strong> (Download auf GitHub) enthält außerdem fremde Open-Source-Software, vor allem libmpv für die Wiedergabe (unter Windows mitgeliefert, GNU GPL) und cloudflared für „Quellen hosten“ (Apache-2.0). Alle Lizenztexte stehen in der Datei THIRD-PARTY.txt im Installationsordner, erreichbar in der App unter „Über Muzic“. Jede Quelle bringt ihre eigene THIRD-PARTY.txt mit.</p>
     <p><strong>Muzic hostet und speichert keine Musik, Videos, Cover oder sonstigen Werke Dritter.</strong> Es gibt keine voreingestellten Quellen. Muzic schlägt nur die drei eigenen Quellen aus Abschnitt 3 vor; hinzugefügt werden sie erst, wenn ein Nutzer auf „Hinzufügen“ klickt. Ein Verzeichnis fremder Quellen gibt es nicht. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
 
     <h2 id="s2">2. Quellen und ihre Betreiber</h2>
@@ -90,10 +91,14 @@
     <ul>
       <li>die Website (den Player),</li>
       <li>den offenen Standard, wie Quellen aufgebaut sein müssen,</li>
-      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong>, eine Quelle auf Basis von <strong>YouTube Music</strong> und die Quellen für Wikimedia Commons, Musopen und Audius.</li>
+      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong>, zwei Quellen auf Basis von <strong>YouTube Music</strong> und die Quellen für Wikimedia Commons, Musopen und Audius.</li>
     </ul>
     <p><strong>Software zu entwickeln und zu veröffentlichen ist etwas anderes, als Inhalte anzubieten.</strong> Die Software im Repository enthält keine Musik und stellt selbst keine Inhalte bereit. Erst wer sie installiert und als Quelle betreibt, bietet Inhalte an – und ist dafür verantwortlich.</p>
-    <p>Die YouTube-Music-Quelle enthält insbesondere keinen eigenen Code zum Umgehen technischer Schutzmaßnahmen. Sie nutzt die etablierten, seit Jahren öffentlich auf GitHub verfügbaren Open-Source-Projekte <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> und <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a>. Diese sind nicht im Repository enthalten, sondern werden erst beim Installieren der Quelle von ihren eigenen Bezugsquellen geladen. Wer diese Quelle betreibt, muss außerdem die Nutzungsbedingungen von YouTube beachten; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen.</p>
+    <p>Für YouTube Music gibt es zwei Quellen, beide nur für den privaten Betrieb gedacht; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen. Wer eine davon betreibt, muss die Nutzungsbedingungen von YouTube beachten und tut das auf eigenes Risiko.</p>
+    <ul>
+      <li><strong>YouTube Music</strong> enthält keinen eigenen Code zum Umgehen technischer Schutzmaßnahmen. Sie nutzt die etablierten, seit Jahren öffentlich auf GitHub verfügbaren Open-Source-Projekte <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> und <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a> (mit der Laufzeit Deno). Diese sind weder im Repository noch in der Desktop-App enthalten. Die Quelle lädt sie erst bei Bedarf von ihren eigenen Bezugsquellen, zusammen mit deren Lizenztexten.</li>
+      <li><strong>YouTube Music (direct)</strong> kommt ohne diese Programme aus. Sie fragt die Player-Schnittstelle von YouTube so ab, wie es die offiziellen YouTube-Apps für einige Geräte tun, und nutzt die Audio-Adressen, die YouTube diesen Apps liefert. Sie entschlüsselt keine Signaturen und erzeugt keine PO-Token. Der Ansatz stammt aus dem Open-Source-Projekt <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (MIT-Lizenz).</li>
+    </ul>
 
     <h2 id="s5">6. Marken</h2>
     <p>Genannte Marken- und Produktnamen (z. B. YouTube, YouTube Music, GitHub, Wikimedia, Musopen, Audius) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; Muzic steht in keiner Verbindung zu diesen Unternehmen.</p>
@@ -145,6 +150,7 @@
       <li>own code and own graphics – <a href="https://github.com/eierman324/Muzic/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a>,</li>
       <li>the Open Sans font – SIL Open Font License 1.1.</li>
     </ul>
+    <p>The <strong>desktop app</strong> (download on GitHub) also contains third-party open-source software, mainly libmpv for playback (included on Windows, GNU GPL) and cloudflared for “Host sources” (Apache-2.0). All license texts are in the file THIRD-PARTY.txt in the installation folder, reachable in the app under “About Muzic”. Every source brings its own THIRD-PARTY.txt.</p>
     <p><strong>Muzic does not host or store any music, videos, covers or other works of third parties.</strong> There are no preset sources. Muzic only suggests its own three sources from section 3; they are only added when a user clicks “Add”. There is no directory of third-party sources. The website does not know which sources a user uses: these settings exist only in the user's browser.</p>
 
     <h2 id="en-s2">2. Sources and their operators</h2>
@@ -172,10 +178,14 @@
     <ul>
       <li>the website (the player),</li>
       <li>the open standard for how sources must be built,</li>
-      <li>software for sources that anyone can run themselves – e.g. a source for <strong>your own audio files</strong>, a source based on <strong>YouTube Music</strong> and the sources for Wikimedia Commons, Musopen and Audius.</li>
+      <li>software for sources that anyone can run themselves – e.g. a source for <strong>your own audio files</strong>, two sources based on <strong>YouTube Music</strong> and the sources for Wikimedia Commons, Musopen and Audius.</li>
     </ul>
     <p><strong>Developing and publishing software is something other than offering content.</strong> The software in the repository contains no music and does not itself provide any content. Only whoever installs it and runs it as a source offers content – and is responsible for it.</p>
-    <p>In particular, the YouTube Music source contains no code of its own for circumventing technical protection measures. It uses the established open-source projects <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> and <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a>, which have been publicly available on GitHub for years. They are not included in the repository but are only downloaded from their own distribution channels when the source is installed. Whoever runs this source must also comply with YouTube's terms of service; running it for the public is not intended.</p>
+    <p>There are two sources for YouTube Music, both intended for private use only; running them for the public is not intended. Whoever runs one of them must comply with YouTube's terms of service and does so at their own risk.</p>
+    <ul>
+      <li><strong>YouTube Music</strong> contains no code of its own for circumventing technical protection measures. It uses the established open-source projects <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> and <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a> (with the Deno runtime), which have been publicly available on GitHub for years. They are included neither in the repository nor in the desktop app. The source only downloads them when needed from their own distribution channels, together with their license texts.</li>
+      <li><strong>YouTube Music (direct)</strong> works without these programs. It queries YouTube's player interface the way the official YouTube apps for some devices do and uses the audio addresses YouTube delivers to these apps. It does not decipher signatures or generate PO tokens. The approach comes from the open-source project <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (MIT license).</li>
+    </ul>
 
     <h2 id="en-s5">6. Trademarks</h2>
     <p>Trademarks and product names mentioned (e.g. YouTube, YouTube Music, GitHub, Wikimedia, Musopen, Audius) belong to their respective owners. They are used descriptively only; Muzic is not affiliated with these companies.</p>
