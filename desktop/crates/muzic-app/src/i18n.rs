@@ -51,6 +51,15 @@ macro_rules! t {
 }
 
 const DE: &[(&str, &str)] = &[
+    // Updates
+    ("Updates", "Updates"),
+    ("Check for updates when Muzic starts", "Beim Start nach Updates suchen"),
+    ("Check now", "Jetzt prüfen"),
+    ("Version {} is available.", "Version {} ist verfügbar."),
+    ("Download", "Herunterladen"),
+    ("Muzic {} is available – see “About Muzic”", "Muzic {} ist verfügbar – siehe „Über Muzic“"),
+    ("Muzic is up to date", "Muzic ist aktuell"),
+    ("Update check failed: {}", "Update-Prüfung fehlgeschlagen: {}"),
     // Navigation and title bar
     ("Close (Esc)", "Schließen (Esc)"),
     ("Back (Alt+←)", "Zurück (Alt+←)"),

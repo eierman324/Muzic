@@ -381,6 +381,22 @@ impl MuzicApp {
                     .child(pill("lang-en", "English", !is_german(), cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(false, w, cx))))
                     .child(pill("lang-de", "Deutsch", is_german(), cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.set_language(true, w, cx)))),
             )
+            .child(section_title(t!("Updates")).pt_4())
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(Switch::new("update-check").checked(self.update_check).on_change(cx.listener(|this, on: &bool, _, cx| this.set_update_check(*on, cx))))
+                    .child(div().flex_1().child(t!("Check for updates when Muzic starts")))
+                    .child(Button::new("update-now").ghost().icon(Lucide::RefreshCw).label(t!("Check now")).loading(self.update_busy).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.check_update(true, w, cx)))),
+            )
+            .when_some(self.update.clone(), |el, (v, url)| {
+                el.child(
+                    h_flex()
+                        .gap_3()
+                        .child(div().flex_1().child(t!("Version {} is available.", v)))
+                        .child(Button::new("update-get").primary().icon(Lucide::Download).label(t!("Download")).on_click(move |_, _, cx| cx.open_url(&url))),
+                )
+            })
             .child(section_title(t!("Open source software used")).pt_4())
             .when_some(third_party_file(), |el, path| {
                 let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").trim_start_matches('/'));

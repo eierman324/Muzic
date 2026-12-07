@@ -49,6 +49,10 @@ icons = ["../../assets/icon-32.png", "../../assets/icon-128.png", "../../assets/
 resources = [{ src = "../../vendor", target = "." }]
 licenseFile = "../../../LICENSE"
 
+# Windows: cargo-packager's template plus the "check for updates" page
+[package.metadata.packager.nsis]
+template = "../../packaging/installer.nsi"
+
 [package.metadata.packager.deb]
 depends = ["libmpv2 | libmpv1"]
 

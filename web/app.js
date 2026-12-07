@@ -581,6 +581,66 @@ function renderSourceList() {
   el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>${tr("No sources yet")}</b>${tr("Paste the address of a Muzic source above.")}</div>`;
 }
 
+// ---------- Desktop app download ----------
+
+const RELEASES_URL = "https://github.com/eierman324/Muzic/releases";
+
+/** Installer file name (cargo-packager) -> [system, label, order]; null for other files. */
+function installerOf(name) {
+  const rules = [
+    [/x64-setup\.exe$/, "Windows", "Windows (x64)"],
+    [/arm64-setup\.exe$/, "Windows", "Windows (ARM64)"],
+    [/aarch64\.dmg$/, "macOS", "macOS (Apple Silicon)"],
+    [/x64\.dmg$/, "macOS", "macOS (Intel)"],
+    [/amd64\.deb$/, "Linux", ".deb, Debian/Ubuntu (x64)"],
+    [/arm64\.deb$/, "Linux", ".deb, Debian/Ubuntu (ARM64)"],
+    [/x86_64\.AppImage$/, "Linux", "AppImage (x64)"],
+    [/aarch64\.AppImage$/, "Linux", "AppImage (ARM64)"],
+  ];
+  const i = rules.findIndex(([re]) => re.test(name));
+  return i < 0 ? null : [rules[i][1], rules[i][2], i];
+}
+
+async function pageDownload() {
+  const token = routeToken;
+  view.innerHTML = `<section class="welcome">
+    <h1>${tr("Muzic for your desktop")}</h1>
+    <p>${tr("The desktop app plays from the same sources as this website, natively and with little memory. It can also run sources on your own computer. Your library, playlists and settings stay on your device.")}</p>
+    <div id="dlList">${skeleton()}</div>
+  </section>
+  <p class="lead small dlnote">${tr("Beta: the installers are not signed yet, so Windows and macOS may warn before the first start. On macOS and Linux, playback uses mpv from your system (macOS: <code>brew install mpv</code>, Linux: package <code>libmpv2</code>).")}</p>`;
+  const list = $("dlList");
+  try {
+    // Only this page asks GitHub (which also hosts this website) for the newest release.
+    const r = await fetch("https://api.github.com/repos/eierman324/Muzic/releases?per_page=50", { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error(`GitHub: ${r.status}`);
+    const rel = (await r.json()).find((x) => !x.draft && /^desktop-v\d+(\.\d+)*$/.test(x.tag_name));
+    if (token !== routeToken) return;
+    if (!rel) throw new Error(tr("No desktop release yet"));
+    const ua = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
+    const mine = /win/.test(ua) ? "Windows" : /mac/.test(ua) ? "macOS" : /linux|x11/.test(ua) ? "Linux" : "";
+    const groups = { Windows: [], macOS: [], Linux: [] };
+    for (const a of rel.assets) {
+      const k = installerOf(a.name);
+      if (k) groups[k[0]].push([k[1], a, k[2]]);
+    }
+    Object.values(groups).forEach((g) => g.sort((x, y) => x[2] - y[2])); // x64 first
+    const order = Object.keys(groups).sort((a, b) => (b === mine) - (a === mine));
+    list.innerHTML = `<div class="dlver">${tr("Version {v}", { v: esc(rel.tag_name.replace("desktop-v", "")) })} · <a href="${esc(rel.html_url)}" target="_blank" rel="noopener">${tr("Release notes")}</a></div>
+      <div class="dlgrid">${order
+        .filter((os) => groups[os].length)
+        .map(
+          (os) => `<div class="dlos ${os === mine ? "mine" : ""}"><h4>${os}</h4>${groups[os]
+            .map(([label, a]) => `<a class="cta ${os === mine ? "" : "ghost"}" href="${esc(a.browser_download_url)}">${icon("dl")}${label}<small>${Math.round(a.size / 1048576)} MB</small></a>`)
+            .join("")}</div>`
+        )
+        .join("")}</div>`;
+  } catch {
+    if (token !== routeToken) return;
+    list.innerHTML = `<div class="btnrow"><a class="cta" href="${RELEASES_URL}" target="_blank" rel="noopener">${icon("ext")}${tr("Downloads on GitHub")}</a></div>`;
+  }
+}
+
 function pageSources() {
   const m = S.mode();
   view.innerHTML = `<section class="block srcpage">
@@ -743,6 +803,10 @@ async function route() {
   if (page === "sources") {
     document.title = `${tr("Sources")} – Muzic`;
     return pageSources();
+  }
+  if (page === "download") {
+    document.title = `${tr("Desktop app")} – Muzic`;
+    return pageDownload();
   }
   view.innerHTML = skeleton();
   try {

@@ -6,6 +6,7 @@ mod repo;
 mod rt;
 mod state;
 mod tint;
+mod update;
 mod ui;
 
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
