@@ -400,9 +400,15 @@ pub mod shared {
                 return url.trim_end_matches('/').to_string();
             }
             let first = |name: &str| self.req.header(name).and_then(|v| v.split(',').next()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-            match first("x-forwarded-host") {
-                Some(host) => format!("{}://{host}", first("x-forwarded-proto").unwrap_or_else(|| "https".into())),
-                None => self.req.origin.trim_end_matches('/').to_string(),
+            // Cloudflare (also Quick Tunnels) sends the scheme but no X-Forwarded-Host: keep the Host then
+            let proto = first("x-forwarded-proto").or_else(|| self.req.header("cf-visitor").filter(|v| v.contains("\"https\"")).map(|_| "https".into()));
+            match (first("x-forwarded-host"), proto) {
+                (Some(host), proto) => format!("{}://{host}", proto.unwrap_or_else(|| "https".into())),
+                (None, Some(proto)) => {
+                    let origin = self.req.origin.trim_end_matches('/');
+                    origin.split_once("://").map_or_else(|| origin.to_string(), |(_, rest)| format!("{proto}://{rest}"))
+                }
+                (None, None) => self.req.origin.trim_end_matches('/').to_string(),
             }
         }
     }
