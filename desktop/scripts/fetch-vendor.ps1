@@ -6,8 +6,12 @@
 # Versions are pinned so builds stay reproducible.
 
 $ErrorActionPreference = 'Stop'
+# x64 or ARM64 (Windows on ARM); cloudflared has no ARM64 build and runs emulated
+$arm = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64'
 $MpvTag = '20261204'
-$MpvAsset = 'mpv-dev-x86_64-20261204-git-97f1d50712.7z'
+$MpvAsset = if ($arm) { 'mpv-dev-aarch64-20261204-git-97f1d50712.7z' } else { 'mpv-dev-x86_64-20261204-git-97f1d50712.7z' }
+$DenoTarget = if ($arm) { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+$YtDlpAsset = if ($arm) { 'yt-dlp_arm64.exe' } else { 'yt-dlp.exe' }
 $CloudflaredTag = '2026.12.0'
 $DenoTag = 'v2.9.8'
 $YtDlpTag = '2026.11.23'
@@ -43,7 +47,7 @@ if (-not (Test-Path (Join-Path $vendor 'cloudflared.exe'))) {
 if (-not (Test-Path (Join-Path $vendor 'deno.exe'))) {
     Write-Host "Downloading Deno $DenoTag ..."
     $zip = Join-Path $tmp 'deno.zip'
-    Invoke-WebRequest "https://github.com/denoland/deno/releases/download/$DenoTag/deno-x86_64-pc-windows-msvc.zip" -OutFile $zip -UseBasicParsing
+    Invoke-WebRequest "https://github.com/denoland/deno/releases/download/$DenoTag/deno-$DenoTarget.zip" -OutFile $zip -UseBasicParsing
     Expand-Archive $zip -DestinationPath $vendor -Force
     Write-Host 'deno.exe ready'
 }
@@ -51,7 +55,7 @@ if (-not (Test-Path (Join-Path $vendor 'deno.exe'))) {
 # YouTube Music: yt-dlp + bgutil (PO token). The plugin lives in the plugin folder next to yt-dlp.
 if (-not (Test-Path (Join-Path $vendor 'yt-dlp.exe'))) {
     Write-Host "Downloading yt-dlp $YtDlpTag ..."
-    Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$YtDlpTag/yt-dlp.exe" -OutFile (Join-Path $vendor 'yt-dlp.exe') -UseBasicParsing
+    Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$YtDlpTag/$YtDlpAsset" -OutFile (Join-Path $vendor 'yt-dlp.exe') -UseBasicParsing
 }
 $plugins = Join-Path $vendor 'yt-dlp-plugins'
 if (-not (Test-Path (Join-Path $plugins 'bgutil-ytdlp-pot-provider.zip'))) {

@@ -35,7 +35,8 @@ struct Inner {
     mode: RwLock<Mode>,
     status: RwLock<HashMap<String, SourceStatus>>,
     /// `source|bucket|duration|id` → location or `None` (= definitely not available)
-    lookup: Mutex<HashMap<String, Option<Alt>>>,
+    /// Location of a song in a source, with that source's cover (None = not there).
+    lookup: Mutex<HashMap<String, Option<Hit>>>,
     changed: watch::Sender<u64>,
 }
 
@@ -137,6 +138,9 @@ fn merge_cards(items: Vec<Card>) -> Vec<Card> {
         })
         .collect()
 }
+
+/// Where a source has a song, and its cover there.
+type Hit = (Alt, Option<String>);
 
 fn lookup_key(src: &str, t: &Song) -> String {
     format!(
@@ -660,7 +664,10 @@ impl Muzic {
                 if let Ok(res) = me.lookup_in(&src, &todo).await {
                     let mut cache = me.inner.lookup.lock().unwrap();
                     for (t, r) in todo.iter().zip(res) {
-                        let hit = r.and_then(|x| x.id).map(|id| Alt { src: src.id.clone(), id });
+                        let hit = r.and_then(|x| {
+                            let cover = x.cover.filter(|c| !c.is_empty());
+                            x.id.map(|id| (Alt { src: src.id.clone(), id }, cover))
+                        });
                         cache.insert(lookup_key(&src.id, t), hit);
                     }
                 }
@@ -673,10 +680,14 @@ impl Muzic {
         let active = self.active();
         for t in items.iter_mut() {
             for src in &active {
-                if let Some(Some(hit)) = cache.get(&lookup_key(&src.id, t))
-                    && !t.alts.iter().any(|a| a.src == src.id)
-                {
-                    t.alts.push(hit.clone());
+                if let Some(Some((alt, cover))) = cache.get(&lookup_key(&src.id, t)) {
+                    if !t.alts.iter().any(|a| a.src == src.id) {
+                        t.alts.push(alt.clone());
+                    }
+                    // Songs without a cover (e.g. imported) take the best-ranked source's
+                    if t.thumb.is_none() {
+                        t.thumb = cover.clone();
+                    }
                 }
             }
         }

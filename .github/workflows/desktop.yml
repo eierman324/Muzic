@@ -24,7 +24,7 @@ defaults:
     working-directory: desktop
 
 jobs:
-  # Tests, Clippy and release build on all three systems
+  # Tests, Clippy and release build on all three systems, x64 and ARM64
   build:
     strategy:
       fail-fast: false
@@ -32,9 +32,15 @@ jobs:
         include:
           - os: windows-latest
             formats: nsis
+          - os: windows-11-arm
+            formats: nsis
           - os: macos-latest
             formats: app,dmg
+          - os: macos-15-intel
+            formats: app,dmg
           - os: ubuntu-22.04
+            formats: deb,appimage
+          - os: ubuntu-22.04-arm
             formats: deb,appimage
     runs-on: ${{ matrix.os }}
     steps:
@@ -71,27 +77,27 @@ jobs:
       - name: Release build
         run: cargo build --release --locked -p muzic-app
 
-      # Installers only for desktop-v* tags
+      # Installers for desktop-v* tags, and on manual runs to try the packaging
       - name: Fetch runtime files (Windows)
-        if: startsWith(github.ref, 'refs/tags/desktop-v') && runner.os == 'Windows'
+        if: (startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch') && runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/fetch-vendor.ps1
 
       - name: Fetch runtime files (macOS/Linux)
-        if: startsWith(github.ref, 'refs/tags/desktop-v') && runner.os != 'Windows'
+        if: (startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch') && runner.os != 'Windows'
         run: bash scripts/fetch-vendor.sh
 
       - name: Build installers
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
         run: |
           cargo install cargo-packager --locked
           cargo packager --release -p muzic-app --formats ${{ matrix.formats }}
 
       - name: Upload installers
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: muzic-${{ runner.os }}
+          name: muzic-${{ runner.os }}-${{ runner.arch }}
           path: |
             desktop/target/packages/*.exe
             desktop/target/packages/*.dmg
@@ -111,9 +117,11 @@ jobs:
         with:
           path: packages
           merge-multiple: true
+      - id: v
+        run: echo "version=${GITHUB_REF_NAME#desktop-v}" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
-          name: Muzic Desktop ${{ github.ref_name }}
+          name: Muzic Desktop Beta ${{ steps.v.outputs.version }}
           files: packages/*
           prerelease: true
           generate_release_notes: true
