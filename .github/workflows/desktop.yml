@@ -152,5 +152,7 @@ jobs:
         with:
           name: Muzic Desktop Beta ${{ steps.v.outputs.version }}
           files: packages/*
-          prerelease: true
+          # Newest desktop version is the repository's "Latest" release (sources use --latest=false)
+          prerelease: false
+          make_latest: true
           generate_release_notes: true

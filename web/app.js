@@ -614,7 +614,10 @@ async function pageDownload() {
     // Only this page asks GitHub (which also hosts this website) for the newest release.
     const r = await fetch("https://api.github.com/repos/eierman324/Muzic/releases?per_page=50", { headers: { Accept: "application/vnd.github+json" } });
     if (!r.ok) throw new Error(`GitHub: ${r.status}`);
-    const rel = (await r.json()).find((x) => !x.draft && /^desktop-v\d+(\.\d+)*$/.test(x.tag_name));
+    // Highest version number, independent of the list order and of the "Latest" badge
+    const ver = (x) => x.tag_name.slice("desktop-v".length).split(".").map(Number);
+    const newer = (a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+    const rel = (await r.json()).filter((x) => !x.draft && /^desktop-v\d+(\.\d+)*$/.test(x.tag_name)).reduce((a, b) => (!a || newer(b, a) ? b : a), null);
     if (token !== routeToken) return;
     if (!rel) throw new Error(tr("No desktop release yet"));
     const ua = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
