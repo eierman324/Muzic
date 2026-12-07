@@ -105,7 +105,8 @@
       "YTDLP",
       "BGUTIL_URL",
       "AUDIO_FORMAT",
-      "PATH"
+      "PATH",
+      "DATA_DIR"
     ],
     "port": 8080
   }

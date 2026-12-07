@@ -44,7 +44,7 @@ beforePackagingCommand = "cargo build --release -p muzic-app"
 binaries = [{ path = "muzic", main = true }]
 binariesDir = "../../target/release"
 icons = ["../../assets/icon-32.png", "../../assets/icon-128.png", "../../assets/icon-256.png", "../../assets/icon-512.png"]
-# vendor/: libmpv (Windows), cloudflared, deno, yt-dlp (+ plugin), bgutil server.
+# vendor/: libmpv (Windows), cloudflared.
 # A directory (not a glob) so the folders in vendor/ are copied too
 resources = [{ src = "../../vendor", target = "." }]
 licenseFile = "../../../LICENSE"

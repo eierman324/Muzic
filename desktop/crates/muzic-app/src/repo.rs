@@ -17,7 +17,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use muzic_core::{Auth, Muzic};
 use muzic_host::repo::source;
-use muzic_host::{QuickTunnel, RepoOptions, RepoSource, Runtime, SourceDef, Tunnel, sources};
+use muzic_host::{QuickTunnel, RepoOptions, RepoSource, SourceDef, Tunnel, sources};
 use serde::{Deserialize, Serialize};
 
 use crate::rt::run;
@@ -81,7 +81,6 @@ pub struct RepoEntry {
 pub struct RepoUi {
     pub settings: RepoSettings,
     pub entries: HashMap<&'static str, RepoEntry>,
-    pub runtime: Result<Runtime, String>,
     /// Password field per source.
     pub passwords: HashMap<&'static str, Entity<InputState>>,
     /// Why the list of sources could not be loaded (no internet at the first start).
@@ -107,16 +106,12 @@ impl RepoUi {
                 (def.id.as_str(), input)
             })
             .collect();
-        RepoUi { settings, entries: sources().iter().map(|d| (d.id.as_str(), RepoEntry::default())).collect(), runtime: Runtime::locate().map_err(|e| e.to_string()), passwords, sources_error }
+        RepoUi { settings, entries: sources().iter().map(|d| (d.id.as_str(), RepoEntry::default())).collect(), passwords, sources_error }
     }
 
     /// What is missing for `def` to start (None = ready).
     pub fn missing(&self, def: &SourceDef) -> Option<String> {
-        match &self.runtime {
-            Err(e) => Some(e.clone()),
-            Ok(_) if def.folder && !self.settings.folders.contains_key(def.id.as_str()) => Some(t!("No folder chosen yet").into()),
-            Ok(rt) => rt.check(def).err(),
-        }
+        (def.folder && !self.settings.folders.contains_key(def.id.as_str())).then(|| t!("No folder chosen yet").into())
     }
 
     /// Stop all processes right away (the app is closing).
@@ -192,7 +187,6 @@ impl MuzicApp {
     }
 
     pub fn repo_start(&mut self, def: &'static SourceDef, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(rt) = self.repo.runtime.clone() else { return };
         let entry = self.repo.entries.entry(def.id.as_str()).or_default();
         if entry.busy || entry.source.is_some() {
             return;
@@ -219,7 +213,7 @@ impl MuzicApp {
         let existing = self.repo.settings.source_ids.get(def.id.as_str()).cloned();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
-                let src = RepoSource::start(def, opts.clone(), &rt).await.map_err(|e| e.to_string())?;
+                let src = RepoSource::start(def, opts.clone()).await.map_err(|e| e.to_string())?;
                 let id = register(core, existing, src.local_url(), opts.password).await?;
                 Ok::<_, String>((src, id))
             })
@@ -323,9 +317,6 @@ impl MuzicApp {
     pub fn render_repo_sources(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let mut col = v_flex().gap_3();
-        if let Err(e) = &self.repo.runtime {
-            col = col.child(div().text_sm().text_color(theme.danger).child(t!("Not available: {}", e)));
-        }
         if let Some(e) = &self.repo.sources_error {
             col = col.child(div().text_sm().text_color(theme.danger).child(t!("Could not load the sources, check the internet connection and restart the app. ({})", e)));
         }
