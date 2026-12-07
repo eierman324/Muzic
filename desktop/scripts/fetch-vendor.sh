@@ -53,6 +53,8 @@ if [ ! -f "$VENDOR/bgutil/node_modules/.deno-ready" ]; then
   rm -rf "$VENDOR/bgutil"
   mv "$TMP/bgutil-ytdlp-pot-provider-$BGUTIL_TAG/server" "$VENDOR/bgutil"
   (cd "$VENDOR/bgutil" && "$VENDOR/deno" install --allow-scripts=npm:canvas --frozen)
+  # musl builds of native modules are never loaded on glibc and break the AppImage tooling (ldd)
+  find "$VENDOR/bgutil/node_modules" -name '*musl*.node' -delete
   touch "$VENDOR/bgutil/node_modules/.deno-ready"
   echo "bgutil server ready"
 fi
