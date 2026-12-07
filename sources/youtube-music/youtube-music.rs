@@ -1097,6 +1097,17 @@ pub mod catalog {
             if !out.status.success() {
                 return Err(err(format!("setting up the PO token server failed: {}", String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or(""))));
             }
+
+            // License texts next to the programs (pinned to the same versions)
+            let licenses = root.join("licenses");
+            std::fs::create_dir_all(&licenses).map_err(err)?;
+            for (file, url) in [
+                ("deno-LICENSE.md", format!("https://raw.githubusercontent.com/denoland/deno/{DENO}/LICENSE.md")),
+                ("yt-dlp-LICENSE.txt", format!("https://raw.githubusercontent.com/yt-dlp/yt-dlp/{YT_DLP}/LICENSE")),
+                ("bgutil-ytdlp-pot-provider-LICENSE.txt", format!("https://raw.githubusercontent.com/Brainicism/bgutil-ytdlp-pot-provider/{BGUTIL}/LICENSE")),
+            ] {
+                std::fs::write(licenses.join(file), download(&url).await?).map_err(err)?;
+            }
             Ok(())
         }
     }
