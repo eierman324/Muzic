@@ -407,7 +407,7 @@ impl MuzicApp {
                         .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).font_family("monospace").child(url))
                         .child(Button::new(("repo-copy", ix)).icon(Lucide::Copy).label(t!("Copy")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.copy(u2.clone(), w, cx)))),
                 );
-                card = card.child(div().text_sm().text_color(theme.muted_foreground).child(t!("Add this address as a source in the web app or another Muzic app, with the password above. It changes every time the tunnel starts.")));
+                card = card.child(div().text_sm().text_color(theme.muted_foreground).child(t!("Add this address as a source in the web app or another MuzicStream app, with the password above. It changes every time the tunnel starts.")));
                 if !self.repo.settings.passwords.contains_key(def.id.as_str()) {
                     card = card.child(div().text_sm().text_color(theme.warning).child(t!("Warning: without a password, anyone who knows the address can use this source.")));
                 }

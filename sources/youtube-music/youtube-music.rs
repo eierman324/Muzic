@@ -1,4 +1,4 @@
-//! Muzic source "YouTube Music": home page, search, albums, artists, playlists and radio from YouTube Music.
+//! MuzicStream source "YouTube Music": home page, search, albums, artists, playlists and radio from YouTube Music.
 //! Runs on: locally only (Docker, desktop app, `cargo run`). Not on Cloudflare: yt-dlp and the bgutil
 //! PO-token server cannot run in a Worker, and YouTube binds audio URLs to the IP that requested them.
 //! Standard: docs/SOURCE-API.md. Metadata comes from the internal YouTube Music API (InnerTube), audio URLs
@@ -1599,7 +1599,7 @@ pub mod shared {
 
     // ---------- Upstream requests ----------
 
-    pub const USER_AGENT: &str = "Muzic-Source/1.0 (+https://github.com/eierman324/Muzic)";
+    pub const USER_AGENT: &str = "MuzicStream-Source/1.0 (+https://github.com/eierman324/MuzicStream)";
 
     fn host_of(url: &str) -> &str {
         url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or(url)
@@ -1877,11 +1877,11 @@ pub mod shared {
         let name = esc(m["name"].as_str().unwrap_or(""));
         format!(
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{name} – Muzic source</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
+<title>{name} – MuzicStream source</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#192332;color:#e7eef6;font:18px/1.5 system-ui,sans-serif}}\
 main{{max-width:560px;padding:32px;background:#243650;border-radius:13.5px;margin:16px}}h1{{color:#f0484e;font-size:24px;margin:0 0 8px}}\
 code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}}p{{color:#c8d2df}}</style></head>\
-<body><main><h1>{name}</h1><p>This is a <b>Muzic source</b>, not a website to browse.</p>\
-<p>Add this address in Muzic under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
+<body><main><h1>{name}</h1><p>This is a <b>MuzicStream source</b>, not a website to browse.</p>\
+<p>Add this address in MuzicStream under “Sources”:</p><p><code>{}</code></p>{}</main></body></html>",
             esc(&cx.base_url()),
             if cx.password().is_some() { "<p>This source is password protected.</p>" } else { "" }
         )
@@ -2051,7 +2051,7 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
         rt.block_on(async move {
             let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await.expect("bind port");
-            eprintln!("Muzic source \"{}\" listening on port {port}", manifest::NAME);
+            eprintln!("MuzicStream source \"{}\" listening on port {port}", manifest::NAME);
             serve(listener, Env::from_process()).await.expect("server");
         });
     }

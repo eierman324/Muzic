@@ -4,7 +4,7 @@
 use muzic_core::Store;
 
 const KEY: &str = "update_check";
-const RELEASES: &str = "https://api.github.com/repos/eierman324/Muzic/releases?per_page=50";
+const RELEASES: &str = "https://api.github.com/repos/eierman324/MuzicStream/releases?per_page=50";
 
 /// Whether to check at start (default on). The Windows installer leaves its choice
 /// in `update-check` next to the executable; it is taken over once, then removed.
@@ -31,7 +31,7 @@ pub async fn newer() -> Result<Option<(String, String)>, String> {
         draft: bool,
     }
     let releases: Vec<Release> = reqwest::Client::builder()
-        .user_agent(concat!("Muzic/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("MuzicStream/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?

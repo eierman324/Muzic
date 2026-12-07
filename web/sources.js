@@ -1,4 +1,4 @@
-// Source management and client for the Muzic Source API (docs/SOURCE-API.md).
+// Source management and client for the MuzicStream Source API (docs/SOURCE-API.md).
 //
 // All data from the sources is converted here into the UI's internal format
 // and – with several sources – merged (duplicate songs become one entry
@@ -26,6 +26,12 @@ const save = (k, v) => {
 
 /** @type {{id:string,url:string,name:string,short?:string,auth:string,password?:string,enabled:boolean,features:string[],formats?:any[],description?:string,contact?:string,status?:any}[]} */
 let list = load(KEY, []);
+// Our own sources moved from muzic-*.eierman.cc to source.muzic.stream/* (Dec 2026)
+const moved = (u) => u.replace(/^https:\/\/muzic-(wikimedia|musopen|audius)\.eierman\.cc\//, "https://source.muzic.stream/$1/");
+if (list.some((s) => moved(s.url) !== s.url)) {
+  list.forEach((s) => (s.url = moved(s.url)));
+  save(KEY, list);
+}
 const listeners = new Set();
 const changed = () => {
   save(KEY, list.map(({ status, ...s }) => s));
@@ -106,9 +112,9 @@ export async function inspect(url) {
     const r = await fetch(new URL("muzic.json", u), { signal: AbortSignal.timeout(10000) });
     m = await r.json();
   } catch {
-    throw new Error(tr("No Muzic source answers at this address (or CORS is missing)"));
+    throw new Error(tr("No MuzicStream source answers at this address (or CORS is missing)"));
   }
-  if (m?.muzic !== 1) throw new Error(m?.muzic ? tr("Source uses version {v}, version 1 is supported", { v: m.muzic }) : tr("This is not a Muzic source (muzic.json is missing or invalid)"));
+  if (m?.muzic !== 1) throw new Error(m?.muzic ? tr("Source uses version {v}, version 1 is supported", { v: m.muzic }) : tr("This is not a MuzicStream source (muzic.json is missing or invalid)"));
   if (!Array.isArray(m.features) || !m.features.includes("search")) throw new Error(tr("The source does not offer search"));
   return { url: u, manifest: m };
 }

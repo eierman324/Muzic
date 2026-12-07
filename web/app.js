@@ -1,4 +1,4 @@
-// Muzic – UI and player
+// MuzicStream – UI and player
 // The music comes from sources the user adds themselves (see sources.js
 // and docs/SOURCE-API.md). Everything personal (sources, favorites, history,
 // queue) lives only in the browser's localStorage.
@@ -7,7 +7,7 @@ import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
 import { t as tr, lang, translateDom } from "./i18n.js";
 
-const DOCS_URL = "https://github.com/eierman324/Muzic/blob/main/docs/SOURCE-API.md";
+const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const audio = $("audio");
@@ -346,7 +346,7 @@ async function showSuggestions(el, onAdded) {
   if (!el?.isConnected) return;
   el.innerHTML = list.length
     ? `<h4 class="colhead">${tr("Suggested sources")}</h4>
-    <p class="lead small">${tr("Muzic runs these sources itself. Like any other source, you can remove them at any time.")}</p>
+    <p class="lead small">${tr("MuzicStream runs these sources itself. Like any other source, you can remove them at any time.")}</p>
     <div class="srclist">${list
       .map(
         (x) => `<div class="sugcard">
@@ -375,7 +375,7 @@ async function showSuggestions(el, onAdded) {
 function welcome() {
   queueMicrotask(() => showSuggestions($("welcomeSugg"), route));
   return `<section class="welcome">
-    <h1>${tr("Welcome to Muzic")}</h1>
+    <h1>${tr("Welcome to MuzicStream")}</h1>
     <p>${tr("Songs come from <b>sources</b>. To get started, you can add one of the suggested sources with one click. Or you add your own sources or sources from other people; those are run by someone else, who is responsible for their content.")}</p>
     <div class="btnrow"><a class="cta ghost" href="#/sources">${icon("add")}${tr("Add another source")}</a><a class="cta ghost" href="${DOCS_URL}" target="_blank" rel="noopener">${icon("ext")}${tr("Create your own source")}</a></div>
     <div id="welcomeSugg"></div>
@@ -578,12 +578,12 @@ function renderSourceList() {
   const el = $("srcList");
   if (!el) return;
   const list = S.all();
-  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>${tr("No sources yet")}</b>${tr("Paste the address of a Muzic source above.")}</div>`;
+  el.innerHTML = list.length ? list.map(srcCard).join("") : `<div class="empty"><b>${tr("No sources yet")}</b>${tr("Paste the address of a MuzicStream source above.")}</div>`;
 }
 
 // ---------- Desktop app download ----------
 
-const RELEASES_URL = "https://github.com/eierman324/Muzic/releases";
+const RELEASES_URL = "https://github.com/eierman324/MuzicStream/releases";
 
 /** Installer file name (cargo-packager) -> [system, label, order]; null for other files. */
 function installerOf(name) {
@@ -604,7 +604,7 @@ function installerOf(name) {
 async function pageDownload() {
   const token = routeToken;
   view.innerHTML = `<section class="welcome">
-    <h1>${tr("Muzic for your desktop")}</h1>
+    <h1>${tr("MuzicStream for your desktop")}</h1>
     <p>${tr("The desktop app plays from the same sources as this website, natively and with little memory. It can also run sources on your own computer. Your library, playlists and settings stay on your device.")}</p>
     <div id="dlList">${skeleton()}</div>
   </section>
@@ -612,7 +612,7 @@ async function pageDownload() {
   const list = $("dlList");
   try {
     // Only this page asks GitHub (which also hosts this website) for the newest release.
-    const r = await fetch("https://api.github.com/repos/eierman324/Muzic/releases?per_page=50", { headers: { Accept: "application/vnd.github+json" } });
+    const r = await fetch("https://api.github.com/repos/eierman324/MuzicStream/releases?per_page=50", { headers: { Accept: "application/vnd.github+json" } });
     if (!r.ok) throw new Error(`GitHub: ${r.status}`);
     // Highest version number, independent of the list order and of the "Latest" badge
     const ver = (x) => x.tag_name.slice("desktop-v".length).split(".").map(Number);
@@ -800,28 +800,28 @@ async function route() {
   window.scrollTo(0, 0);
 
   if (page === "library") {
-    document.title = `${tr("Library")} – Muzic`;
+    document.title = `${tr("Library")} – MuzicStream`;
     return pageLibrary(arg || "songs");
   }
   if (page === "sources") {
-    document.title = `${tr("Sources")} – Muzic`;
+    document.title = `${tr("Sources")} – MuzicStream`;
     return pageSources();
   }
   if (page === "download") {
-    document.title = `${tr("Desktop app")} – Muzic`;
+    document.title = `${tr("Desktop app")} – MuzicStream`;
     return pageDownload();
   }
   view.innerHTML = skeleton();
   try {
     if (page === "search") {
-      document.title = `${arg} – Muzic`;
+      document.title = `${arg} – MuzicStream`;
       await pageSearch(arg);
     } else if (page === "browse") {
       await pageBrowse(arg);
       const h1 = view.querySelector("h1");
-      document.title = (h1 ? h1.textContent + " – " : "") + "Muzic";
+      document.title = (h1 ? h1.textContent + " – " : "") + "MuzicStream";
     } else {
-      document.title = "Muzic";
+      document.title = "MuzicStream";
       await pageHome();
     }
   } catch (e) {
@@ -1564,7 +1564,7 @@ audio.addEventListener("playing", () => {
   setLoading(false);
   P.errors = 0;
   const t = current();
-  document.title = t ? `${t.title} · ${artistName(t)}` : "Muzic";
+  document.title = t ? `${t.title} · ${artistName(t)}` : "MuzicStream";
 });
 audio.addEventListener("waiting", () => setLoading(true));
 audio.addEventListener("canplay", () => {

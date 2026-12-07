@@ -1,6 +1,6 @@
 [package]
 name = "muzic-core"
-description = "Muzic: Source API client, matching, ranking and storage – no UI (also for future mobile apps)"
+description = "MuzicStream: Source API client, matching, ranking and storage – no UI (also for future mobile apps)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

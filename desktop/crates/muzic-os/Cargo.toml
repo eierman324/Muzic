@@ -1,6 +1,6 @@
 [package]
 name = "muzic-os"
-description = "Muzic: media keys/now playing (Windows SMTC, macOS, Linux MPRIS) and tray icon"
+description = "MuzicStream: media keys/now playing (Windows SMTC, macOS, Linux MPRIS) and tray icon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

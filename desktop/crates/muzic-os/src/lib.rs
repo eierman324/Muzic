@@ -34,7 +34,7 @@ impl MediaKeys {
         if cfg!(windows) && hwnd.is_none() {
             return None;
         }
-        let config = PlatformConfig { dbus_name: "muzic", display_name: "Muzic", hwnd };
+        let config = PlatformConfig { dbus_name: "muzic", display_name: "MuzicStream", hwnd };
         let mut controls = MediaControls::new(config).ok()?;
         controls
             .attach(move |e: MediaControlEvent| {
@@ -95,7 +95,7 @@ impl Tray {
     pub fn new(on: impl Fn(Command) + Send + Sync + 'static) -> Option<Tray> {
         use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
         let menu = Menu::new();
-        let show = MenuItem::new("Open Muzic", true, None);
+        let show = MenuItem::new("Open MuzicStream", true, None);
         let toggle = MenuItem::new("Play / Pause", true, None);
         let next = MenuItem::new("Next track", true, None);
         let prev = MenuItem::new("Previous track", true, None);
@@ -115,7 +115,7 @@ impl Tray {
         })));
         let icon = tray_icon::TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("Muzic")
+            .with_tooltip("MuzicStream")
             .with_icon(tray_icon::Icon::from_rgba(icon_rgba(32), 32, 32).ok()?)
             .build()
             .ok()?;

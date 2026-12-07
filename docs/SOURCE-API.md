@@ -1,8 +1,8 @@
 **English** | [Deutsch](SOURCE-API.de.md)
 
-# Muzic Source API – Version 1
+# MuzicStream Source API – Version 1
 
-This document describes what a **source** for Muzic must look like. The website (the player) ships no music of its own. Users add sources by URL, Muzic queries them, merges the results and plays the audio files directly from the source.
+This document describes what a **source** for MuzicStream must look like. The website (the player) ships no music of its own. Users add sources by URL, MuzicStream queries them, merges the results and plays the audio files directly from the source.
 
 **Every source is hosted by its operator. The operator alone is responsible for the content their source delivers.**
 
@@ -178,7 +178,7 @@ Because an `<audio>` element cannot send headers, the audio URL returned by `/st
 
 ## 7. Matching: “Is this the same song?”
 
-Muzic merges results from several sources and shows duplicate songs only once. Two tracks count as the same if:
+MuzicStream merges results from several sources and shows duplicate songs only once. Two tracks count as the same if:
 
 1. **both have an `isrc`** → same if the ISRC is equal (otherwise different). Otherwise:
 2. **both have a `ytId`** → same if the ID is equal. Otherwise:

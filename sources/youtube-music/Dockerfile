@@ -1,4 +1,4 @@
-# Muzic source "YouTube Music": Rust server + yt-dlp
+# MuzicStream source "YouTube Music": Rust server + yt-dlp
 # (with the plugin bgutil-ytdlp-pot-provider and Deno as JavaScript runtime for yt-dlp)
 FROM rust:1-slim-bookworm AS build
 WORKDIR /src

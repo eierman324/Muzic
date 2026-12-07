@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes a THIRD-PARTY.txt: Muzic's LICENSE, the given notices (local file or URL), then the
+# Writes a THIRD-PARTY.txt: MuzicStream's LICENSE, the given notices (local file or URL), then the
 # license texts of all Rust crates the given Cargo.toml uses (cargo-about, see about.toml).
 # Usage: third-party.sh <Cargo.toml> <output> ["Title=path-or-url" ...]
 set -euo pipefail
@@ -8,7 +8,7 @@ manifest="$1" out="$2"
 shift 2
 mkdir -p "$(dirname "$out")"
 {
-  printf 'Muzic - licenses and third-party notices\n========================================\n\n'
+  printf 'MuzicStream - licenses and third-party notices\n========================================\n\n'
   cat "$here/../../LICENSE"
   for item in "$@"; do
     title="${item%%=*}" src="${item#*=}"

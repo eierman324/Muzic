@@ -1,4 +1,4 @@
-# Muzic source "Audius" as a Cloudflare Worker, built from audius.rs.
+# MuzicStream source "Audius" as a Cloudflare Worker, built from audius.rs.
 # Deploy: npx wrangler deploy (needs Rust) or the "Deploy to Cloudflare" button in the README.
 name = "muzic-audius"
 main = "build/index.js"
@@ -13,8 +13,8 @@ command = "cargo install -q \"worker-build@^0.9\" && worker-build --release"
 [vars]
 SOURCE_CONTACT = ""
 
-# The instance at muzic-audius.eierman.cc (GitHub Action: wrangler deploy --env eierman)
+# The instance at source.muzic.stream/audius (GitHub Action: wrangler deploy --env eierman).
+# It has no domain of its own: cloudflare/gateway owns source.muzic.stream and forwards /audius/ here.
 [env.eierman]
 name = "muzic-audius"
-routes = [{ pattern = "muzic-audius.eierman.cc", custom_domain = true }]
-vars = { SOURCE_CONTACT = "https://muzic.eierman.cc/impressum.html" }
+vars = { SOURCE_CONTACT = "https://muzic.stream/impressum.html", PUBLIC_URL = "https://source.muzic.stream/audius" }

@@ -211,7 +211,7 @@ impl Render for MuzicApp {
             .size_full()
             .bg(BG)
             .text_color(cx.theme().foreground)
-            .key_context("Muzic")
+            .key_context("MuzicStream")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &PlayPause, w, cx| this.toggle_play(w, cx)))
             .on_action(cx.listener(|this, _: &NextTrack, w, cx| this.advance(1, true, w, cx)))
@@ -348,7 +348,7 @@ impl MuzicApp {
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
             .child(tile("nav-lists", Lucide::ListMusic, "Playlists", 0x047857, 0x0e7490, Page::Playlists, matches!(page, Page::Playlists | Page::Playlist(_)), cx))
             .child(div().flex_1())
-            .child(item("nav-about", Lucide::Info, "About Muzic", Page::About, *page == Page::About, cx))
+            .child(item("nav-about", Lucide::Info, "About MuzicStream", Page::About, *page == Page::About, cx))
     }
 
     fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -372,8 +372,8 @@ impl MuzicApp {
         v_flex()
             .gap_4()
             .max_w(px(760.))
-            .child(page_title(t!("About Muzic")))
-            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/Muzic", env!("CARGO_PKG_VERSION"))))
+            .child(page_title(t!("About MuzicStream")))
+            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/MuzicStream", env!("CARGO_PKG_VERSION"))))
             .child(section_title(t!("Language")).pt_4())
             .child(
                 h_flex()
@@ -386,7 +386,7 @@ impl MuzicApp {
                 h_flex()
                     .gap_3()
                     .child(Switch::new("update-check").checked(self.update_check).on_change(cx.listener(|this, on: &bool, _, cx| this.set_update_check(*on, cx))))
-                    .child(div().flex_1().child(t!("Check for updates when Muzic starts")))
+                    .child(div().flex_1().child(t!("Check for updates when MuzicStream starts")))
                     .child(Button::new("update-now").ghost().icon(Lucide::RefreshCw).label(t!("Check now")).loading(self.update_busy).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.check_update(true, w, cx)))),
             )
             .when_some(self.update.clone(), |el, (v, url)| {
@@ -462,8 +462,8 @@ impl MuzicApp {
                     .gap_4()
                     .items_center()
                     .py_12()
-                    .child(div().text_size(px(26.)).font_bold().child(t!("Welcome to Muzic")))
-                    .child(div().text_color(cx.theme().muted_foreground).child(t!("Muzic doesn't come with music of its own. Add a source or host your own music.")))
+                    .child(div().text_size(px(26.)).font_bold().child(t!("Welcome to MuzicStream")))
+                    .child(div().text_color(cx.theme().muted_foreground).child(t!("MuzicStream doesn't come with music of its own. Add a source or host your own music.")))
                     .child(
                         h_flex()
                             .gap_2()
@@ -896,7 +896,7 @@ impl MuzicApp {
                                     ),
                             )
                             .child(div().text_xs().text_color(muted).child(t!(
-                                "Paste a playlist link (up to 100 songs) or, for long playlists, all songs copied in the Spotify app (Ctrl+A, Ctrl+C). The name comes from “New playlist”. Muzic only takes title, artist and length and finds the songs in your sources. Not affiliated with Spotify."
+                                "Paste a playlist link (up to 100 songs) or, for long playlists, all songs copied in the Spotify app (Ctrl+A, Ctrl+C). The name comes from “New playlist”. MuzicStream only takes title, artist and length and finds the songs in your sources. Not affiliated with Spotify."
                             ))),
                     ),
             )
@@ -1096,7 +1096,7 @@ impl MuzicApp {
             .gap_6()
             .max_w(px(860.))
             .child(page_title(t!("Sources")))
-            .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Muzic doesn't come with music. Each source is hosted by its operator, who is responsible for its content. The order decides which source is preferred – drag or use the arrows to change it.")))
+            .child(div().text_sm().text_color(theme.muted_foreground).child(t!("MuzicStream doesn't come with music. Each source is hosted by its operator, who is responsible for its content. The order decides which source is preferred – drag or use the arrows to change it.")))
             .child(
                 v_flex()
                     .gap_2()

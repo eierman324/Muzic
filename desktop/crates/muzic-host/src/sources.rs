@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
-const RELEASES: &str = "https://api.github.com/repos/eierman324/Muzic/releases?per_page=100";
+const RELEASES: &str = "https://api.github.com/repos/eierman324/MuzicStream/releases?per_page=100";
 const CATALOG: &str = "catalog.json";
 const LICENSES: &str = "THIRD-PARTY.txt";
 
@@ -49,7 +49,7 @@ pub(crate) fn dir() -> Option<&'static Path> {
 pub(crate) fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::Client::builder().user_agent(concat!("Muzic-Desktop/", env!("CARGO_PKG_VERSION"))).connect_timeout(Duration::from_secs(5)).build().expect("HTTP client")
+        reqwest::Client::builder().user_agent(concat!("MuzicStream-Desktop/", env!("CARGO_PKG_VERSION"))).connect_timeout(Duration::from_secs(5)).build().expect("HTTP client")
     })
 }
 

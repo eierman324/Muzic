@@ -1,4 +1,4 @@
-//! Muzic core without UI: Source API client, matching, ranking and
+//! MuzicStream core without UI: Source API client, matching, ranking and
 //! local storage. Deliberately free of desktop dependencies so the
 //! mobile apps (via UniFFI) can use it later.
 

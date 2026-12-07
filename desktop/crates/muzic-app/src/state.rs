@@ -989,10 +989,10 @@ impl MuzicApp {
                 this.update_busy = false;
                 match res {
                     Ok(Some((v, url))) => {
-                        window.push_notification(t!("Muzic {} is available – see “About Muzic”", v), cx);
+                        window.push_notification(t!("MuzicStream {} is available – see “About MuzicStream”", v), cx);
                         this.update = Some((v, url));
                     }
-                    Ok(None) if manual => window.push_notification(t!("Muzic is up to date"), cx),
+                    Ok(None) if manual => window.push_notification(t!("MuzicStream is up to date"), cx),
                     Err(e) if manual => window.push_notification(t!("Update check failed: {}", e), cx),
                     _ => {}
                 }

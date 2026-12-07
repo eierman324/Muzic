@@ -1,6 +1,6 @@
 [package]
 name = "muzic-app"
-description = "Muzic – native desktop app"
+description = "MuzicStream – native desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,11 +33,11 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # Fetch the runtime files first: scripts/fetch-vendor.ps1 or scripts/fetch-vendor.sh.
 # Everything in desktop/vendor/ (libmpv, cloudflared) is bundled.
 [package.metadata.packager]
-productName = "Muzic"
+productName = "MuzicStream"
 identifier = "cc.eierman.muzic"
 category = "Music"
-description = "Muzic – music from many sources, native and lightweight"
-homepage = "https://github.com/eierman324/Muzic"
+description = "MuzicStream – music from many sources, native and lightweight"
+homepage = "https://github.com/eierman324/MuzicStream"
 authors = ["eierman324"]
 outDir = "../../target/packages"
 beforePackagingCommand = "cargo build --release -p muzic-app"

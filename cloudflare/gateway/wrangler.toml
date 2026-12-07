@@ -1,0 +1,12 @@
+# source.muzic.stream: forwards /wikimedia/, /musopen/ and /audius/ to the source workers.
+# Deploy: npx wrangler deploy (GitHub Action sources.yml, after the sources)
+name = "muzic-source-gateway"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "source.muzic.stream", custom_domain = true }]
+services = [
+  { binding = "COMMONS", service = "muzic-commons" },
+  { binding = "MUSOPEN", service = "muzic-musopen" },
+  { binding = "AUDIUS", service = "muzic-audius" },
+]

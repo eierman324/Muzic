@@ -7,7 +7,7 @@ default-members = ["crates/muzic-app"]
 version = "0.1.2"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/eierman324/Muzic"
+repository = "https://github.com/eierman324/MuzicStream"
 
 [workspace.dependencies]
 # gpui-kit pins the exact GPUI snapshot it was built against.

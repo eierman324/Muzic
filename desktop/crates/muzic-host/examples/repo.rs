@@ -14,7 +14,7 @@ async fn main() {
         // Folder sources need a folder, the others run without settings
         sources().iter().filter(|s| if args.is_empty() { !s.folder } else { args.contains(&s.id) }).collect()
     };
-    let http = reqwest::Client::builder().user_agent("Muzic/0.1 (repo example)").build().unwrap();
+    let http = reqwest::Client::builder().user_agent("MuzicStream/0.1 (repo example)").build().unwrap();
     let mut running = Vec::new();
     for k in kinds {
         let t = std::time::Instant::now();

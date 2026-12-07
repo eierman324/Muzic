@@ -2,7 +2,7 @@
 
 # Quelle „YouTube Music“
 
-Eine vollständige Muzic-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** (mit dem Plugin bgutil-ytdlp-pot-provider). Der ganze Code steht in [`youtube-music.rs`](youtube-music.rs).
+Eine vollständige MuzicStream-Quelle mit Suche, Startseite, Alben, Künstlern, Playlists, Radio und Abgleich. Metadaten kommen aus der internen YouTube-Music-API, die Audio-URLs per **yt-dlp** (mit dem Plugin bgutil-ytdlp-pot-provider). Der ganze Code steht in [`youtube-music.rs`](youtube-music.rs).
 
 ## Warum ein eigener Server?
 
@@ -14,7 +14,7 @@ YouTube bindet Stream-URLs an die IP, die sie angefragt hat. Anfragen aus Rechen
 docker compose up -d --build
 ```
 
-Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (Hilfsdienst für yt-dlp). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in Muzic unter „Quellen“ hinzufügen.
+Startet zwei Container: `muzicstream` (Port **39580**) und `muzicstream-bgutil` (Hilfsdienst für yt-dlp). Danach einen HTTPS-Proxy auf Port 39580 zeigen lassen und die Adresse in MuzicStream unter „Quellen“ hinzufügen.
 
 ## Start ohne Docker
 
@@ -24,7 +24,7 @@ Braucht [Rust](https://rustup.rs), yt-dlp mit dem bgutil-Plugin und einen laufen
 YTDLP=/pfad/zu/yt-dlp BGUTIL_URL=http://127.0.0.1:4416 cargo run --release   # Port 8080
 ```
 
-Noch einfacher: die Muzic-Desktop-App startet die Quelle samt yt-dlp und bgutil mit einem Klick.
+Noch einfacher: die MuzicStream-Desktop-App startet die Quelle samt yt-dlp und bgutil mit einem Klick.
 
 ## Einstellungen
 

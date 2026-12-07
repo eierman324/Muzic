@@ -1,4 +1,4 @@
-; Muzic: cargo-packager 0.11.8's NSIS template plus the update check page (search "Muzic").
+; MuzicStream: cargo-packager 0.11.8's NSIS template plus the update check page (search "MuzicStream").
 ; Keep in step with the cargo-packager version in .github/workflows/desktop.yml.
 ; Set the compression algorithm.
 !if "{{compression}}" == ""
@@ -21,6 +21,8 @@ ${StrLoc}
 
 !define MANUFACTURER "{{manufacturer}}"
 !define PRODUCTNAME "{{product_name}}"
+; MuzicStream: registry keys and install folder keep the name from before the rename, so updates replace the old install
+!define LEGACYNAME "Muzic"
 !define VERSION "{{version}}"
 !define VERSIONWITHBUILD "{{version_with_build}}"
 !define SHORTDESCRIPTION "{{short_description}}"
@@ -38,8 +40,8 @@ ${StrLoc}
 !define PLUGINSPATH "{{additional_plugins_path}}"
 !define ALLOWDOWNGRADES "{{allow_downgrades}}"
 !define DISPLAYLANGUAGESELECTOR "{{display_language_selector}}"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}"
-!define MANUPRODUCTKEY "Software\${MANUFACTURER}\${PRODUCTNAME}"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACYNAME}"
+!define MANUPRODUCTKEY "Software\${MANUFACTURER}\${LEGACYNAME}"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 
@@ -74,7 +76,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 !if "${INSTALLMODE}" == "both"
   !define MULTIUSER_MUI
-  !define MULTIUSER_INSTALLMODE_INSTDIR "${PRODUCTNAME}"
+  !define MULTIUSER_INSTALLMODE_INSTDIR "${LEGACYNAME}"
   !define MULTIUSER_INSTALLMODE_COMMANDLINE
   !if "${ARCH}" == "x64"
     !define MULTIUSER_USE_PROGRAMFILES64
@@ -305,7 +307,7 @@ FunctionEnd
 Var AppStartMenuFolder
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
-; 6b. Muzic: check for updates at start? The choice goes to $INSTDIR\update-check,
+; 6b. MuzicStream: check for updates at start? The choice goes to $INSTDIR\update-check,
 ; the app takes it over on its next start. Silent/passive installs write nothing,
 ; so an update keeps the setting chosen in the app.
 Var UpdateCheckBox
@@ -313,15 +315,15 @@ Var UpdateCheck
 Page custom PageUpdateCheck PageLeaveUpdateCheck
 Function PageUpdateCheck
   ${IfThen} $PassiveMode == 1 ${|} Abort ${|}
-  !insertmacro MUI_HEADER_TEXT "Updates" "Muzic can look for a new version when it starts."
+  !insertmacro MUI_HEADER_TEXT "Updates" "MuzicStream can look for a new version when it starts."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateCheckbox} 0 0 100% 12u "Check for updates when Muzic starts (recommended)"
+  ${NSD_CreateCheckbox} 0 0 100% 12u "Check for updates when MuzicStream starts (recommended)"
   Pop $UpdateCheckBox
   ${If} $UpdateCheck != "0"
     ${NSD_Check} $UpdateCheckBox
   ${EndIf}
-  ${NSD_CreateLabel} 0 20u 100% 36u "Muzic then asks GitHub for the newest version number and shows a download link if there is a newer one. Nothing is installed automatically. You can change this later under $\"About Muzic$\"."
+  ${NSD_CreateLabel} 0 20u 100% 36u "MuzicStream then asks GitHub for the newest version number and shows a download link if there is a newer one. Nothing is installed automatically. You can change this later under $\"About MuzicStream$\"."
   Pop $0
   nsDialogs::Show
 FunctionEnd
@@ -423,17 +425,17 @@ Function .onInit
     !if "${INSTALLMODE}" == "perMachine"
       ${If} ${RunningX64}
         !if "${ARCH}" == "x64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
+          StrCpy $INSTDIR "$PROGRAMFILES64\${LEGACYNAME}"
         !else if "${ARCH}" == "arm64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
+          StrCpy $INSTDIR "$PROGRAMFILES64\${LEGACYNAME}"
         !else
-          StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
+          StrCpy $INSTDIR "$PROGRAMFILES\${LEGACYNAME}"
         !endif
       ${Else}
-        StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
+        StrCpy $INSTDIR "$PROGRAMFILES\${LEGACYNAME}"
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
-      StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
+      StrCpy $INSTDIR "$LOCALAPPDATA\${LEGACYNAME}"
     !endif
 
     Call RestorePreviousInstallLocation
@@ -538,7 +540,7 @@ Section Install
     WriteRegStr SHCTX "Software\Classes\\{{protocol}}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
   {{/each}}
 
-  ; Muzic: update check choice from the installer page
+  ; MuzicStream: update check choice from the installer page
   ${If} $UpdateCheck != ""
     FileOpen $0 "$INSTDIR\update-check" w
     FileWrite $0 $UpdateCheck
@@ -585,6 +587,14 @@ Section Install
       Call CreateDesktopShortcut
       Call CreateStartMenuShortcut
   shortcuts_done:
+
+  ; MuzicStream: replace the shortcuts of versions from before the rename (named "Muzic")
+  ${If} ${FileExists} "$DESKTOP\${LEGACYNAME}.lnk"
+    Delete "$DESKTOP\${LEGACYNAME}.lnk"
+    Call CreateDesktopShortcut
+  ${EndIf}
+  Delete "$SMPROGRAMS\${LEGACYNAME}\${LEGACYNAME}.lnk"
+  RMDir "$SMPROGRAMS\${LEGACYNAME}"
 
   ; Auto close this page for passive mode
   ${IfThen} $PassiveMode == 1 ${|} SetAutoClose true ${|}
