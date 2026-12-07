@@ -3,10 +3,9 @@
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), muzic_host::Error> {
-//! let rt = muzic_host::Runtime::locate()?;
 //! muzic_host::sources::load(std::path::Path::new("/tmp/muzic-sources")).await?;
 //! let def = muzic_host::repo::source("audius").unwrap();
-//! let src = muzic_host::RepoSource::start(def, Default::default(), &rt).await?;
+//! let src = muzic_host::RepoSource::start(def, Default::default()).await?;
 //! println!("Source running at {}", src.local_url());
 //! # Ok(()) }
 //! ```
@@ -16,7 +15,7 @@ pub mod repo;
 pub mod sources;
 pub mod tunnel;
 
-pub use repo::{RepoOptions, RepoSource, Runtime};
+pub use repo::{RepoOptions, RepoSource};
 pub use sources::{SourceDef, sources};
 pub use tunnel::{QuickTunnel, Tunnel};
 

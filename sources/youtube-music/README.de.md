@@ -40,6 +40,7 @@ Als Umgebungsvariablen bzw. in einer `.env` neben der `docker-compose.yml`:
 | `SOURCE_CONTACT` | Link zu Impressum/Kontakt |
 | `YTDLP` | Pfad zu yt-dlp (Standard: `yt-dlp` aus dem PATH) |
 | `BGUTIL_URL` | Adresse des bgutil-Servers (Standard: `http://bgutil:4416`) |
+| `DATA_DIR` | Ohne `YTDLP`: Die Quelle lädt Deno, yt-dlp und den bgutil-Server beim ersten Gebrauch in diesen Ordner und startet den Server selbst (setzt die Desktop-App) |
 | `AUDIO_FORMAT` | yt-dlp-Format (Standard: `140/bestaudio[ext=m4a]/bestaudio`, AAC läuft in allen Browsern) |
 | `YTDLP_AUTO_UPDATE` | `0` schaltet das automatische yt-dlp-Update beim Start ab |
 
