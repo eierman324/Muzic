@@ -372,6 +372,17 @@ pub struct BrowsePage {
     pub sections: Vec<Section>,
 }
 
+/// A playlist of the user (stored locally).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Playlist {
+    pub id: i64,
+    pub name: String,
+    /// Link of the playlist it was imported from.
+    pub origin: Option<String>,
+    pub thumb: Option<String>,
+    pub count: usize,
+}
+
 /// Result of `resolve`: what the player should play.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stream {

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
@@ -89,6 +90,22 @@ fn icon_btn(id: impl Into<ElementId>, icon: Lucide, size: f32, active: bool, tip
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
         .child(Icon::new(icon).size(px(size * 0.5)))
+}
+
+/// Playlist cover, or a colored tile without one.
+fn playlist_cover(url: Option<&str>, size: f32, cx: &App) -> Div {
+    if url.is_some() {
+        return cover(url, size, 10., cx);
+    }
+    div()
+        .size(px(size))
+        .flex_shrink_0()
+        .rounded(px(10.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(linear_gradient(135., linear_color_stop(hex(0x047857), 0.), linear_color_stop(hex(0x0e7490), 1.)))
+        .child(Icon::new(Lucide::ListMusic).size(px(size * 0.36)).text_color(gpui_kit::white()))
 }
 
 fn page_title(text: impl Into<SharedString>) -> Div {
@@ -279,7 +296,7 @@ impl MuzicApp {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page.clone(), cx)))
         };
         // Colored tiles for the library
-        let tile = |id: &'static str, icon: Lucide, label: &'static str, from: u32, to: u32, tab: LibraryTab, active: bool, cx: &mut Context<Self>| {
+        let tile = |id: &'static str, icon: Lucide, label: &'static str, from: u32, to: u32, page: Page, active: bool, cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .size(px(48.))
@@ -293,7 +310,7 @@ impl MuzicApp {
                 .hover(|s| s.opacity(0.85))
                 .tooltip(move |w, cx| Tooltip::new(tr(label)).build(w, cx))
                 .child(Icon::new(icon).size(px(22.)).text_color(gpui_kit::white()))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Library(tab), cx)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page.clone(), cx)))
         };
         let page = &self.page;
         v_flex()
@@ -327,8 +344,9 @@ impl MuzicApp {
             .child(item("nav-src", Lucide::Globe, "Sources", Page::Sources, *page == Page::Sources, cx))
             .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
-            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, LibraryTab::Saved, *page == Page::Library(LibraryTab::Saved), cx))
-            .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, LibraryTab::History, *page == Page::Library(LibraryTab::History), cx))
+            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), *page == Page::Library(LibraryTab::Saved), cx))
+            .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
+            .child(tile("nav-lists", Lucide::ListMusic, "Playlists", 0x047857, 0x0e7490, Page::Playlists, matches!(page, Page::Playlists | Page::Playlist(_)), cx))
             .child(div().flex_1())
             .child(item("nav-about", Lucide::Info, "About Muzic", Page::About, *page == Page::About, cx))
     }
@@ -393,6 +411,8 @@ impl MuzicApp {
                 .into_any_element(),
             Page::Browse(_) => self.render_load(&self.browse, |this, p, cx| this.render_browse(p, cx), cx),
             Page::Library(tab) => self.render_library(*tab, cx),
+            Page::Playlists => self.render_playlists(cx),
+            Page::Playlist(id) => self.render_playlist(*id, cx),
             Page::Sources => self.render_sources(cx),
             Page::MySource => self.render_my_source(window, cx),
             Page::About => self.render_about(cx),
@@ -495,6 +515,7 @@ impl MuzicApp {
         let fav = self.is_favorite(song);
         let fav_song = song.clone();
         let q_song = song.clone();
+        let menu = self.playlist_menu(song, ix, cx);
         let available = self.core.availability(song) != Some(false);
         let badges: Vec<String> = song.alts.iter().filter_map(|a| self.core.by_id(&a.src)).map(|s| s.short_name()).collect();
         const G: &str = "song-row";
@@ -580,6 +601,56 @@ impl MuzicApp {
                         this.enqueue(q_song.clone(), cx)
                     })),
             )
+            .child(menu)
+    }
+
+    /// “Add to playlist” button with a menu of all playlists (and “Remove” on a playlist page).
+    fn playlist_menu(&self, song: &Song, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let app = cx.entity().downgrade();
+        let lists: Vec<(i64, String)> = self.playlists.iter().map(|p| (p.id, p.name.clone())).collect();
+        let open = match self.page {
+            Page::Playlist(id) => Some(id),
+            _ => None,
+        };
+        let song = song.clone();
+        div()
+            .id(("pl-menu", ix))
+            .invisible()
+            .group_hover("song-row", |s| s.visible())
+            // Clicks on the menu must not start the song
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(
+                Button::new(("pl-add", ix))
+                    .ghost()
+                    .xsmall()
+                    .icon(Lucide::Plus)
+                    .tooltip(t!("Add to playlist"))
+                    .dropdown_menu(move |mut menu, _, _| {
+                        if let Some(id) = open {
+                            let (app, key) = (app.clone(), song.key.clone());
+                            menu = menu
+                                .item(PopupMenuItem::new(t!("Remove from this playlist")).icon(Lucide::Trash).on_click(move |_, w, cx| {
+                                    app.update(cx, |this, cx| this.remove_from_playlist(id, &key, w, cx)).ok();
+                                }))
+                                .separator();
+                        }
+                        menu = menu.label(t!("Add to playlist"));
+                        if lists.is_empty() {
+                            let app = app.clone();
+                            menu = menu.item(PopupMenuItem::new(t!("New playlist …")).icon(Lucide::Plus).on_click(move |_, _, cx| {
+                                app.update(cx, |this, cx| this.navigate(Page::Playlists, cx)).ok();
+                            }));
+                        }
+                        for (id, name) in lists.iter().filter(|(id, _)| Some(*id) != open) {
+                            let (app, song, id) = (app.clone(), song.clone(), *id);
+                            menu = menu.item(PopupMenuItem::new(name.clone()).icon(Lucide::ListMusic).on_click(move |_, w, cx| {
+                                app.update(cx, |this, cx| this.add_to_playlist(id, &song, w, cx)).ok();
+                            }));
+                        }
+                        menu
+                    }),
+            )
+            .into_any_element()
     }
 
     fn render_cards(&self, items: &[Item], key: (&'static str, usize), cx: &mut Context<Self>) -> AnyElement {
@@ -744,6 +815,175 @@ impl MuzicApp {
                     .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx)))),
             )
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
+            .into_any_element()
+    }
+
+    fn render_playlists(&self, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let mut grid = div().flex().flex_wrap().gap_2().mx(px(-8.));
+        for (ix, p) in self.playlists.iter().enumerate() {
+            let id = p.id;
+            grid = grid.child(
+                v_flex()
+                    .id(("pl", ix))
+                    .w(px(188.))
+                    .gap_2()
+                    .p_2()
+                    .rounded(px(12.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Playlist(id), cx)))
+                    .child(playlist_cover(p.thumb.as_deref(), 172., cx))
+                    .child(
+                        v_flex()
+                            .gap_0p5()
+                            .child(div().truncate().font_semibold().child(p.name.clone()))
+                            .child(div().truncate().text_sm().text_color(MUTED).child(t!("{} songs", p.count))),
+                    ),
+            );
+        }
+        v_flex()
+            .gap_8()
+            .child(page_title(t!("Playlists")))
+            .child(
+                // One below the other: the long hint must not squeeze the name field
+                v_flex()
+                    .gap_6()
+                    .max_w(px(760.))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(div().font_semibold().child(t!("New playlist")))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(div().flex_1().child(Input::new(&self.new_playlist)))
+                                    .child(Button::new("pl-create").primary().icon(Lucide::Plus).label(t!("Create")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.create_playlist(w, cx)))),
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(div().font_semibold().child(t!("Import from Spotify")))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(div().flex_1().child(Input::new(&self.import_url)))
+                                    .child(
+                                        Button::new("pl-import")
+                                            .icon(Lucide::Download)
+                                            .label(t!("Import"))
+                                            .loading(self.importing)
+                                            .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.import_spotify(w, cx))),
+                                    ),
+                            )
+                            .child(div().text_xs().text_color(muted).child(t!(
+                                "Paste a playlist link (up to 100 songs) or, for long playlists, all songs copied in the Spotify app (Ctrl+A, Ctrl+C). The name comes from “New playlist”. Muzic only takes title, artist and length and finds the songs in your sources. Not affiliated with Spotify."
+                            ))),
+                    ),
+            )
+            .child(if self.playlists.is_empty() {
+                self.render_empty(t!("No playlists yet"), t!("Create one above or import a playlist from Spotify."), cx)
+            } else {
+                grid.into_any_element()
+            })
+            .into_any_element()
+    }
+
+    fn render_playlist(&self, id: i64, cx: &mut Context<Self>) -> AnyElement {
+        let Some(p) = self.playlists.iter().find(|p| p.id == id) else {
+            return self.render_empty(t!("That didn't work"), t!("This playlist no longer exists."), cx);
+        };
+        let songs = &self.playlist_songs;
+        // Search and order only change the view; “Play” plays what is shown
+        let q = muzic_core::matching::norm(self.pl_filter.read(cx).value().as_ref());
+        let mut shown: Vec<Song> = songs
+            .iter()
+            .filter(|s| {
+                q.is_empty() || muzic_core::matching::norm(&format!("{} {} {}", s.title, s.subtitle(), s.album.as_ref().map(|a| a.name.as_str()).unwrap_or(""))).contains(&q)
+            })
+            .cloned()
+            .collect();
+        let by = |s: &str| s.to_lowercase();
+        match self.pl_sort {
+            PlSort::Custom => {}
+            PlSort::Title => shown.sort_by_key(|s| by(&s.title)),
+            PlSort::Artist => shown.sort_by_key(|s| (by(&s.subtitle()), by(&s.title))),
+            PlSort::Length => shown.sort_by(|a, b| a.dur.unwrap_or(0.0).total_cmp(&b.dur.unwrap_or(0.0))),
+        }
+        let items: Vec<Item> = shown.iter().cloned().map(Item::Song).collect();
+        let all: Rc<Vec<Song>> = Rc::new(shown);
+        let all2 = all.clone();
+        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let origin = p.origin.clone();
+        v_flex()
+            .gap_8()
+            .child(
+                h_flex()
+                    .gap_8()
+                    .items_end()
+                    .child(playlist_cover(p.thumb.as_deref(), 200., cx))
+                    .child(
+                        v_flex()
+                            .gap_3()
+                            .min_w_0()
+                            .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Playlist")))
+                            .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).line_clamp(2).child(p.name.clone()))
+                            .child(div().text_color(MUTED).child(meta)),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .when(!all.is_empty(), |el| {
+                        el.child(
+                            Button::new("pl-play")
+                                .primary()
+                                .large()
+                                .rounded(px(999.))
+                                .icon(Lucide::Play)
+                                .label(t!("Play"))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
+                        )
+                        .child(
+                            icon_btn("pl-shuffle", Lucide::Shuffle, 44., false, "Shuffle play", cx)
+                                .bg(gpui_kit::white().opacity(0.08))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_shuffled(all2.clone(), w, cx))),
+                        )
+                    })
+                    // Attribution for imported playlists: link back to the original
+                    .when_some(origin, |el, url| {
+                        el.child(Button::new("pl-origin").ghost().icon(Lucide::ExternalLink).label(t!("Open on Spotify")).on_click(move |_, _, cx| cx.open_url(&url)))
+                    })
+                    .child(div().flex_1())
+                    .child(Button::new("pl-delete").ghost().icon(Lucide::Trash).label(t!("Delete playlist")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.delete_playlist(id, w, cx)))),
+            )
+            .when(!songs.is_empty(), |el| {
+                let mut sorts = h_flex().gap_2();
+                for (ix, (sort, label)) in [(PlSort::Custom, "Custom order"), (PlSort::Title, "Title"), (PlSort::Artist, "Artist"), (PlSort::Length, "Length")].into_iter().enumerate() {
+                    sorts = sorts.child(pill(("pl-sort", ix), tr(label).to_string(), self.pl_sort == sort, cx).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.pl_sort = sort;
+                        cx.notify();
+                    })));
+                }
+                el.child(
+                    h_flex()
+                        .gap_4()
+                        .child(div().w(px(320.)).child(Input::new(&self.pl_filter).cleanable(true).prefix(Icon::new(Lucide::Search).small().text_color(MUTED))))
+                        .child(sorts)
+                        .child(div().flex_1())
+                        .when(self.is_matching(), |el| {
+                            el.child(h_flex().gap_2().text_sm().text_color(MUTED).child(Icon::new(Lucide::LoaderCircle).small()).child(t!("Finding the songs in your sources …")))
+                        }),
+                )
+            })
+            .child(if songs.is_empty() {
+                self.render_empty(t!("Empty"), t!("Add songs with the + next to a song."), cx)
+            } else if items.is_empty() {
+                self.render_empty(t!("Nothing found"), t!("No song in this playlist matches the search."), cx)
+            } else {
+                self.render_song_list(&items, ("pl", 0), true, cx)
+            })
             .into_any_element()
     }
 

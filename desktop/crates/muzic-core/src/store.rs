@@ -1,4 +1,4 @@
-//! Local storage (SQLite): sources, settings, favorites, history, queue.
+//! Local storage (SQLite): sources, settings, favorites, history, playlists.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::Error;
-use crate::model::Song;
+use crate::model::{Playlist, Song};
 
 pub struct Store {
     conn: Mutex<Connection>,
@@ -34,6 +34,20 @@ CREATE TABLE IF NOT EXISTS history (
     played_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS history_played ON history(played_at DESC);
+CREATE TABLE IF NOT EXISTS playlists (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    origin     TEXT,
+    thumb      TEXT,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS playlist_songs (
+    playlist INTEGER NOT NULL,
+    pos      INTEGER NOT NULL,
+    key      TEXT NOT NULL,
+    song     TEXT NOT NULL,
+    PRIMARY KEY (playlist, key)
+);
 ";
 
 /// Maximum number of entries the history keeps.
@@ -159,6 +173,82 @@ impl Store {
         self.conn().execute("DELETE FROM history", [])?;
         Ok(())
     }
+
+    // ---------- Playlists ----------
+
+    /// `origin`: link of the imported playlist, if any.
+    pub fn create_playlist(&self, name: &str, origin: Option<&str>, thumb: Option<&str>) -> Result<i64, Error> {
+        let conn = self.conn();
+        conn.execute(
+            "INSERT INTO playlists(name, origin, thumb, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![name, origin, thumb, now()],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// Newest first.
+    pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        let conn = self.conn();
+        let mut st = conn.prepare(
+            "SELECT p.id, p.name, p.origin, p.thumb, (SELECT COUNT(*) FROM playlist_songs s WHERE s.playlist = p.id)
+             FROM playlists p ORDER BY p.created_at DESC, p.id DESC",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(Playlist { id: r.get(0)?, name: r.get(1)?, origin: r.get(2)?, thumb: r.get(3)?, count: r.get::<_, i64>(4)? as usize })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn playlist_songs(&self, id: i64) -> Result<Vec<Song>, Error> {
+        let conn = self.conn();
+        let mut st = conn.prepare("SELECT song FROM playlist_songs WHERE playlist = ?1 ORDER BY pos")?;
+        let rows = st.query_map([id], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|s| serde_json::from_str(&s).ok()).collect())
+    }
+
+    /// Appends the songs; songs already in the playlist are skipped. Returns how many were added.
+    pub fn add_to_playlist(&self, id: i64, songs: &[Song]) -> Result<usize, Error> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut pos: i64 = tx.query_row("SELECT COALESCE(MAX(pos), -1) FROM playlist_songs WHERE playlist = ?1", [id], |r| r.get(0))?;
+        let mut added = 0;
+        for song in songs {
+            let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
+            pos += 1;
+            added += tx.execute(
+                "INSERT OR IGNORE INTO playlist_songs(playlist, pos, key, song) VALUES (?1, ?2, ?3, ?4)",
+                params![id, pos, song.key, json],
+            )?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    /// Saves new data (locations, cover) of songs already in the playlist.
+    pub fn update_playlist_songs(&self, id: i64, songs: &[Song]) -> Result<(), Error> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        for song in songs {
+            let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
+            tx.execute("UPDATE playlist_songs SET song = ?3 WHERE playlist = ?1 AND key = ?2", params![id, song.key, json])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn remove_from_playlist(&self, id: i64, key: &str) -> Result<(), Error> {
+        self.conn().execute("DELETE FROM playlist_songs WHERE playlist = ?1 AND key = ?2", params![id, key])?;
+        Ok(())
+    }
+
+    pub fn delete_playlist(&self, id: i64) -> Result<(), Error> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM playlist_songs WHERE playlist = ?1", [id])?;
+        tx.execute("DELETE FROM playlists WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -202,5 +292,25 @@ mod tests {
         }
         let keys: Vec<String> = s.history(10).unwrap().into_iter().map(|(x, _)| x.key).collect();
         assert_eq!(keys, ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn playlists_keep_order_and_skip_duplicates() {
+        let s = Store::open_in_memory().unwrap();
+        let id = s.create_playlist("Mix", Some("https://open.spotify.com/playlist/x"), None).unwrap();
+        assert_eq!(s.add_to_playlist(id, &[song("a"), song("b"), song("a")]).unwrap(), 2);
+        assert_eq!(s.add_to_playlist(id, &[song("c"), song("b")]).unwrap(), 1);
+        let keys: Vec<String> = s.playlist_songs(id).unwrap().into_iter().map(|x| x.key).collect();
+        assert_eq!(keys, ["a", "b", "c"]);
+        let all = s.playlists().unwrap();
+        assert_eq!((all.len(), all[0].count, all[0].origin.as_deref()), (1, 3, Some("https://open.spotify.com/playlist/x")));
+        let mut b = song("b");
+        b.thumb = Some("cover".into());
+        s.update_playlist_songs(id, &[b]).unwrap();
+        assert_eq!(s.playlist_songs(id).unwrap()[1].thumb.as_deref(), Some("cover"));
+        s.remove_from_playlist(id, "b").unwrap();
+        assert_eq!(s.playlist_songs(id).unwrap().len(), 2);
+        s.delete_playlist(id).unwrap();
+        assert!(s.playlists().unwrap().is_empty() && s.playlist_songs(id).unwrap().is_empty());
     }
 }

@@ -7,7 +7,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
-use muzic_core::{BrowsePage, Item, Muzic, Ref, Section, Song, SourceConfig};
+use muzic_core::{BrowsePage, Item, Muzic, Playlist, Ref, Section, Song, SourceConfig};
 use muzic_player::{Event as PlayerEvent, Player};
 
 use crate::rt::run;
@@ -21,9 +21,21 @@ pub enum Page {
     Search(String),
     Browse(Ref),
     Library(LibraryTab),
+    Playlists,
+    Playlist(i64),
     Sources,
     MySource,
     About,
+}
+
+/// Order of the songs on a playlist page (the stored order stays).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlSort {
+    #[default]
+    Custom,
+    Title,
+    Artist,
+    Length,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +92,17 @@ pub struct MuzicApp {
     pub browse: Load<BrowsePage>,
     pub favorites: Vec<Song>,
     pub history: Vec<Song>,
+    pub playlists: Vec<Playlist>,
+    /// Songs of the open playlist page
+    pub playlist_songs: Vec<Song>,
+    pub new_playlist: Entity<InputState>,
+    pub import_url: Entity<InputState>,
+    pub importing: bool,
+    /// Search field and order on the playlist page
+    pub pl_filter: Entity<InputState>,
+    pub pl_sort: PlSort,
+    /// Playlist whose songs are being looked up in the sources
+    matching: Option<i64>,
 
     pub search: Entity<InputState>,
     pub add_url: Entity<InputState>,
@@ -117,6 +140,9 @@ impl MuzicApp {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search songs, albums, artists")));
         let add_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org")));
         let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password (if needed)")).masked(true));
+        let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
+        let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Spotify playlist link or copied songs")));
+        let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
         let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
         let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
@@ -133,6 +159,21 @@ impl MuzicApp {
         subs.push(cx.subscribe_in(&add_url, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.add_source(window, cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&new_playlist, window, |this, _, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.create_playlist(window, cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&import_url, window, |this, _, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.import_spotify(window, cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&pl_filter, window, |_, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::Change = ev {
+                cx.notify();
             }
         }));
         subs.push(cx.subscribe_in(&seek, window, |this, _, ev: &SliderEvent, _, cx| match ev {
@@ -238,6 +279,14 @@ impl MuzicApp {
             browse: Load::Idle,
             favorites: Vec::new(),
             history: Vec::new(),
+            playlists: Vec::new(),
+            playlist_songs: Vec::new(),
+            new_playlist,
+            import_url,
+            importing: false,
+            pl_filter,
+            pl_sort: PlSort::Custom,
+            matching: None,
             search,
             add_url,
             add_pw,
@@ -389,7 +438,11 @@ impl MuzicApp {
                 })
                 .detach();
             }
-            Page::Library(_) => self.reload_library(),
+            Page::Library(_) | Page::Playlists => self.reload_library(),
+            Page::Playlist(id) => {
+                self.reload_library();
+                self.match_playlist(id, cx);
+            }
             Page::Sources | Page::MySource | Page::About => {}
         }
     }
@@ -397,6 +450,144 @@ impl MuzicApp {
     pub fn reload_library(&mut self) {
         self.favorites = self.core.store().favorites().unwrap_or_default();
         self.history = self.core.store().history(500).unwrap_or_default().into_iter().map(|(s, _)| s).collect();
+        self.playlists = self.core.store().playlists().unwrap_or_default();
+        if let Page::Playlist(id) = self.page {
+            self.playlist_songs = self.core.store().playlist_songs(id).unwrap_or_default();
+        }
+    }
+
+    // ---------- Playlists ----------
+
+    pub fn create_playlist(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.new_playlist.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        match self.core.store().create_playlist(&name, None, None) {
+            Ok(id) => {
+                self.new_playlist.update(cx, |st, cx| st.set_value("", window, cx));
+                self.navigate(Page::Playlist(id), cx);
+            }
+            Err(e) => window.push_notification(t!("Saving failed: {}", e), cx),
+        }
+    }
+
+    pub fn import_spotify(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let link = self.import_url.read(cx).value().trim().to_string();
+        if link.is_empty() || self.importing {
+            return;
+        }
+        use muzic_core::spotify;
+        // Songs copied in the Spotify app (Ctrl+A, Ctrl+C) instead of a playlist link
+        let tracks = if spotify::playlist_id(&link).is_none() { spotify::track_ids(&link) } else { Vec::new() };
+        let name = Some(self.new_playlist.read(cx).value().trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| t!("Spotify import").to_string());
+        self.importing = true;
+        cx.notify();
+        let http = self.core.http().clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let res = run(async move {
+                if tracks.is_empty() {
+                    return spotify::import_playlist(&http, &link).await.map(|p| (p, 0));
+                }
+                let (songs, failed) = spotify::import_tracks(&http, tracks).await;
+                if songs.is_empty() {
+                    return Err(muzic_core::Error::Invalid("Couldn't read the songs from Spotify".into()));
+                }
+                Ok((spotify::Imported { name, thumb: None, url: String::new(), songs, maybe_truncated: false }, failed))
+            })
+            .await;
+            this.update_in(cx, |this, window, cx| {
+                this.importing = false;
+                let store = this.core.store().clone();
+                let saved = res.and_then(|(p, failed)| {
+                    let origin = Some(p.url.as_str()).filter(|u| !u.is_empty());
+                    let id = store.create_playlist(&p.name, origin, p.thumb.as_deref())?;
+                    store.add_to_playlist(id, &p.songs)?;
+                    Ok((id, p, failed))
+                });
+                match saved {
+                    Ok((id, p, failed)) => {
+                        let mut msg = t!("Imported “{}” with {} songs", p.name, p.songs.len());
+                        if p.maybe_truncated {
+                            msg = format!("{msg}. {}", t!("Spotify only shows the first {} songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.", spotify::EMBED_LIMIT));
+                        }
+                        if failed > 0 {
+                            msg = format!("{msg}. {}", t!("{} songs couldn't be read.", failed));
+                        }
+                        this.new_playlist.update(cx, |st, cx| st.set_value("", window, cx));
+                        window.push_notification(msg, cx);
+                        this.import_url.update(cx, |st, cx| st.set_value("", window, cx));
+                        this.navigate(Page::Playlist(id), cx);
+                    }
+                    Err(e) => window.push_notification(crate::i18n::tr(&e.to_string()).to_string(), cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Looks up songs without a cover in the sources; saves where they were found and the source's cover.
+    fn match_playlist(&mut self, id: i64, cx: &mut Context<Self>) {
+        let todo: Vec<Song> = self.playlist_songs.iter().filter(|s| s.thumb.is_none()).cloned().collect();
+        if todo.is_empty() || self.matching.is_some() || self.core.active().is_empty() {
+            return;
+        }
+        self.matching = Some(id);
+        let core = self.core.clone();
+        cx.spawn(async move |this, cx| {
+            let found = run(async move {
+                let mut songs = todo;
+                core.resolve_alts(&mut songs, std::time::Duration::from_secs(60)).await;
+                let found: Vec<Song> = songs.into_iter().filter(|s| s.thumb.is_some() || !s.alts.is_empty()).collect();
+                let _ = core.store().update_playlist_songs(id, &found);
+                found
+            })
+            .await;
+            this.update(cx, |this, cx| {
+                this.matching = None;
+                if !found.is_empty() && this.page == Page::Playlist(id) {
+                    this.reload_library();
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn is_matching(&self) -> bool {
+        self.matching.is_some()
+    }
+
+    pub fn add_to_playlist(&mut self, id: i64, song: &Song, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.playlists.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_default();
+        match self.core.store().add_to_playlist(id, std::slice::from_ref(song)) {
+            Ok(0) => window.push_notification(t!("Already in “{}”", name), cx),
+            Ok(_) => window.push_notification(t!("Added to “{}”", name), cx),
+            Err(e) => window.push_notification(t!("Saving failed: {}", e), cx),
+        }
+        self.reload_library();
+        cx.notify();
+    }
+
+    pub fn remove_from_playlist(&mut self, id: i64, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.store().remove_from_playlist(id, key) {
+            window.push_notification(t!("Saving failed: {}", e), cx);
+        }
+        self.reload_library();
+        cx.notify();
+    }
+
+    pub fn delete_playlist(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.store().delete_playlist(id) {
+            window.push_notification(t!("Saving failed: {}", e), cx);
+            return;
+        }
+        self.navigate(Page::Playlists, cx);
+        // Don't come back to the deleted page
+        self.back.retain(|p| *p != Page::Playlist(id));
     }
 
     // ---------- Favorites ----------
@@ -411,7 +602,7 @@ impl MuzicApp {
         if let Err(e) = res {
             window.push_notification(t!("Saving failed: {}", e), cx);
         }
-        if matches!(self.page, Page::Library(_)) {
+        if matches!(self.page, Page::Library(_) | Page::Playlist(_)) {
             self.reload_library();
         }
         cx.notify();
@@ -485,6 +676,9 @@ impl MuzicApp {
                     && let Some(q) = this.pl.queue.get_mut(i)
                 {
                     q.alts = song.alts.clone();
+                    if q.thumb.is_none() {
+                        q.thumb = song.thumb.clone();
+                    }
                 }
                 match r {
                     Ok(stream) => {
@@ -754,7 +948,7 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)"))] {
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {
