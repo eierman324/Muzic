@@ -953,13 +953,15 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
         axum::serve(listener, app).await
     }
 
-    /// Standalone start: `PORT` (default `manifest::PORT`) and all variables from the environment.
+    /// Standalone start: `PORT` (default `manifest::PORT`), `HOST` (default all interfaces; the desktop
+    /// app sets 127.0.0.1) and all variables from the environment.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn run() {
         let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(manifest::PORT);
+        let host = std::env::var("HOST").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "0.0.0.0".into());
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
         rt.block_on(async move {
-            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.expect("bind port");
+            let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await.expect("bind port");
             eprintln!("Muzic source \"{}\" listening on port {port}", manifest::NAME);
             serve(listener, Env::from_process()).await.expect("server");
         });

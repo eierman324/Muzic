@@ -1,0 +1,111 @@
+name: Source releases
+
+# One GitHub release per source and version: tag <id>-v<version from its Cargo.toml>, with the
+# standalone executable for Windows, macOS and Linux on x86_64 and aarch64. A source is released
+# when its tag does not exist yet, so bumping `version` in sources/<id>/Cargo.toml publishes it.
+# The desktop app downloads the executable for its system from the newest release of a source.
+
+on:
+  push:
+    branches: [main]
+    paths: ["sources/**", ".github/workflows/source-releases.yml"]
+  # Pull requests only build (so a version bump is checked before the merge), releases come from main only
+  pull_request:
+    paths: ["sources/**", ".github/workflows/source-releases.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sources: ${{ steps.plan.outputs.sources }}
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new='[]'
+          for id in $(jq -r '.[].id' sources/sources.json); do
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' "sources/$id/Cargo.toml" | head -1)
+            tag="$id-v$version"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag exists"
+            else
+              echo "$tag is new"
+              new=$(jq -c --arg id "$id" --arg v "$version" --arg tag "$tag" '. + [{id: $id, version: $v, tag: $tag}]' <<<"$new")
+            fi
+          done
+          targets='[
+            {"os": "ubuntu-22.04",     "target": "x86_64-unknown-linux-gnu",  "name": "linux-x86_64"},
+            {"os": "ubuntu-22.04-arm", "target": "aarch64-unknown-linux-gnu", "name": "linux-aarch64"},
+            {"os": "windows-latest",   "target": "x86_64-pc-windows-msvc",    "name": "windows-x86_64"},
+            {"os": "windows-11-arm",   "target": "aarch64-pc-windows-msvc",   "name": "windows-aarch64"},
+            {"os": "macos-latest",     "target": "x86_64-apple-darwin",       "name": "macos-x86_64"},
+            {"os": "macos-latest",     "target": "aarch64-apple-darwin",      "name": "macos-aarch64"}
+          ]'
+          echo "sources=$new" >> "$GITHUB_OUTPUT"
+          echo "builds=$(jq -c --argjson t "$targets" '[.[] as $s | $t[] | . + {id: $s.id}]' <<<"$new")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.sources != '[]'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: sources/${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked --bin muzic-${{ matrix.id }} --target ${{ matrix.target }}
+      - name: Name the executable muzic-<id>-<os>-<arch>
+        run: |
+          ext=""; [[ "${{ matrix.target }}" == *windows* ]] && ext=".exe"
+          mkdir -p ../../dist
+          cp "target/${{ matrix.target }}/release/muzic-${{ matrix.id }}$ext" "../../dist/muzic-${{ matrix.id }}-${{ matrix.name }}$ext"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.id }}-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [plan, build]
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.sources != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.sources) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.id }}-*
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The source's entry from sources.json (name, description, folder …) for the desktop app
+          jq --arg id "${{ matrix.id }}" '.[] | select(.id == $id) | . + {version: "${{ matrix.version }}"}' sources/sources.json > dist/source.json
+          cd dist && sha256sum * > SHA256SUMS && cd ..
+          name=$(jq -r .name dist/source.json)
+          # --latest=false: the "Latest" badge stays with the desktop app
+          gh release create "${{ matrix.tag }}" dist/* --target "$GITHUB_SHA" --latest=false \
+            --title "$name ${{ matrix.version }}" \
+            --notes "Source \`${{ matrix.id }}\` ${{ matrix.version }}, standalone executable for Windows, macOS and Linux (x86_64 and aarch64). See [sources/${{ matrix.id }}](https://github.com/${{ github.repository }}/tree/${{ matrix.tag }}/sources/${{ matrix.id }})."

@@ -73,6 +73,10 @@ curl -s -X POST $Q/stream/<id-aus-der-suche>
 curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-aus-stream>"   # erwartet 206
 ```
 
+## Releases
+
+Jede Quelle gibt es auch als eigenständiges Programm, ein GitHub-Release pro Quelle und Version (Tag `<id>-v<version>`), für Windows, macOS und Linux auf x86_64 und aarch64 ([Workflow](../.github/workflows/source-releases.yml)). Für eine neue Version `version` in der `Cargo.toml` der Quelle erhöhen; nach dem Merge wird das Release automatisch gebaut. Das Programm startet die Quelle auf `PORT` (und `HOST`, Standard: alle Schnittstellen) und liest alle Einstellungen aus der Umgebung.
+
 ## Passwort
 
 Soll nicht jeder deine Quelle nutzen, setze ein Passwort (`"auth": "password"` im Manifest). Der Player schickt es dann als `Authorization: Bearer …`. Die Audio-Links müssen dabei signiert und kurzlebig sein, weil ein `<audio>`-Element keine Header senden kann. Alle Quellen hier können das (`SOURCE_PASSWORD`).
