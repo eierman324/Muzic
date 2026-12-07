@@ -113,6 +113,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # No checkout here: there is no desktop/ folder
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/download-artifact@v4
         with:

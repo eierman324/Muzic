@@ -45,8 +45,8 @@ binaries = [{ path = "muzic", main = true }]
 binariesDir = "../../target/release"
 icons = ["../../assets/icon-32.png", "../../assets/icon-128.png", "../../assets/icon-256.png", "../../assets/icon-512.png"]
 # vendor/: libmpv (Windows), cloudflared, deno, yt-dlp (+ plugin), bgutil server.
-# The repo sources are compiled into the app as Rust crates.
-resources = ["../../vendor/*"]
+# A directory (not a glob) so the folders in vendor/ are copied too
+resources = [{ src = "../../vendor", target = "." }]
 licenseFile = "../../../LICENSE"
 
 [package.metadata.packager.deb]
