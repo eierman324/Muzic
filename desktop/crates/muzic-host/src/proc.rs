@@ -1,4 +1,4 @@
-//! Child processes (Deno, cloudflared …) must not outlive the app, not even
+//! Child processes (sources, cloudflared …) must not outlive the app, not even
 //! after a crash. On Windows they are therefore attached to a job object
 //! that kills all members when the process ends. On macOS/Linux
 //! `kill_on_drop` is enough for a normal exit.

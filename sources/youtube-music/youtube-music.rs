@@ -6,6 +6,8 @@
 //!
 //! Settings: YTDLP (yt-dlp binary, default from PATH), BGUTIL_URL (default http://bgutil:4416),
 //! AUDIO_FORMAT (yt-dlp format, default AAC itag 140), PORT (default 8080) and the shared ones.
+//! DATA_DIR (set by the desktop app): without YTDLP, the source downloads Deno, yt-dlp and the bgutil
+//! server into this folder on first use and runs the server itself.
 //! Using YouTube content through third-party clients violates YouTube's terms. Run it at your own risk.
 
 // ==== 1. MANIFEST ====
@@ -22,7 +24,7 @@ pub mod manifest {
     /// Whether this source serves files from a folder the operator picks. It reads the folder from `FOLDER`.
     pub const FOLDER: bool = false;
     /// Environment variables this source reads in addition to the shared ones.
-    pub const VARS: &[&str] = &["YTDLP", "BGUTIL_URL", "AUDIO_FORMAT", "PATH"];
+    pub const VARS: &[&str] = &["YTDLP", "BGUTIL_URL", "AUDIO_FORMAT", "PATH", "DATA_DIR"];
     /// Default port when started on its own.
     pub const PORT: u16 = 8080;
 }
@@ -803,6 +805,8 @@ pub mod catalog {
             path: Option<String>,
             bgutil: String,
             format: String,
+            /// Set up own helper programs here (see `tools`).
+            data: Option<String>,
         }
 
         impl Config {
@@ -813,7 +817,15 @@ pub mod catalog {
                     bgutil: cx.var("BGUTIL_URL").unwrap_or("http://bgutil:4416").to_string(),
                     // AAC (itag 140) first: plays in all browsers incl. Safari/iOS
                     format: cx.var("AUDIO_FORMAT").unwrap_or("140/bestaudio[ext=m4a]/bestaudio").to_string(),
+                    data: cx.var("DATA_DIR").filter(|_| cx.var("YTDLP").is_none()).map(str::to_string),
                 }
+            }
+
+            /// With `data`: the own helper programs (set up and started on first use).
+            async fn resolved(&self) -> Result<Config> {
+                let Some(data) = &self.data else { return Ok(self.clone()) };
+                let t = super::tools::get(data, self.path.as_deref()).await?;
+                Ok(Config { bin: t.yt_dlp, path: Some(t.path), bgutil: t.bgutil, format: self.format.clone(), data: None })
             }
         }
 
@@ -846,6 +858,7 @@ pub mod catalog {
         }
 
         async fn run(config: &Config, args: &[&str]) -> Result<String> {
+            let config = &config.resolved().await?;
             let mut cmd = tokio::process::Command::new(&config.bin);
             cmd.args(args).stdin(std::process::Stdio::null()).kill_on_drop(true);
             if let Some(p) = &config.path {
@@ -870,6 +883,7 @@ pub mod catalog {
         }
 
         async fn fetch_source(config: &Config, video_id: &str) -> Result<Source> {
+            let config = &config.resolved().await?;
             let pot = format!("youtubepot-bgutilhttp:base_url={}", config.bgutil);
             let url = format!("https://music.youtube.com/watch?v={video_id}");
             let out = run(config, &["--no-playlist", "--no-warnings", "--no-progress", "-f", &config.format, "--extractor-args", &pot, "-j", &url]).await?;
@@ -920,6 +934,170 @@ pub mod catalog {
 
         pub async fn version(config: &Config) -> Option<String> {
             run(config, &["--version"]).await.ok().map(|v| v.trim().to_string())
+        }
+    }
+
+    // ---------- Own helper programs (desktop app) ----------
+
+    mod tools {
+        use crate::shared::*;
+        use std::path::{Path, PathBuf};
+        use std::time::Duration;
+
+        // Pinned, so every install gets the same, tested set
+        const DENO: &str = "v2.9.8";
+        const YT_DLP: &str = "2026.11.23";
+        const BGUTIL: &str = "2.0.2";
+
+        #[derive(Clone)]
+        pub struct Tools {
+            pub yt_dlp: String,
+            /// PATH with Deno first: yt-dlp needs it for YouTube's JS challenges.
+            pub path: String,
+            pub bgutil: String,
+        }
+
+        /// The running bgutil server and how to reach it.
+        static STATE: tokio::sync::Mutex<Option<(Tools, tokio::process::Child)>> = tokio::sync::Mutex::const_new(None);
+
+        fn err(e: impl std::fmt::Display) -> Error {
+            Error::upstream(format!("YouTube Music helpers: {e}"))
+        }
+
+        fn exe(name: &str) -> String {
+            if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
+        }
+
+        /// Deno build target and yt-dlp asset for this system.
+        fn assets() -> Result<(&'static str, &'static str)> {
+            Ok(match (std::env::consts::OS, std::env::consts::ARCH) {
+                ("windows", "x86_64") => ("x86_64-pc-windows-msvc", "yt-dlp.exe"),
+                ("windows", "aarch64") => ("aarch64-pc-windows-msvc", "yt-dlp_arm64.exe"),
+                ("macos", "x86_64") => ("x86_64-apple-darwin", "yt-dlp_macos"),
+                ("macos", "aarch64") => ("aarch64-apple-darwin", "yt-dlp_macos"),
+                ("linux", "x86_64") => ("x86_64-unknown-linux-gnu", "yt-dlp_linux"),
+                ("linux", "aarch64") => ("aarch64-unknown-linux-gnu", "yt-dlp_linux_aarch64"),
+                (os, arch) => return Err(err(format!("{os}-{arch} is not supported"))),
+            })
+        }
+
+        /// Ready helper programs; downloads them on first use (takes a minute) and starts the bgutil server.
+        pub async fn get(data: &str, path: Option<&str>) -> Result<Tools> {
+            let mut state = STATE.lock().await;
+            if let Some((t, child)) = state.as_mut()
+                && matches!(child.try_wait(), Ok(None))
+            {
+                return Ok(t.clone());
+            }
+            let base = Path::new(data).join("tools");
+            let version = format!("deno-{DENO}_yt-dlp-{YT_DLP}_bgutil-{BGUTIL}");
+            let root = base.join(&version);
+            if !root.is_dir() {
+                // Built next to it and renamed when complete, so a broken setup never looks ready
+                let part = base.join(format!("{version}.part"));
+                let _ = std::fs::remove_dir_all(&part);
+                install(&part).await?;
+                std::fs::rename(&part, &root).map_err(err)?;
+                for old in std::fs::read_dir(&base).into_iter().flatten().flatten().filter(|e| e.file_name() != version.as_str()) {
+                    let _ = std::fs::remove_dir_all(old.path());
+                }
+            }
+            let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(err)?.port();
+            let mut cmd = tokio::process::Command::new(root.join(exe("deno")));
+            cmd.current_dir(root.join("bgutil"))
+                .args(["run", "--allow-env", "--allow-net", "--allow-ffi=.", "--allow-read=.", "muzic-run.ts", "--host", "127.0.0.1", "--port", &port.to_string()])
+                .env("DENO_NO_UPDATE_CHECK", "1")
+                .env("NO_COLOR", "1")
+                // The server quits when this pipe closes, so it never outlives the source
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .kill_on_drop(true);
+            #[cfg(windows)]
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let mut child = cmd.spawn().map_err(err)?;
+            let ready = async {
+                while tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            };
+            if tokio::time::timeout(Duration::from_secs(60), ready).await.is_err() || !matches!(child.try_wait(), Ok(None)) {
+                return Err(err("the PO token server did not start"));
+            }
+            let mut dirs = vec![root.clone()];
+            dirs.extend(std::env::split_paths(&path.map(str::to_string).or_else(|| std::env::var("PATH").ok()).unwrap_or_default()));
+            let t = Tools {
+                yt_dlp: root.join(exe("yt-dlp")).to_string_lossy().into_owned(),
+                path: std::env::join_paths(dirs).map_err(err)?.to_string_lossy().into_owned(),
+                bgutil: format!("http://127.0.0.1:{port}"),
+            };
+            *state = Some((t.clone(), child));
+            Ok(t)
+        }
+
+        async fn download(url: &str) -> Result<Vec<u8>> {
+            let r = reqwest::get(url).await.and_then(|r| r.error_for_status()).map_err(err)?;
+            Ok(r.bytes().await.map_err(err)?.to_vec())
+        }
+
+        fn executable(p: &Path) -> Result<()> {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).map_err(err)?;
+            }
+            let _ = p;
+            Ok(())
+        }
+
+        /// Unpacks the files under `prefix` in the zip into `to` (without the prefix).
+        pub(super) fn unzip(bytes: Vec<u8>, prefix: &str, to: &Path) -> Result<()> {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(err)?;
+            for i in 0..zip.len() {
+                let mut f = zip.by_index(i).map_err(err)?;
+                let Some(rel) = f.enclosed_name().and_then(|p| p.strip_prefix(prefix).ok().map(PathBuf::from)) else { continue };
+                let out = to.join(rel);
+                if f.is_dir() {
+                    std::fs::create_dir_all(&out).map_err(err)?;
+                } else {
+                    std::fs::create_dir_all(out.parent().unwrap_or(to)).map_err(err)?;
+                    std::io::copy(&mut f, &mut std::fs::File::create(&out).map_err(err)?).map_err(err)?;
+                }
+            }
+            Ok(())
+        }
+
+        async fn install(root: &Path) -> Result<()> {
+            let (deno_target, yt_dlp_asset) = assets()?;
+            std::fs::create_dir_all(root).map_err(err)?;
+            let deno = root.join(exe("deno"));
+            unzip(download(&format!("https://github.com/denoland/deno/releases/download/{DENO}/deno-{deno_target}.zip")).await?, "", root)?;
+            executable(&deno)?;
+
+            let yt_dlp = root.join(exe("yt-dlp"));
+            std::fs::write(&yt_dlp, download(&format!("https://github.com/yt-dlp/yt-dlp/releases/download/{YT_DLP}/{yt_dlp_asset}")).await?).map_err(err)?;
+            executable(&yt_dlp)?;
+
+            // yt-dlp finds plugins in `yt-dlp-plugins/` next to its executable
+            let plugins = root.join("yt-dlp-plugins");
+            std::fs::create_dir_all(&plugins).map_err(err)?;
+            let plugin = download(&format!("https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/download/{BGUTIL}/bgutil-ytdlp-pot-provider.zip")).await?;
+            std::fs::write(plugins.join("bgutil-ytdlp-pot-provider.zip"), plugin).map_err(err)?;
+
+            // The PO token server: `server/` of the source archive, with its npm packages
+            let bgutil = root.join("bgutil");
+            let src = download(&format!("https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{BGUTIL}.zip")).await?;
+            unzip(src, &format!("bgutil-ytdlp-pot-provider-{BGUTIL}/server"), &bgutil)?;
+            std::fs::write(bgutil.join("muzic-run.ts"), "// Quit when the source's pipe closes\n(async () => { for await (const _ of Deno.stdin.readable) {} Deno.exit(0); })();\nawait import(\"./src/main.ts\");\n").map_err(err)?;
+            let mut cmd = tokio::process::Command::new(&deno);
+            cmd.current_dir(&bgutil).args(["install", "--allow-scripts=npm:canvas", "--frozen"]).env("DENO_NO_UPDATE_CHECK", "1").env("NO_COLOR", "1").stdin(std::process::Stdio::null());
+            #[cfg(windows)]
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let out = cmd.output().await.map_err(err)?;
+            if !out.status.success() {
+                return Err(err(format!("setting up the PO token server failed: {}", String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or(""))));
+            }
+            Ok(())
         }
     }
 
@@ -1041,6 +1219,25 @@ pub mod catalog {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn unzip_strips_prefix_and_skips_others() {
+            let mut buf = std::io::Cursor::new(Vec::new());
+            {
+                let mut w = zip::ZipWriter::new(&mut buf);
+                let o = zip::write::SimpleFileOptions::default();
+                w.start_file("pkg-1/server/src/main.ts", o).unwrap();
+                std::io::Write::write_all(&mut w, b"x").unwrap();
+                w.start_file("pkg-1/README.md", o).unwrap();
+                w.finish().unwrap();
+            }
+            let dir = std::env::temp_dir().join(format!("muzic-unzip-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            tools::unzip(buf.into_inner(), "pkg-1/server", &dir).unwrap();
+            assert!(dir.join("src/main.ts").is_file());
+            assert!(!dir.join("README.md").exists() && !dir.join("pkg-1").exists());
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
 
         /// Prints the search result for recorded InnerTube answers in $YTM_REPLAY/{search,songs,videos}.json.
         #[test]
