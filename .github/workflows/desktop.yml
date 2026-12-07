@@ -87,6 +87,16 @@ jobs:
         if: (startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch') && runner.os != 'Windows'
         run: bash scripts/fetch-vendor.sh
 
+      # cargo-packager saves AppRun as 0764, appimagetool needs 0755: provide it first
+      - name: AppImage permissions
+        if: (startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        run: |
+          dir=~/.cache/.cargo-packager/AppImage
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/AppRun-$(uname -m)" "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$(uname -m)"
+          chmod 755 "$dir/AppRun-$(uname -m)"
+          chmod -R a+rX vendor
+
       - name: Build installers
         if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
         run: |
@@ -113,6 +123,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # No checkout here: there is no desktop/ folder
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/download-artifact@v4
         with:
