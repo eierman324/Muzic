@@ -75,7 +75,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-aus-stream
 
 ## Releases
 
-Jede Quelle gibt es auch als eigenständiges Programm, ein GitHub-Release pro Quelle und Version (Tag `<id>-v<version>`), für Windows, macOS und Linux auf x86_64 und aarch64 ([Workflow](../.github/workflows/source-releases.yml)). Für eine neue Version `version` in der `Cargo.toml` der Quelle erhöhen; nach dem Merge wird das Release automatisch gebaut. Das Programm startet die Quelle auf `PORT` und liest alle Einstellungen aus der Umgebung.
+Jede Quelle gibt es auch als eigenständiges Programm, ein GitHub-Release pro Quelle und Version (Tag `<id>-v<version>`), für Windows, macOS und Linux auf x86_64 und aarch64 ([Workflow](../.github/workflows/source-releases.yml)). Für eine neue Version `version` in der `Cargo.toml` der Quelle erhöhen; nach dem Merge wird das Release automatisch gebaut. Das Programm startet die Quelle auf `PORT` (und `HOST`, Standard: alle Schnittstellen) und liest alle Einstellungen aus der Umgebung.
 
 ## Passwort
 
