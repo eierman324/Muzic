@@ -73,6 +73,10 @@ curl -s -X POST $Q/stream/<id-from-search>
 curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-from-stream>"   # expects 206
 ```
 
+## Releases
+
+Every source is also released as a standalone executable, one GitHub release per source and version (tag `<id>-v<version>`), for Windows, macOS and Linux on x86_64 and aarch64 ([workflow](../.github/workflows/source-releases.yml)). To release a new version, raise `version` in the source's `Cargo.toml`; after the merge the release is built automatically. The executable starts the source on `PORT` and reads all settings from the environment.
+
 ## Password
 
 If not everyone should use your source, set a password (`"auth": "password"` in the manifest). The player then sends it as `Authorization: Bearer …`. The audio links must then be signed and short-lived, because an `<audio>` element can't send headers. All sources here support this (`SOURCE_PASSWORD`).
