@@ -125,6 +125,10 @@ pub struct MuzicApp {
     pub expanded: std::collections::HashSet<String>,
 
     pub repo: crate::repo::RepoUi,
+    /// Check for updates at start; newer version found: (version, release page)
+    pub update_check: bool,
+    pub update: Option<(String, String)>,
+    pub update_busy: bool,
 
     media: Option<muzic_os::MediaKeys>,
     _tray: Option<muzic_os::Tray>,
@@ -262,6 +266,7 @@ impl MuzicApp {
         let sources_dir = muzic_core::Store::default_dir().unwrap_or_else(std::env::temp_dir).join("sources");
         let sources_err = crate::rt::rt().block_on(muzic_host::sources::load(&sources_dir)).err().map(|e| e.to_string());
         let repo = crate::repo::RepoUi::new(&core, sources_err, window, cx);
+        let update_check = crate::update::enabled(core.store());
 
         // On quit, stop all child processes (sources, tunnels) right away
         subs.push(cx.on_app_quit(|this: &mut MuzicApp, _cx| {
@@ -303,6 +308,9 @@ impl MuzicApp {
             tints: Default::default(),
             expanded: Default::default(),
             repo,
+            update_check,
+            update: None,
+            update_busy: false,
             media,
             _tray: tray,
             _subs: subs,
@@ -311,6 +319,9 @@ impl MuzicApp {
         app.focus.focus(window, cx);
         app.load_page(cx);
         app.init_repo(window, cx);
+        if app.update_check {
+            app.check_update(false, window, cx);
+        }
         // Check source reachability in the background
         for s in app.core.all() {
             let core = app.core.clone();
@@ -955,6 +966,40 @@ impl MuzicApp {
             input.update(cx, |s, cx| s.set_placeholder(t!("Password (recommended for the tunnel)"), window, cx));
         }
         cx.notify();
+    }
+
+    // ---------- Updates ----------
+
+    pub fn set_update_check(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.update_check = on;
+        crate::update::set_enabled(self.core.store(), on);
+        cx.notify();
+    }
+
+    /// Looks for a newer version; `manual` also reports "up to date" and errors.
+    pub fn check_update(&mut self, manual: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let res = run(crate::update::newer()).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.update_busy = false;
+                match res {
+                    Ok(Some((v, url))) => {
+                        window.push_notification(t!("Muzic {} is available – see “About Muzic”", v), cx);
+                        this.update = Some((v, url));
+                    }
+                    Ok(None) if manual => window.push_notification(t!("Muzic is up to date"), cx),
+                    Err(e) if manual => window.push_notification(t!("Update check failed: {}", e), cx),
+                    _ => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 

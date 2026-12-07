@@ -618,3 +618,13 @@ body.legalpage{padding-bottom:0}
 .legal-toc a:hover{color:#fff;background:rgba(255,255,255,.05)}
 .legal-toc a.active{color:#fff;background:rgba(255,255,255,.08)}
 .legal-content{min-width:0}
+
+/* Desktop app download page */
+.dlver{color:rgba(255,255,255,.7);font-size:15px;margin-bottom:14px}
+.dlver a{text-decoration:underline}
+.dlgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.dlos h4{color:#fff;font-size:18px;font-weight:700;margin-bottom:8px}
+.dlos .cta{display:flex;width:100%;margin-top:8px;font-size:15.5px;line-height:22px}
+.dlos .cta small{margin-left:auto;opacity:.7;font-size:13px;font-weight:500}
+.dlnote{color:var(--muted);font-size:14.5px;max-width:860px;margin-top:14px}
+.dlnote code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px}

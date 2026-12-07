@@ -71,6 +71,17 @@ function langMenu(menu) {
 }
 
 const DE = {
+  // Desktop app download
+  "Desktop app": "Desktop-App",
+  "Muzic for your desktop": "Muzic für deinen Computer",
+  "The desktop app plays from the same sources as this website, natively and with little memory. It can also run sources on your own computer. Your library, playlists and settings stay on your device.":
+    "Die Desktop-App spielt aus denselben Quellen wie diese Website, nativ und mit wenig Arbeitsspeicher. Sie kann auch Quellen auf deinem eigenen Computer betreiben. Deine Mediathek, Playlists und Einstellungen bleiben auf deinem Gerät.",
+  "Beta: the installers are not signed yet, so Windows and macOS may warn before the first start. On macOS and Linux, playback uses mpv from your system (macOS: <code>brew install mpv</code>, Linux: package <code>libmpv2</code>).":
+    "Beta: Die Installer sind noch nicht signiert, daher können Windows und macOS vor dem ersten Start warnen. Unter macOS und Linux nutzt die Wiedergabe mpv aus deinem System (macOS: <code>brew install mpv</code>, Linux: Paket <code>libmpv2</code>).",
+  "Version {v}": "Version {v}",
+  "Release notes": "Versionshinweise",
+  "No desktop release yet": "Noch keine Desktop-Version veröffentlicht",
+  "Downloads on GitHub": "Downloads auf GitHub",
   // Language switch
   Language: "Sprache",
 
