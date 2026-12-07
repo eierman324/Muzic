@@ -21,6 +21,7 @@ Von Hand:
    | [`audius/`](audius/README.de.md) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
    | [`library/`](library/README.de.md) | Deine eigenen Audiodateien aus einem Ordner (Tags werden gelesen) | nur lokal | |
    | [`youtube-music/`](youtube-music/README.de.md) | YouTube Music mit Startseite, Alben, Künstlern, Radio (yt-dlp + bgutil) | nur lokal (Docker) | |
+   | [`youtube-direct/`](youtube-direct/README.de.md) | Wie youtube-music, aber Audio direkt aus der Player-API von YouTube, ohne yt-dlp (Vorgehen aus Riff) | nur lokal | |
 
 2. **Starten** (siehe README im jeweiligen Ordner)
 3. **HTTPS davor** (bei Cloudflare schon dabei) – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
