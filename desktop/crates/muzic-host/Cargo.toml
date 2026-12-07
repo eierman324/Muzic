@@ -14,6 +14,7 @@ muzic-source-audius = { path = "../../../sources/audius" }
 muzic-source-commons = { path = "../../../sources/commons" }
 muzic-source-library = { path = "../../../sources/library" }
 muzic-source-musopen = { path = "../../../sources/musopen" }
+muzic-source-youtube-direct = { path = "../../../sources/youtube-direct" }
 muzic-source-youtube-music = { path = "../../../sources/youtube-music" }
 # ==== END SOURCES ====
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "process", "sync", "time"] }

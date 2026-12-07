@@ -43,6 +43,13 @@ pub const SOURCES: &[SourceDef] = &[
         serve: |l, vars| tokio::spawn(muzic_source_musopen::serve(l, muzic_source_musopen::Env::new(vars))),
     },
     SourceDef {
+        id: "youtube-direct",
+        name: muzic_source_youtube_direct::manifest::NAME,
+        description: muzic_source_youtube_direct::manifest::DESCRIPTION,
+        folder: muzic_source_youtube_direct::manifest::FOLDER,
+        serve: |l, vars| tokio::spawn(muzic_source_youtube_direct::serve(l, muzic_source_youtube_direct::Env::new(vars))),
+    },
+    SourceDef {
         id: "youtube-music",
         name: muzic_source_youtube_music::manifest::NAME,
         description: muzic_source_youtube_music::manifest::DESCRIPTION,
