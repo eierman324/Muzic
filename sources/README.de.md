@@ -37,7 +37,7 @@ Jede Quelle ist **eine einzige Rust-Datei** (`<name>/<name>.rs`), und alle sind 
 
 Daneben liegen nur die Dateien, die die Werkzeuge verlangen: `Cargo.toml`/`Cargo.lock`, bei Cloudflare-Quellen dazu `wrangler.toml` und `package.json` (für den Deploy-Button). Jeder Ordner ist eigenständig, weil der Deploy-Button nur diesen einen Ordner kopiert. Deshalb steht der gemeinsame Teil in jeder Datei; `node sources/sync-shared.mjs` kopiert ihn (und die Abhängigkeiten in der `Cargo.toml`) aus `commons/` in alle anderen, die CI prüft das mit `--check`.
 
-Aus den Steckbriefen aller Quellen schreibt dasselbe Skript [`sources.json`](sources.json) (die Liste aller Quellen) und die Quellenliste der Desktop-App (`desktop/crates/muzic-host`). Die App bindet die Quellen als Rust-Crates ein und startet sie im eigenen Prozess. **Eine neue Quelle taucht also automatisch in der App auf**, sobald `node sources/sync-shared.mjs` gelaufen ist.
+Aus den Steckbriefen aller Quellen schreibt dasselbe Skript [`sources.json`](sources.json) (die Liste aller Quellen). Die CI baut jede dort gelistete Quelle und veröffentlicht sie (siehe [Releases](#releases)). Die Desktop-App lädt beim Start das neueste Release jeder Quelle, **eine neue Quelle oder Version taucht also nach ihrem Release in der App auf**, ohne neue App.
 
 ### Quellen mit Ordner (`FOLDER`)
 
@@ -47,7 +47,7 @@ Liefert eine Quelle Dateien aus einem Ordner aus, den der Betreiber wählt, setz
 
 1. Ordner `commons/` kopieren und Datei sowie Namen umbenennen (`commons.rs` → `meine.rs`, in `Cargo.toml`, `wrangler.toml` und `package.json`)
 2. `mod manifest` ausfüllen und `mod catalog` für deinen Katalog neu schreiben. Den `SHARED`-Teil nicht anfassen.
-3. `node sources/sync-shared.mjs` ausführen: trägt sie in `sources.json` und in die Desktop-App ein
+3. `node sources/sync-shared.mjs` ausführen: trägt sie in `sources.json` ein, damit die CI sie testet und veröffentlicht und die Desktop-App sie anbietet
 4. `cargo run` startet sie lokal unter `http://localhost:8787`, `cargo test` testet sie
 5. Läuft sie ohne Dateisystem und Unterprozesse, geht sie auch auf Cloudflare (`npm run deploy`, siehe [`commons/`](commons/README.de.md)). Sonst `CLOUDFLARE = false` setzen.
 

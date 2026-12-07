@@ -1,14 +1,13 @@
 //! Host the ready-made sources from the repo (`sources/`) with one click.
 //!
-//! Each source is a Rust crate (one file, see `sources/README.md`) compiled into
-//! the app and served in-process on a local port. The list is generated from
-//! `sources/` (see `sources.rs`), so a new source shows up here by itself. YouTube Music additionally
-//! needs yt-dlp and the bgutil PO token server (run under the bundled Deno).
+//! Each source is downloaded as an executable from its newest GitHub release (see `sources.rs`)
+//! and runs as a child process on a local port. So a new source or version shows up after an
+//! app restart, without a new app. YouTube Music additionally needs yt-dlp and the bgutil PO token
+//! server (run under the bundled Deno).
 
 use std::collections::{HashMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use tokio::task::JoinHandle;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,11 +18,11 @@ use tokio::process::{Child, Command};
 
 use crate::Error;
 
-pub use crate::sources::{SOURCES, SourceDef};
+pub use crate::sources::{SourceDef, sources};
 
 /// The source with this ID (folder name in `sources/`).
 pub fn source(id: &str) -> Option<&'static SourceDef> {
-    SOURCES.iter().find(|s| s.id == id)
+    sources().iter().find(|s| s.id == id)
 }
 
 /// Needs yt-dlp and the bgutil server.
@@ -34,7 +33,7 @@ fn needs_ytdlp(def: &SourceDef) -> bool {
 
 /// Preferred port, so the address in the app stays the same across restarts.
 fn default_port(def: &SourceDef) -> u16 {
-    39591 + SOURCES.iter().position(|s| s.id == def.id).unwrap_or(0) as u16
+    39591 + sources().iter().position(|s| s.id == def.id).unwrap_or(0) as u16
 }
 
 /// Settings at startup.
@@ -134,14 +133,6 @@ fn spawn(mut cmd: Command, log: &Log) -> Result<Child, Error> {
     Ok(child)
 }
 
-/// Listener on `want`, otherwise on a port the system picks.
-async fn listen(want: u16) -> Result<tokio::net::TcpListener, Error> {
-    match tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, want)).await {
-        Ok(l) => Ok(l),
-        Err(_) => tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(|e| Error::Server(e.to_string())),
-    }
-}
-
 /// Free port: `want` if possible, otherwise one from the system.
 fn free_port(want: u16) -> u16 {
     let bind = |p| std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, p)));
@@ -171,24 +162,24 @@ async fn wait_ready(port: u16, children: &mut [Child], log: &Log, timeout: Durat
     }
 }
 
-/// A running repo source. Dropping it stops the server and all helper processes.
+/// A running repo source. Dropping it stops the source and all helper processes.
 pub struct RepoSource {
     def: &'static SourceDef,
     port: u16,
-    server: JoinHandle<std::io::Result<()>>,
+    /// Helper processes and, last, the source itself.
     children: Vec<Child>,
     log: Log,
 }
 
 impl RepoSource {
-    /// Starts the source and waits until it accepts connections. Needs a Tokio runtime.
+    /// Downloads the source's executable if needed, starts it and waits until it accepts
+    /// connections. Needs a Tokio runtime and [`crate::sources::load`].
     pub async fn start(def: &'static SourceDef, opts: RepoOptions, rt: &Runtime) -> Result<RepoSource, Error> {
         rt.check(def).map_err(Error::Server)?;
         let log: Log = Default::default();
-        let listener = listen(default_port(def)).await?;
-        let port = listener.local_addr().map_err(|e| Error::Server(e.to_string()))?.port();
+        let port = free_port(default_port(def));
         let mut children = Vec::new();
-        let mut vars = HashMap::new();
+        let mut vars = HashMap::from([("PORT".to_string(), port.to_string()), ("HOST".to_string(), "127.0.0.1".to_string())]);
         for (k, v) in [("SOURCE_PASSWORD", &opts.password), ("SIGNING_SECRET", &opts.signing_secret)] {
             if let Some(v) = v.as_deref().filter(|v| !v.is_empty()) {
                 vars.insert(k.to_string(), v.to_string());
@@ -201,6 +192,7 @@ impl RepoSource {
                 None => return Err(Error::Folder("Please choose a folder first".into())),
             };
         }
+        let exe = crate::sources::executable(def).await?;
 
         if needs_ytdlp(def) {
             let (deno, yt_dlp, bgutil) = (rt.deno.as_ref().unwrap(), rt.yt_dlp.as_ref().unwrap(), rt.bgutil.as_ref().unwrap());
@@ -230,8 +222,11 @@ impl RepoSource {
             }
         }
 
-        let server = (def.serve)(listener, vars);
-        Ok(RepoSource { def, port, server, children, log })
+        let mut c = Command::new(exe);
+        c.envs(vars);
+        children.push(spawn(c, &log)?);
+        wait_ready(port, &mut children, &log, Duration::from_secs(30)).await?;
+        Ok(RepoSource { def, port, children, log })
     }
 
     pub fn def(&self) -> &'static SourceDef {
@@ -246,9 +241,9 @@ impl RepoSource {
         format!("http://127.0.0.1:{}/", self.port)
     }
 
-    /// Are the server and all helper processes still running?
+    /// Are the source and all helper processes still running?
     pub fn is_running(&mut self) -> bool {
-        !self.server.is_finished() && self.children.iter_mut().all(|c| matches!(c.try_wait(), Ok(None)))
+        self.children.iter_mut().all(|c| matches!(c.try_wait(), Ok(None)))
     }
 
     /// Last output lines (diagnostics).
@@ -257,7 +252,6 @@ impl RepoSource {
     }
 
     pub fn stop(&mut self) {
-        self.server.abort();
         for c in &mut self.children {
             let _ = c.start_kill();
         }
@@ -275,25 +269,13 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn folder_source_gets_its_folder() {
+    async fn folder_source_needs_its_folder() {
         let rt = Runtime { deno: None, yt_dlp: None, bgutil: None };
-        let lib = source("library").expect("sources/library");
-        assert!(lib.folder);
+        let lib: &'static SourceDef = Box::leak(Box::new(SourceDef { id: "library".into(), name: "My music".into(), description: String::new(), folder: true, version: "1.0.0".into(), exe_url: None }));
         let err = RepoSource::start(lib, RepoOptions::default(), &rt).await.err().unwrap();
         assert!(err.to_string().contains("Folder"), "{err}");
-
-        let dir = std::env::temp_dir().join(format!("muzic-host-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("Band - Song.mp3"), b"x").unwrap();
-        let opts = RepoOptions { folder: Some(dir.clone()), password: Some("pw".into()), ..Default::default() };
-        let src = RepoSource::start(lib, opts, &rt).await.unwrap();
-        let http = reqwest::Client::new();
-        let m: serde_json::Value = http.get(format!("{}muzic.json", src.local_url())).send().await.unwrap().json().await.unwrap();
-        assert_eq!(m["auth"], "password");
-        let r = http.get(format!("{}search?q=song", src.local_url())).bearer_auth("pw").send().await.unwrap();
-        let r: serde_json::Value = r.json().await.unwrap();
-        assert_eq!(r["tracks"][0]["artists"][0]["name"], "Band");
-        drop(src);
-        let _ = std::fs::remove_dir_all(&dir);
+        let opts = RepoOptions { folder: Some("/does/not/exist".into()), ..Default::default() };
+        let err = RepoSource::start(lib, opts, &rt).await.err().unwrap();
+        assert!(err.to_string().contains("not a folder"), "{err}");
     }
 }
