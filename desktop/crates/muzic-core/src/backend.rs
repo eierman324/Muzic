@@ -31,6 +31,8 @@ pub struct Backend {
     down_until: Mutex<Option<Instant>>,
     /// Song link → ISRC ("" = Deezer does not know it), kept between starts.
     isrc: Mutex<HashMap<String, String>>,
+    /// Song link → YouTube video from `/v1/youtube` ("" = none), per start only.
+    yt: Mutex<HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -149,7 +151,7 @@ impl Backend {
     pub fn new(http: reqwest::Client, store: Arc<Store>) -> Backend {
         let url = store.get(KEY_URL).unwrap_or_else(|| DEFAULT_URL.to_string());
         let isrc = store.get(KEY_ISRC).unwrap_or_default();
-        Backend { http, store, url: RwLock::new(url), down_until: Mutex::new(None), isrc: Mutex::new(isrc) }
+        Backend { http, store, url: RwLock::new(url), down_until: Mutex::new(None), isrc: Mutex::new(isrc), yt: Mutex::default() }
     }
 
     /// Address of the backend ("" = off).
@@ -288,6 +290,38 @@ impl Backend {
             }
         };
         song.isrc = Some(isrc).filter(|i| !i.is_empty());
+    }
+}
+
+impl Backend {
+    /// For a Spotify song no source found: its YouTube video (as idonthavespotify finds it),
+    /// so YouTube sources can play it. Returns whether `yt_id` was set.
+    pub async fn add_yt_id(&self, song: &mut Song) -> bool {
+        if song.yt_id.is_some() || !song.link.starts_with("https://open.spotify.com/track/") || !self.usable() {
+            return false;
+        }
+        let known = self.yt.lock().unwrap().get(&song.link).cloned();
+        let id = match known {
+            Some(i) => i,
+            None => {
+                #[derive(Deserialize)]
+                struct R {
+                    #[serde(rename = "ytId")]
+                    yt_id: String,
+                }
+                let link = url::form_urlencoded::byte_serialize(song.link.as_bytes()).collect::<String>();
+                // Not get(): a backend without this endpoint (501) or a miss must not count as down
+                let r = self.http.get(format!("{}v1/youtube?link={link}", self.url())).timeout(Duration::from_secs(15)).send().await;
+                let i = match r {
+                    Ok(r) if r.status().is_success() => r.json::<R>().await.map(|r| r.yt_id).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                self.yt.lock().unwrap().insert(song.link.clone(), i.clone());
+                i
+            }
+        };
+        song.yt_id = Some(id).filter(|i| !i.is_empty());
+        song.yt_id.is_some()
     }
 }
 

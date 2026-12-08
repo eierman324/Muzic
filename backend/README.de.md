@@ -14,7 +14,7 @@ TypeScript mit [Hono](https://hono.dev); läuft als Cloudflare Worker oder mit B
 
 Oder von Hand: `bun install` (oder `npm install`), dann `npx wrangler deploy`. Name und Kontakt-Link: `BACKEND_NAME` und `BACKEND_CONTACT` unter Settings > Variables.
 
-Konten: Beim Deploy entsteht eine D1-Datenbank (Binding `DB`). Die Anmeldecodes gehen über [Resend](https://resend.com) raus: dort die eigene Domain verifizieren, dann `npx wrangler secret put RESEND_API_KEY` und `MAIL_FROM` setzen (z. B. `noreply@example.org`). Ohne Key stehen die Codes nur im Log des Workers. Einmal am Tag (Cron-Trigger) räumt das Backend abgelaufene Codes und Sitzungen weg und löscht Konten, die zwei Jahre nicht genutzt wurden, nach einer Mail 30 Tage vorher. Als Betreiber brauchst du eine Datenschutzerklärung, die das abdeckt; [unsere](https://muzic.stream/datenschutz.html) kann als Vorlage dienen.
+Konten: Beim Deploy entsteht eine D1-Datenbank (Binding `DB`). Die Anmeldecodes gehen über [Resend](https://resend.com) raus: dort die eigene Domain verifizieren, dann `npx wrangler secret put RESEND_API_KEY` und `MAIL_FROM` setzen (z. B. `noreply@example.org`). Ohne Key stehen die Codes nur im Log des Workers. Einmal am Tag (Cron-Trigger) räumt das Backend abgelaufene Codes und Sitzungen weg und löscht Konten, die zwei Jahre nicht genutzt wurden, nach einer Mail 30 Tage vorher. Als Betreiber brauchst du eine Datenschutzerklärung, die das abdeckt; [unsere](https://muzic.stream/datenschutz.html) kann als Vorlage dienen. Songs, die keine Quelle findet: Mit `YOUTUBE_API_KEY` (ein Schlüssel für die YouTube Data API v3 aus der Google Cloud Console, `npx wrangler secret put YOUTUBE_API_KEY`) sucht das Backend ihr YouTube-Video, so wie idonthavespotify.
 
 ## Docker
 

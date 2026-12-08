@@ -161,3 +161,22 @@ export async function addIsrc(t) {
   t.isrc ||= ids[t.link] || undefined;
   return t;
 }
+
+// YouTube videos per Spotify song (`/v1/youtube`, as idonthavespotify finds them); "" = none. Per visit only.
+const ytIds = new Map();
+
+/** For a Spotify song no source found: its YouTube video, so YouTube sources can play it. */
+export async function addYtId(t) {
+  if (t.ytId || !t.link?.startsWith(SPOTIFY_URL + "track/") || !usable()) return false;
+  if (!ytIds.has(t.link))
+    ytIds.set(
+      t.link,
+      // Not get(): a backend without this endpoint (501) or a miss must not count as down
+      fetch(new URL("v1/youtube?link=" + encodeURIComponent(t.link), url()), { signal: AbortSignal.timeout(15000) })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((d) => (typeof d.ytId === "string" ? d.ytId : ""))
+        .catch(() => ""),
+    );
+  t.ytId = (await ytIds.get(t.link)) || undefined;
+  return !!t.ytId;
+}

@@ -159,10 +159,12 @@ pub struct MuzicApp {
     pub expanded: std::collections::HashSet<String>,
 
     pub repo: crate::repo::RepoUi,
-    /// Check for updates at start; newer version found: (version, release page)
+    /// Check for updates at start; newer version found
     pub update_check: bool,
-    pub update: Option<(String, String)>,
+    pub update: Option<crate::update::Update>,
     pub update_busy: bool,
+    /// Installing an update: download progress 0.0–1.0
+    pub update_progress: Option<f32>,
 
     media: Option<muzic_os::MediaKeys>,
     _tray: Option<muzic_os::Tray>,
@@ -417,6 +419,7 @@ impl MuzicApp {
             update_check,
             update: None,
             update_busy: false,
+            update_progress: None,
             media,
             _tray: tray,
             _subs: subs,
@@ -1417,15 +1420,83 @@ impl MuzicApp {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.update_busy = false;
                 match res {
-                    Ok(Some((v, url))) => {
-                        window.push_notification(t!("MuzicStream {} is available – see “About MuzicStream”", v), cx);
-                        this.update = Some((v, url));
+                    Ok(Some(u)) => {
+                        if manual {
+                            window.push_notification(t!("MuzicStream {} is available – see Settings", u.version), cx);
+                        } else {
+                            let app = cx.entity().downgrade();
+                            let v = u.version.clone();
+                            window.open_alert_dialog(cx, move |alert, _, _| {
+                                let app = app.clone();
+                                alert
+                                    .confirm()
+                                    .title(t!("Update available"))
+                                    .description(t!("MuzicStream {} is available. Install it now? MuzicStream restarts afterwards.", v))
+                                    .ok_text(t!("Update"))
+                                    .cancel_text(t!("Later"))
+                                    .on_ok(move |_, window, cx| {
+                                        app.update(cx, |this, cx| this.install_update(window, cx)).ok();
+                                        true
+                                    })
+                            });
+                        }
+                        this.update = Some(u);
                     }
                     Ok(None) if manual => window.push_notification(t!("MuzicStream is up to date"), cx),
                     Err(e) if manual => window.push_notification(t!("Update check failed: {}", e), cx),
                     _ => {}
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+impl MuzicApp {
+    /// Downloads and installs the found update, then quits: the new version starts by itself.
+    /// Without an installer for this system the release page opens instead.
+    pub fn install_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(u) = self.update.clone() else { return };
+        if self.update_progress.is_some() {
+            return;
+        }
+        if !u.installable() {
+            cx.open_url(&u.page);
+            return;
+        }
+        self.update_progress = Some(0.0);
+        cx.notify();
+        let (tx, rx) = async_channel::unbounded::<f32>();
+        cx.spawn(async move |this, cx| {
+            while let Ok(p) = rx.recv().await {
+                if this.update(cx, |this, cx| {
+                    this.update_progress = Some(p);
+                    cx.notify();
+                })
+                .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn_in(window, async move |this, cx| {
+            let res = run(async move {
+                let file = crate::update::download(&u, move |p| {
+                    let _ = tx.try_send(p);
+                })
+                .await?;
+                crate::update::install(&file)
+            })
+            .await;
+            let _ = this.update_in(cx, |this, window, cx| match res {
+                Ok(()) => cx.quit(),
+                Err(e) => {
+                    this.update_progress = None;
+                    window.push_notification(t!("Update failed: {}", e), cx);
+                    cx.notify();
+                }
             });
         })
         .detach();

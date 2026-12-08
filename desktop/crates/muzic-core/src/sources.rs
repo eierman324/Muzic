@@ -153,10 +153,11 @@ type Hit = (Alt, Option<String>);
 
 fn lookup_key(src: &str, t: &Song) -> String {
     format!(
-        "{src}|{}|{}|{}",
+        "{src}|{}|{}|{}|{}",
         bucket_key(t),
         t.dur.map(|d| d.to_string()).unwrap_or_default(),
-        t.isrc.as_deref().or(t.yt_id.as_deref()).unwrap_or("")
+        t.isrc.as_deref().unwrap_or(""),
+        t.yt_id.as_deref().unwrap_or("")
     )
 }
 
@@ -802,6 +803,11 @@ impl Muzic {
             self.backend().add_isrc(song).await;
             let t = if mode == Mode::Rank { 2500 } else { 4000 };
             self.resolve_alts(std::slice::from_mut(song), Duration::from_millis(t)).await;
+            // Found nowhere: ask again with the YouTube video idonthavespotify's way finds
+            let active = self.active();
+            if !song.alts.iter().any(|a| active.iter().any(|s| s.id == a.src)) && self.backend().add_yt_id(song).await {
+                self.resolve_alts(std::slice::from_mut(song), Duration::from_secs(8)).await;
+            }
         }
         let active = self.active();
         let mut alts: Vec<Alt> = song

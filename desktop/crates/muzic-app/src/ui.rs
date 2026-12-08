@@ -417,12 +417,26 @@ impl MuzicApp {
                     .child(div().flex_1().child(t!("Check for updates when MuzicStream starts")))
                     .child(Button::new("update-now").ghost().icon(Lucide::RefreshCw).label(t!("Check now")).loading(self.update_busy).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.check_update(true, w, cx)))),
             )
-            .when_some(self.update.clone(), |el, (v, url)| {
+            .when_some(self.update.clone(), |el, u| {
+                let page = u.page.clone();
+                let label = match self.update_progress {
+                    Some(p) => t!("Updating… {}%", (p * 100.0).round() as u32),
+                    None if u.installable() => t!("Update").to_string(),
+                    None => t!("Download").to_string(),
+                };
                 el.child(
                     h_flex()
                         .gap_3()
-                        .child(div().flex_1().child(t!("Version {} is available.", v)))
-                        .child(Button::new("update-get").primary().icon(Lucide::Download).label(t!("Download")).on_click(move |_, _, cx| cx.open_url(&url))),
+                        .child(div().flex_1().child(t!("Version {} is available.", u.version)))
+                        .child(Button::new("update-notes").ghost().icon(Lucide::ExternalLink).label(t!("What's new")).on_click(move |_, _, cx| cx.open_url(&page)))
+                        .child(
+                            Button::new("update-get")
+                                .primary()
+                                .icon(Lucide::Download)
+                                .label(label)
+                                .loading(self.update_progress.is_some())
+                                .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.install_update(w, cx))),
+                        ),
                 )
             })
             .child(section_title(t!("Library")).pt_4())

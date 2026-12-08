@@ -59,6 +59,16 @@ External IDs for a Spotify track, so the player can find the song in its sources
 
 `isrc` and `deezer` are missing when Deezer does not find the song.
 
+## `GET /v1/youtube?link=…`
+
+Only with the feature `youtube` (the operator set `YOUTUBE_API_KEY`). The YouTube video of a Spotify track, found the way [idonthavespotify](https://github.com/sjdonado/idonthavespotify) finds it: a YouTube Data API search for title and artists, best match by text similarity. Players ask only for songs none of their sources found, then run `lookup` again with `ytId`, which YouTube sources play directly.
+
+```json
+{ "ytId": "dQw4w9WgXcQ" }
+```
+
+404 when nothing similar enough was found, 501 without a key. Each search costs 100 of the key's 10,000 daily quota units, so the backend keeps hits 30 days and misses 1 day.
+
 ## Caching
 
 The backend keeps answers for all its users: search 1 hour, metadata 3 days (playlists 1 hour), resolve 7 days (without ISRC 1 hour). The answers carry a matching `Cache-Control`. Players additionally keep metadata and resolve answers per song, and resolve the next 3 songs of the queue in advance.

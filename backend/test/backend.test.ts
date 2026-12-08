@@ -6,6 +6,7 @@ import { app } from "../src/index";
 import { idOf, parseSpotify } from "../src/song";
 import { mapSearch, NotFound, parseEmbed } from "../src/spotify";
 import { generateTotp } from "../src/vendor/idhs";
+import { bestVideo, similarity } from "../src/vendor/youtube";
 
 const page = (kind: string) => `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(require(`./fixtures/embed-${kind}.json`))}</script>`;
 const realFetch = globalThis.fetch;
@@ -145,4 +146,28 @@ test("search answer (shape of a real answer, trimmed)", () => {
   ]);
   expect(r.playlists).toEqual([{ link: "https://open.spotify.com/playlist/19RcUUR4b9oxhcREqD8Xoq", title: "Rick Astley | Greatest Hits", owner: "martinalton12345", thumb: "https://i.scdn.co/image/p" }]);
   expect(r.albums).toEqual([]);
+});
+
+test("YouTube link as idonthavespotify finds it", async () => {
+  expect(similarity("healed", "sealed")).toBe(0.8);
+  const items = [
+    { id: { videoId: "aaaaaaaaaaa" }, snippet: { title: "Cooking with Rick", channelTitle: "Food" } },
+    { id: { videoId: "dQw4w9WgXcQ" }, snippet: { title: "Rick Astley - Never Gonna Give You Up (Official Video)", channelTitle: "Rick Astley" } },
+  ];
+  expect(bestVideo(items, "Never Gonna Give You Up Rick Astley")).toBe("dQw4w9WgXcQ");
+  expect(bestVideo(items.slice(0, 1), "Never Gonna Give You Up Rick Astley")).toBeNull();
+
+  // Without a key the endpoint is off
+  expect((await app.request("/v1/youtube?link=https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC")).status).toBe(501);
+  globalThis.fetch = mock(async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.startsWith("https://open.spotify.com/embed/track/")) return new Response(page("track"));
+    if (u.startsWith("https://www.googleapis.com/youtube/v3/search?")) return Response.json({ items });
+    return new Response("", { status: 500 });
+  }) as unknown as typeof fetch;
+  const env = { YOUTUBE_API_KEY: "test" };
+  expect(await (await app.request("/")).json()).toMatchObject({ features: ["search", "meta", "resolve"] });
+  expect(((await (await app.request("/", {}, env)).json()) as any).features).toContain("youtube");
+  const r = await app.request("/v1/youtube?link=https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", {}, env);
+  expect(await r.json()).toEqual({ ytId: "dQw4w9WgXcQ" });
 });

@@ -12,6 +12,7 @@ import { type Kind, parseSpotify } from "./song";
 import { cleanup } from "./cleanup";
 import { backendName, type C, database, databaseOf, type Env, mailConfig, setting } from "./env";
 import { meta, NotFound, search } from "./spotify";
+import { youtubeId } from "./vendor/youtube";
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -53,7 +54,7 @@ app.get("/", (c) =>
     muzicBackend: 1,
     name: backendName(c),
     version: pkg.version,
-    features: ["search", "meta", "resolve", ...(database(c) ? ["accounts", "sync"] : [])],
+    features: ["search", "meta", "resolve", ...(setting(c, "YOUTUBE_API_KEY") ? ["youtube"] : []), ...(database(c) ? ["accounts", "sync"] : [])],
     contact: setting(c, "BACKEND_CONTACT") ?? null,
   }),
 );
@@ -116,6 +117,23 @@ app.get("/v1/resolve", async (c) => {
   });
   c.header("Cache-Control", `public, max-age=${ids.isrc ? DAY : HOUR}`);
   return c.json(ids);
+});
+
+/** YouTube video of a Spotify song, for songs the sources don't find (as idonthavespotify finds it). */
+app.get("/v1/youtube", async (c) => {
+  const { p, error } = spotifyParam(c, "track");
+  if (error) return error;
+  const key = setting(c, "YOUTUBE_API_KEY");
+  if (!key) return c.json({ error: "no YouTube API key" }, 501);
+  // Each search costs quota: hits are kept a month, misses a day
+  const ytId = await cached(`youtube:${p.id}`, (v: string | null) => (v ? 30 * DAY : DAY), async () => {
+    const m = await metaOf("track", p.id);
+    if (m.type !== "song") throw new NotFound();
+    return youtubeId(`${m.song.title} ${m.song.artists.map((a) => a.name).join(" ")}`, key);
+  });
+  if (!ytId) return c.json({ error: "not found" }, 404);
+  c.header("Cache-Control", `public, max-age=${DAY}`);
+  return c.json({ ytId });
 });
 
 app.route("/v1", accounts);
