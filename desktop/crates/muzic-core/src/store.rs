@@ -306,9 +306,19 @@ impl Store {
                 count: r.get::<_, i64>(4)? as usize,
                 uid: r.get(5)?,
                 created_at: r.get(6)?,
+                covers: Vec::new(),
             })
         })?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        let mut list: Vec<Playlist> = rows.filter_map(|r| r.ok()).collect();
+        let mut st = conn.prepare("SELECT json_extract(song, '$.thumb') FROM playlist_songs WHERE playlist = ?1 AND json_extract(song, '$.thumb') IS NOT NULL ORDER BY pos LIMIT 40")?;
+        for p in list.iter_mut().filter(|p| p.thumb.is_none()) {
+            for t in st.query_map([p.id], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()) {
+                if p.covers.len() < 4 && !p.covers.contains(&t) {
+                    p.covers.push(t);
+                }
+            }
+        }
+        Ok(list)
     }
 
     pub fn playlist_songs(&self, id: i64) -> Result<Vec<Song>, Error> {

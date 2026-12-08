@@ -122,6 +122,12 @@ function newPlaylist(name, items = [], extra = {}) {
   return p;
 }
 const plThumb = (p) => p.thumb || p.songs.find((t) => t.thumb)?.thumb;
+/** Cover of a playlist: its own picture, else a 2×2 mosaic of the first four different song covers. */
+function plCover(p, cls = "") {
+  const thumbs = p.thumb ? [] : [...new Set(p.songs.map((t) => t.thumb).filter(Boolean))].slice(0, 4);
+  if (thumbs.length < 4) return img(plThumb(p), cls, p.name);
+  return `<div class="mosaic ${cls}" role="img" aria-label="${esc(p.name)}">${thumbs.map((t) => img(t)).join("")}</div>`;
+}
 
 // Menu "Add to playlist" next to the button that opened it
 let plPending = [];
@@ -624,7 +630,7 @@ function pageLibrary(tab = "songs") {
         ? `<div class="libgrid">${lib.playlists
             .map(
               (p) => `<div class="card sm" data-go="#/playlist/${esc(p.uid)}" tabindex="0">
-          <div class="cv">${img(plThumb(p), "", p.name)}</div>
+          <div class="cv">${plCover(p)}</div>
           <b class="ell">${esc(p.name)}</b><span class="ell">${tr("{n} songs", { n: p.songs.length })}</span></div>`,
             )
             .join("")}</div>`
@@ -658,7 +664,7 @@ function pagePlaylist(uid) {
   const sorts = { custom: tr("Own order"), title: tr("Title"), artist: tr("Artist"), dur: tr("Length") };
   view.innerHTML = `<section class="detail">
       ${thumb ? `<img class="bgimg" src="${esc(thumb)}" alt="" referrerpolicy="no-referrer">` : ""}
-      ${img(thumb, "big", p.name)}
+      ${plCover(p, "big")}
       <div class="info">
         <span class="hb">Playlist</span>
         <h1>${esc(p.name)}</h1>

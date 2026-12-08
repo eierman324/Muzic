@@ -105,9 +105,24 @@ fn icon_btn(id: impl Into<ElementId>, icon: Lucide, size: f32, active: bool, tip
 }
 
 /// Playlist cover, or a colored tile without one.
-fn playlist_cover(url: Option<&str>, size: f32, cx: &App) -> Div {
-    if url.is_some() {
-        return cover(url, size, 10., cx);
+/// Own picture, else a 2×2 mosaic of song covers, else the first song cover, else a gradient.
+fn playlist_cover(p: &muzic_core::model::Playlist, size: f32, cx: &App) -> Div {
+    if p.thumb.is_some() {
+        return cover(p.thumb.as_deref(), size, 10., cx);
+    }
+    if p.covers.len() >= 4 {
+        let half = size / 2.;
+        let tile = |u: &String| img(SharedString::from(u.clone())).size(px(half)).object_fit(ObjectFit::Cover).with_fallback(|| div().into_any_element());
+        // GPUI clips only rectangularly: round the outer corners on the images themselves
+        return v_flex()
+            .size(px(size))
+            .flex_shrink_0()
+            .bg(cx.theme().muted)
+            .child(h_flex().child(tile(&p.covers[0]).rounded_tl(px(10.))).child(tile(&p.covers[1]).rounded_tr(px(10.))))
+            .child(h_flex().child(tile(&p.covers[2]).rounded_bl(px(10.))).child(tile(&p.covers[3]).rounded_br(px(10.))));
+    }
+    if let Some(first) = p.covers.first() {
+        return cover(Some(first), size, 10., cx);
     }
     div()
         .size(px(size))
@@ -944,7 +959,7 @@ impl MuzicApp {
                     .cursor_pointer()
                     .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Playlist(id), cx)))
-                    .child(playlist_cover(p.thumb.as_deref(), 172., cx))
+                    .child(playlist_cover(p, 172., cx))
                     .child(
                         v_flex()
                             .gap_0p5()
@@ -1034,7 +1049,7 @@ impl MuzicApp {
                 h_flex()
                     .gap_8()
                     .items_end()
-                    .child(playlist_cover(p.thumb.as_deref(), 200., cx))
+                    .child(playlist_cover(p, 200., cx))
                     .child(
                         v_flex()
                             .gap_3()

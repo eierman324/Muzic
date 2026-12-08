@@ -105,6 +105,8 @@ pub struct MuzicApp {
 
     pub home: Load<Vec<Section>>,
     pub search_res: Load<Vec<Section>>,
+    /// Counts search input changes; only the last one searches.
+    search_gen: u64,
     pub browse: Load<BrowsePage>,
     pub favorites: Vec<Song>,
     /// Saved album, artist and playlist pages, newest first
@@ -189,7 +191,25 @@ impl MuzicApp {
 
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this, state, ev: &InputEvent, _window, cx| {
+            if let InputEvent::Change = ev {
+                // Results while typing, once the input rests for a moment
+                this.search_gen += 1;
+                let (ticket, q) = (this.search_gen, state.read(cx).value().trim().to_string());
+                if q.chars().count() >= 2 {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(350)).await;
+                        this.update(cx, |this, cx| {
+                            if this.search_gen == ticket {
+                                this.live_search(q, cx);
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }
+            }
             if let InputEvent::PressEnter { .. } = ev {
+                this.search_gen += 1;
                 let q = state.read(cx).value().trim().to_string();
                 if !q.is_empty() {
                     this.navigate(Page::Search(q), cx);
@@ -355,6 +375,7 @@ impl MuzicApp {
             back: Vec::new(),
             home: Load::Idle,
             search_res: Load::Idle,
+            search_gen: 0,
             browse: Load::Idle,
             favorites: Vec::new(),
             saved: Vec::new(),
@@ -443,6 +464,20 @@ impl MuzicApp {
         }
         self.load_page(cx);
         cx.notify();
+    }
+
+    /// Search while typing: one history entry per search, later letters replace it.
+    fn live_search(&mut self, q: String, cx: &mut Context<Self>) {
+        if self.page == Page::Search(q.clone()) {
+            return;
+        }
+        if matches!(self.page, Page::Search(_)) {
+            self.page = Page::Search(q);
+            self.load_page(cx);
+            cx.notify();
+        } else {
+            self.navigate(Page::Search(q), cx);
+        }
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
@@ -760,8 +795,13 @@ impl MuzicApp {
         self.importing = true;
         cx.notify();
         let http = self.core.http().clone();
+        let core = self.core.clone();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
+                // With a backend: songs with cover, album and ISRC (like the web player)
+                if let Some(r) = backend_import(&core, &link, &tracks, &name).await {
+                    return r;
+                }
                 if tracks.is_empty() {
                     return spotify::import_playlist(&http, &link).await.map(|p| (p, 0));
                 }
@@ -1430,4 +1470,30 @@ pub fn songs_of(items: &[Item]) -> Rc<Vec<Song>> {
             })
             .collect(),
     )
+}
+
+/// Spotify import through the backend; `None` without a usable backend or if it fails
+/// (then the songs come straight from Spotify's embed pages, without covers).
+async fn backend_import(core: &Muzic, link: &str, tracks: &[String], name: &str) -> Option<Result<(muzic_core::spotify::Imported, usize), muzic_core::Error>> {
+    use muzic_core::{Ref, RefKind, spotify::Imported};
+    let back = core.backend();
+    if !back.usable() {
+        return None;
+    }
+    if !tracks.is_empty() {
+        let (songs, failed) = back.tracks(tracks).await.ok()?;
+        return (!songs.is_empty()).then(|| Ok((Imported { name: name.to_string(), thumb: None, url: String::new(), songs, maybe_truncated: false }, failed)));
+    }
+    let (kind, id) = ["playlist", "album"].into_iter().find_map(|k| {
+        let rest = link.split(&format!("/{k}/")).nth(1)?;
+        let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        (!id.is_empty()).then(|| (if k == "album" { RefKind::Album } else { RefKind::Playlist }, id))
+    })?;
+    let page = back.page(&Ref { kind, src: muzic_core::backend::SPOTIFY.into(), id: id.clone() }).await.ok()?;
+    let songs: Vec<Song> = page.sections.into_iter().flat_map(|s| s.items).filter_map(|i| if let Item::Song(s) = i { Some(s) } else { None }).collect();
+    if songs.is_empty() {
+        return None;
+    }
+    let url = format!("https://open.spotify.com/{}/{id}", kind.as_str());
+    Some(Ok((Imported { name: page.header.title, thumb: page.header.thumb, url, songs, maybe_truncated: false }, 0)))
 }

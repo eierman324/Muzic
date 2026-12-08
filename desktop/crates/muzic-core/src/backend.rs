@@ -244,6 +244,25 @@ impl Backend {
         })
     }
 
+    /// Spotify songs by track ID, with cover, album and ISRC (50 per request).
+    /// Returns the songs found and how many IDs Spotify didn't know.
+    pub async fn tracks(&self, ids: &[String]) -> Result<(Vec<Song>, usize), Error> {
+        #[derive(Deserialize)]
+        struct R {
+            #[serde(default)]
+            songs: Vec<BSong>,
+            #[serde(default)]
+            missing: Vec<String>,
+        }
+        let (mut songs, mut missing) = (Vec::new(), 0);
+        for chunk in ids.chunks(50) {
+            let r: R = self.get(&format!("v1/tracks?ids={}", chunk.join(",")), Duration::from_secs(60)).await?.ok_or_else(|| Error::Invalid("Spotify knows none of these songs".into()))?;
+            songs.extend(r.songs.into_iter().map(song));
+            missing += r.missing.len();
+        }
+        Ok((songs, missing))
+    }
+
     /// Fills in `isrc` of a Spotify song before the sources are asked (more exact `lookup`).
     pub async fn add_isrc(&self, song: &mut Song) {
         if song.isrc.is_some() || !song.link.starts_with("https://open.spotify.com/track/") || !self.usable() {
