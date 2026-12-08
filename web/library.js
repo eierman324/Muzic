@@ -6,6 +6,10 @@
 
 import { songLink, idOf, linkOf, isOldKey } from "./songid.js";
 
+// Same as in backend.js (not imported: this module stays free of the browser for the node tests)
+const SPOTIFY = "spotify";
+const SPOTIFY_URL = "https://open.spotify.com/";
+
 const VERSION = 1;
 const sec = (ms) => Math.floor(ms / 1000);
 
@@ -27,6 +31,8 @@ function refIn(ref, idOfUrl) {
 }
 
 function maps(sources) {
+  // Spotify pages (refs `kind~spotify~id`, see backend.js) appear in the file under Spotify's address
+  sources = [...sources, { id: SPOTIFY, url: SPOTIFY_URL }];
   const byId = new Map(sources.map((s) => [s.id, s.url]));
   const byUrl = new Map(sources.map((s) => [s.url, s.id]));
   return { urlOf: (id) => byId.get(id), idOfUrl: (url) => byUrl.get(url) };

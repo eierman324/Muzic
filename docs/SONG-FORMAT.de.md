@@ -61,6 +61,7 @@ Pflicht: `id`, `link`, `title`, `artists` (darf leer sein), `alts` (darf leer se
 - `dur`: Dauer in Sekunden
 - `alts`: wo der Song gefunden wurde, ein Eintrag pro Quelle. `src` ist die **Basis-URL der Quelle** (mit `/` am Ende), nicht die interne Quellen-Nummer des Players, denn die ist auf jedem Gerät anders. Ein Player ohne Quelle mit dieser URL ignoriert den Eintrag und findet den Song per `lookup` neu.
 - `ref` (Künstler, Album, gespeicherte Seite): `<art>~<Basis-URL der Quelle>~<id>`, `art` ist `artist`, `album` oder `playlist`. Zum Zerlegen: `art` endet am ersten `~`, die URL endet am ersten `/~` danach (Basis-URLs enden immer mit `/`), der Rest ist die ID, die selbst `~` enthalten darf.
+- Spotify-Seiten (über ein Backend) haben Spotifys Adresse als Basis-URL: `album~https://open.spotify.com/~6eUW0wxWtzkFdaEFsTJto6`.
 
 ---
 

@@ -61,6 +61,7 @@ Required: `id`, `link`, `title`, `artists` (may be empty), `alts` (may be empty)
 - `dur`: duration in seconds
 - `alts`: where the song was found, one entry per source. `src` is the **source base URL** (with a trailing `/`), not the player's internal source number, because that number is different on every device. A player that has no source with this URL ignores the entry and finds the song again with `lookup`.
 - `ref` (artist, album, saved page): `<kind>~<source base URL>~<id>`, `kind` is `artist`, `album` or `playlist`. To split: `kind` ends at the first `~`, the URL ends at the first `/~` after it (base URLs always end with `/`), the rest is the ID, which may itself contain `~`.
+- Spotify pages (from a backend) use Spotify's address as the base URL: `album~https://open.spotify.com/~6eUW0wxWtzkFdaEFsTJto6`.
 
 ---
 

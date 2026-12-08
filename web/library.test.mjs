@@ -45,6 +45,14 @@ assert.deepEqual(importLibrary(file, b, bSrc), { favorites: 0, saved: 0, history
 assert.throws(() => importLibrary('{"x":1}', b, bSrc));
 assert.throws(() => importLibrary("not json", b, bSrc));
 
+// Spotify pages (refs from the backend) keep their address in the file
+const sp = { songs: [], saved: [{ type: "album", ref: "album~spotify~6eUW0wxWtzkFdaEFsTJto6", title: "W", subtitle: "", thumb: "c" }], history: [] };
+const spFile = exportLibrary(sp, aSrc, 100_000);
+assert.ok(spFile.includes('"album~https://open.spotify.com/~6eUW0wxWtzkFdaEFsTJto6"'), spFile);
+const sp2 = { songs: [], saved: [], history: [] };
+importLibrary(spFile, sp2, bSrc);
+assert.equal(sp2.saved[0].ref, "album~spotify~6eUW0wxWtzkFdaEFsTJto6");
+
 // Old keys
 const old = { key: "s1~7", title: "T", alts: [{ src: "s1", id: "7" }] };
 assert.equal(upgrade(old, aSrc).link, "https://x.org/track/7");

@@ -7,6 +7,7 @@ import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
 import { exportLibrary, importLibrary, upgrade } from "./library.js";
 import { t as tr, lang, translateDom } from "./i18n.js";
+import * as B from "./backend.js";
 
 const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
@@ -150,6 +151,8 @@ function sectionHead(title, link, strap) {
 const fmtFormat = (f) => [f.codec, f.bitrate ? f.bitrate + " kbit/s" : ""].filter(Boolean).join(" ");
 function srcTag(item) {
   const srcs = (item.alts || []).map((a) => S.byId(a.src)).filter((s) => s?.enabled);
+  // Songs from the backend get their source only when they are played
+  if (!srcs.length && S.availability(item) === null) return `<span class="tg" title="${tr("The source is chosen when the song is played")}">…</span>`;
   if (!srcs.length) return `<span class="tg na" title="${tr("Not available in any active source")}">–</span>`;
   const tip = [tr("Available in:"), ...srcs.map((s) => "• " + s.name + (s.formats?.[0] ? ` (${fmtFormat(s.formats[0])})` : ""))].join("\n");
   return `<span class="tg src" title="${esc(tip)}">${esc(S.shortName(srcs[0]))}${srcs.length > 1 ? `<i>+${srcs.length - 1}</i>` : ""}</span>`;
@@ -675,9 +678,39 @@ function pageSources() {
         .join("")}
     </div>
     <p class="lead small">${tr("While a song is playing, you can switch to another source manually via the source tag in the player.")}</p>
+    <h4 class="colhead">Backend <small>${tr("search and song data from Spotify")}</small></h4>
+    <form class="addsrc" id="backendForm" autocomplete="off">
+      <input id="backendUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("empty = off")}" value="${esc(B.url())}">
+      <button class="cta" type="submit">${tr("Save")}</button>
+    </form>
+    <div class="srcmsg" id="backendMsg"></div>
+    <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
   </section>`;
   renderSourceList();
   S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
+  const bmsg = (t, bad = false) => {
+    $("backendMsg").textContent = t;
+    $("backendMsg").className = "srcmsg" + (bad ? " bad" : t ? " ok" : "");
+  };
+  const checkBackend = () =>
+    B.url()
+      ? B.info()
+          .then((m) => bmsg(`${m.name} · ${tr("online")}`))
+          .catch(() => bmsg(tr("No MuzicStream backend answers at this address. Search uses your sources."), true))
+      : bmsg(tr("Off: search uses your sources."));
+  checkBackend();
+  $("backendForm").onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      B.setUrl($("backendUrl").value);
+    } catch {
+      return bmsg(tr("Only HTTPS addresses are allowed"), true);
+    }
+    $("backendUrl").value = B.url();
+    pageCache.clear();
+    bmsg(tr("Checking …"));
+    checkBackend();
+  };
   const sugg = () =>
     showSuggestions($("srcSugg"), (src) => {
       renderSourceList();
@@ -1242,9 +1275,10 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   }
 }
 
-// Fetches the next song's stream URL in advance (lets the source prepare)
+// Finds the next 3 songs in the sources and fetches the next song's stream URL in advance
 function prefetchNext() {
   if (P.shuffle) return;
+  S.prepare(P.queue.slice(P.index + 1, P.index + 4)).catch(() => {});
   const n = P.queue[P.index + 1];
   if (!n || P.prefetch?.key === n.key) return;
   P.prefetch = { key: n.key, promise: S.resolve(n) };

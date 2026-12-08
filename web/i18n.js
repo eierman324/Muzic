@@ -308,4 +308,18 @@ const DE = {
   "Current music by independent artists via the open Audius API": "Aktuelle Musik unabhängiger Künstler über die offene Audius-API",
   "public domain / CC0": "gemeinfrei / CC0",
   "not public domain, rights remain with the artists": "nicht gemeinfrei, Rechte bei den Künstlern",
+
+  // Backend (backend.js, Sources page)
+  "The source is chosen when the song is played": "Die Quelle wird beim Abspielen gewählt",
+  "Spotify pages need a backend (Sources page)": "Spotify-Seiten brauchen ein Backend (Seite „Quellen“)",
+  "Spotify does not know this page": "Spotify kennt diese Seite nicht",
+  "search and song data from Spotify": "Suche und Songdaten von Spotify",
+  "empty = off": "leer = aus",
+  "With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}":
+    "Mit Backend kommen Suche, Alben, Künstler und Playlists von Spotify, deine Quellen spielen die Songs nur ab. Quellen ohne Spotify-Songs (z. B. Wikimedia Commons) werden weiter durchsucht. Standard: {url}",
+  online: "online",
+  "No MuzicStream backend answers at this address. Search uses your sources.": "Unter dieser Adresse antwortet kein MuzicStream-Backend. Die Suche nutzt deine Quellen.",
+  "Off: search uses your sources.": "Aus: Die Suche nutzt deine Quellen.",
+  "Only HTTPS addresses are allowed": "Nur HTTPS-Adressen sind erlaubt",
+  "Checking …": "Prüfe …",
 };
