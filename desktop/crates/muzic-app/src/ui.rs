@@ -48,6 +48,18 @@ struct Suggested {
 }
 
 #[derive(Clone)]
+struct DraggedSong {
+    ix: usize,
+    title: SharedString,
+}
+
+impl Render for DraggedSong {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().px_3().py_1().rounded(px(8.)).bg(cx.theme().popover).border_1().border_color(cx.theme().border).child(self.title.clone())
+    }
+}
+
+#[derive(Clone)]
 struct DraggedSource {
     id: String,
     name: SharedString,
@@ -93,9 +105,24 @@ fn icon_btn(id: impl Into<ElementId>, icon: Lucide, size: f32, active: bool, tip
 }
 
 /// Playlist cover, or a colored tile without one.
-fn playlist_cover(url: Option<&str>, size: f32, cx: &App) -> Div {
-    if url.is_some() {
-        return cover(url, size, 10., cx);
+/// Own picture, else a 2×2 mosaic of song covers, else the first song cover, else a gradient.
+fn playlist_cover(p: &muzic_core::model::Playlist, size: f32, cx: &App) -> Div {
+    if p.thumb.is_some() {
+        return cover(p.thumb.as_deref(), size, 10., cx);
+    }
+    if p.covers.len() >= 4 {
+        let half = size / 2.;
+        let tile = |u: &String| img(SharedString::from(u.clone())).size(px(half)).object_fit(ObjectFit::Cover).with_fallback(|| div().into_any_element());
+        // GPUI clips only rectangularly: round the outer corners on the images themselves
+        return v_flex()
+            .size(px(size))
+            .flex_shrink_0()
+            .bg(cx.theme().muted)
+            .child(h_flex().child(tile(&p.covers[0]).rounded_tl(px(10.))).child(tile(&p.covers[1]).rounded_tr(px(10.))))
+            .child(h_flex().child(tile(&p.covers[2]).rounded_bl(px(10.))).child(tile(&p.covers[3]).rounded_br(px(10.))));
+    }
+    if let Some(first) = p.covers.first() {
+        return cover(Some(first), size, 10., cx);
     }
     div()
         .size(px(size))
@@ -345,35 +372,36 @@ impl MuzicApp {
             .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
             .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), *page == Page::Library(LibraryTab::Saved), cx))
+            .child(tile("nav-pages", Lucide::ListMusic, "Albums & artists", 0x0f766e, 0x134e4a, Page::Library(LibraryTab::Pages), *page == Page::Library(LibraryTab::Pages), cx))
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
             .child(tile("nav-lists", Lucide::ListMusic, "Playlists", 0x047857, 0x0e7490, Page::Playlists, matches!(page, Page::Playlists | Page::Playlist(_)), cx))
             .child(div().flex_1())
+            .child(item("nav-settings", Lucide::Settings, "Settings", Page::Settings, *page == Page::Settings, cx))
             .child(item("nav-about", Lucide::Info, "About MuzicStream", Page::About, *page == Page::About, cx))
     }
 
-    fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
-        // Bundled components and their licenses; full texts in THIRD-PARTY.txt (installer, built in CI).
-        // Sources and the helpers they download bring their own THIRD-PARTY.txt.
-        const PARTS: &[(&str, &str, &str)] = &[
-            ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
-            ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
-            ("Lucide", "ISC", "Icons"),
-            ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
-            ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
-            ("SQLite", "Public Domain", "Storage"),
-            ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
-            ("image", "MIT / Apache-2.0", "Cover colors"),
-            ("lofty", "MIT / Apache-2.0", "Reading music tags"),
-            ("souvlaki", "MIT", "Media keys and Now Playing"),
-            ("tray-icon", "MIT / Apache-2.0", "Tray icon"),
-        ];
-        let muted = cx.theme().muted_foreground;
-        let border = cx.theme().border;
+    fn render_settings(&self, cx: &mut Context<Self>) -> AnyElement {
+        let account = self.render_account(cx);
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
         v_flex()
             .gap_4()
             .max_w(px(760.))
-            .child(page_title(t!("About MuzicStream")))
-            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/MuzicStream", env!("CARGO_PKG_VERSION"))))
+            .child(page_title(t!("Settings")))
+            .child(account)
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(section_title(t!("Backend")).pt_4())
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.")))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&self.backend_url)))
+                            .child(Button::new("save-backend").label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_backend(cx)))),
+                    )
+                    .when_some(self.backend_msg.clone(), |el, m| el.child(div().text_sm().text_color(theme.muted_foreground).child(m))),
+            )
             .child(section_title(t!("Language")).pt_4())
             .child(
                 h_flex()
@@ -405,6 +433,32 @@ impl MuzicApp {
                     .child(Button::new("lib-export").ghost().icon(Lucide::Download).label(t!("Export")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.export_library(w, cx))))
                     .child(Button::new("lib-import").ghost().icon(Lucide::Upload).label(t!("Import")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.import_library(w, cx)))),
             )
+            .into_any_element()
+    }
+
+    fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
+        // Bundled components and their licenses; full texts in THIRD-PARTY.txt (installer, built in CI).
+        // Sources and the helpers they download bring their own THIRD-PARTY.txt.
+        const PARTS: &[(&str, &str, &str)] = &[
+            ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
+            ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
+            ("Lucide", "ISC", "Icons"),
+            ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
+            ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
+            ("SQLite", "Public Domain", "Storage"),
+            ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
+            ("image", "MIT / Apache-2.0", "Cover colors"),
+            ("lofty", "MIT / Apache-2.0", "Reading music tags"),
+            ("souvlaki", "MIT", "Media keys and Now Playing"),
+            ("tray-icon", "MIT / Apache-2.0", "Tray icon"),
+        ];
+        let muted = cx.theme().muted_foreground;
+        let border = cx.theme().border;
+        v_flex()
+            .gap_4()
+            .max_w(px(760.))
+            .child(page_title(t!("About MuzicStream")))
+            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/MuzicStream", env!("CARGO_PKG_VERSION"))))
             .child(section_title(t!("Open source software used")).pt_4())
             .when_some(third_party_file(), |el, path| {
                 let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
@@ -441,6 +495,7 @@ impl MuzicApp {
             Page::Playlist(id) => self.render_playlist(*id, cx),
             Page::Sources => self.render_sources(cx),
             Page::MySource => self.render_my_source(window, cx),
+            Page::Settings => self.render_settings(cx),
             Page::About => self.render_about(cx),
         }
     }
@@ -571,6 +626,12 @@ impl MuzicApp {
             .when(playing, |el| el.bg(gpui_kit::white().opacity(0.05)))
             .hover(|s| s.bg(gpui_kit::white().opacity(0.07)))
             .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(list.clone(), ix, w, cx)))
+            // Custom order of a playlist: drag songs to move them
+            .when(key.0 == "pl-custom", |el| {
+                el.on_drag(DraggedSong { ix, title: song.title.clone().into() }, |d, _, _, cx| cx.new(|_| d.clone()))
+                    .drag_over::<DraggedSong>(|st, _, _, _| st.bg(gpui_kit::white().opacity(0.12)))
+                    .on_drop(cx.listener(move |this, d: &DraggedSong, _, cx| this.move_in_playlist(d.ix, ix, cx)))
+            })
             .child(num)
             .when(covers, |el| el.child(cover(song.thumb.as_deref(), 40., 6., cx)))
             .child(
@@ -763,6 +824,12 @@ impl MuzicApp {
                             .children(meta.into_iter().enumerate().map(|(i, m)| h_flex().gap_2().when(i > 0 || !artists.is_empty(), |el| el.child("·")).child(m))),
                     ),
             );
+        // The page as a tile for the library ("Save")
+        let card = match &self.page {
+            Page::Browse(r) => Some(Card { r#ref: r.clone(), title: h.title.clone(), subtitle: if artists.is_empty() { h.subtitle.clone() } else { artists.clone() }, thumb: h.thumb.clone() }),
+            _ => None,
+        };
+        let saved = card.as_ref().is_some_and(|c| self.saved.iter().any(|s| s.r#ref == c.r#ref));
         let actions = h_flex()
             .gap_3()
             .when(!all.is_empty(), |el| {
@@ -780,22 +847,53 @@ impl MuzicApp {
                         .bg(gpui_kit::white().opacity(0.08))
                         .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_shuffled(all2.clone(), w, cx))),
                 )
+            })
+            .when_some(card.filter(|c| !c.title.is_empty()), |el, card| {
+                el.child(
+                    Button::new("save-page")
+                        .rounded(px(999.))
+                        .icon(Lucide::Heart)
+                        .when(saved, |b| b.primary())
+                        .label(if saved { t!("Saved") } else { t!("Save") })
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_saved_page(card.clone(), cx))),
+                )
             });
         // Album pages without a cover in every row (like a track list)
         let covers = page.kind != RefKind::Album;
         v_flex().gap_8().child(header).child(actions).child(self.render_sections(&page.sections, "browse", covers, cx)).into_any_element()
     }
 
+    fn library_tabs(&self, tab: LibraryTab, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_3()
+            .child(pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
+            .child(pill("tab-pages", t!("Albums & artists"), tab == LibraryTab::Pages, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Pages), cx))))
+            .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx))))
+    }
+
     fn render_library(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
+        if tab == LibraryTab::Pages {
+            let items: Vec<Item> = self.saved.iter().cloned().map(Item::Card).collect();
+            return v_flex()
+                .gap_8()
+                .child(page_title(t!("Albums & artists")))
+                .child(self.library_tabs(tab, cx))
+                .child(if items.is_empty() {
+                    self.render_empty(t!("Empty"), t!("Album, artist and playlist pages have a “Save” button."), cx)
+                } else {
+                    self.render_cards(&items, ("saved", 0), cx)
+                })
+                .into_any_element();
+        }
         let (songs, empty) = match tab {
-            LibraryTab::Saved => (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")),
+            LibraryTab::Saved | LibraryTab::Pages => (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")),
             LibraryTab::History => (&self.history, t!("Nothing played yet.")),
         };
         let items: Vec<Item> = songs.iter().cloned().map(Item::Song).collect();
         let all: Rc<Vec<Song>> = Rc::new(songs.clone());
         let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let (from, to, icon, title) = match tab {
-            LibraryTab::Saved => (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")),
+            LibraryTab::Saved | LibraryTab::Pages => (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")),
             LibraryTab::History => (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")),
         };
         v_flex()
@@ -837,8 +935,10 @@ impl MuzicApp {
                                 .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
                         )
                     })
-                    .child(pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
-                    .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx)))),
+                    .child(self.library_tabs(tab, cx))
+                    .when(tab == LibraryTab::History && !songs.is_empty(), |el| {
+                        el.child(div().flex_1()).child(Button::new("hist-clear").ghost().icon(Lucide::Trash).label(t!("Clear history")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_history(cx))))
+                    }),
             )
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
             .into_any_element()
@@ -859,7 +959,7 @@ impl MuzicApp {
                     .cursor_pointer()
                     .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Playlist(id), cx)))
-                    .child(playlist_cover(p.thumb.as_deref(), 172., cx))
+                    .child(playlist_cover(p, 172., cx))
                     .child(
                         v_flex()
                             .gap_0p5()
@@ -942,19 +1042,32 @@ impl MuzicApp {
         let all2 = all.clone();
         let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let origin = p.origin.clone();
+        let name = p.name.clone();
         v_flex()
             .gap_8()
             .child(
                 h_flex()
                     .gap_8()
                     .items_end()
-                    .child(playlist_cover(p.thumb.as_deref(), 200., cx))
+                    .child(playlist_cover(p, 200., cx))
                     .child(
                         v_flex()
                             .gap_3()
                             .min_w_0()
                             .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Playlist")))
-                            .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).line_clamp(2).child(p.name.clone()))
+                            .child(if self.renaming {
+                                h_flex()
+                                    .gap_2()
+                                    .child(div().w(px(360.)).child(Input::new(&self.pl_name)))
+                                    .child(Button::new("pl-rename-ok").primary().label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.rename_playlist(cx))))
+                                    .child(Button::new("pl-rename-no").label(t!("Cancel")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.renaming = false;
+                                        cx.notify();
+                                    })))
+                                    .into_any_element()
+                            } else {
+                                div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).line_clamp(2).child(p.name.clone()).into_any_element()
+                            })
                             .child(div().text_color(MUTED).child(meta)),
                     ),
             )
@@ -982,6 +1095,7 @@ impl MuzicApp {
                         el.child(Button::new("pl-origin").ghost().icon(Lucide::ExternalLink).label(t!("Open on Spotify")).on_click(move |_, _, cx| cx.open_url(&url)))
                     })
                     .child(div().flex_1())
+                    .child(Button::new("pl-rename").ghost().icon(Lucide::Pencil).label(t!("Rename")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.start_rename(name.clone(), w, cx))))
                     .child(Button::new("pl-delete").ghost().icon(Lucide::Trash).label(t!("Delete playlist")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.delete_playlist(id, w, cx)))),
             )
             .when(!songs.is_empty(), |el| {
@@ -1008,7 +1122,9 @@ impl MuzicApp {
             } else if items.is_empty() {
                 self.render_empty(t!("Nothing found"), t!("No song in this playlist matches the search."), cx)
             } else {
-                self.render_song_list(&items, ("pl", 0), true, cx)
+                // Dragging only in the stored order and without a search
+                let key = if self.pl_sort == PlSort::Custom && q.is_empty() { "pl-custom" } else { "pl" };
+                self.render_song_list(&items, (key, 0), true, cx)
             })
             .into_any_element()
     }
@@ -1117,23 +1233,66 @@ impl MuzicApp {
                             .child(Button::new("add-src").primary().icon(Lucide::Plus).label(t!("Add")).loading(self.adding).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.add_source(w, cx)))),
                     ),
             )
-            .child(
-                v_flex()
-                    .gap_2()
-                    .child(div().font_semibold().child(t!("Backend")))
-                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.")))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(div().flex_1().child(Input::new(&self.backend_url)))
-                            .child(Button::new("save-backend").label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_backend(cx)))),
-                    )
-                    .when_some(self.backend_msg.clone(), |el, m| el.child(div().text_sm().text_color(theme.muted_foreground).child(m))),
-            )
             .child(v_flex().gap_2().child(div().font_semibold().child(t!("How is the source chosen?"))).child(modes))
             .child(if sources.is_empty() { self.render_empty(t!("No sources yet"), t!("Add a source above or pick one of the suggestions."), cx) } else { list.into_any_element() })
             .when(has_sugg, |el| el.child(v_flex().gap_2().child(div().font_semibold().child(t!("Suggestions"))).child(sugg)))
             .into_any_element()
+    }
+
+    fn render_account(&self, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let text = |s: String| div().text_sm().text_color(muted).child(s);
+        let mut col = v_flex().gap_2().child(section_title(t!("Account")));
+        if let Some(a) = self.core.account() {
+            col = col
+                .child(text(t!("Signed in as {}. Your library is synced with this backend.", a.email)))
+                .when_some(self.sync_line(), |el, l| el.child(text(l)));
+            if let Some((_, true)) = &self.acct_sent {
+                col = col.child(text(t!("We sent a code to {}. Enter it to delete the account and all data stored with it at the backend.", a.email))).child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().w(px(200.)).child(Input::new(&self.acct_code)))
+                        .child(Button::new("acct-del-go").danger().label(t!("Delete account")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_code(cx))))
+                        .child(Button::new("acct-del-no").label(t!("Cancel")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.acct_sent = None;
+                            cx.notify();
+                        }))),
+                );
+            } else {
+                col = col.child(
+                    h_flex()
+                        .gap_2()
+                        .child(Button::new("acct-sync").icon(Lucide::RefreshCw).label(t!("Sync now")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sync_now(cx))))
+                        .child(Button::new("acct-out").label(t!("Log out")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.logout(cx))))
+                        .child(Button::new("acct-del").label(t!("Delete account")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_delete_account(cx)))),
+                );
+            }
+        } else if self.core.backend().url().is_empty() {
+            col = col.child(text(t!("Accounts need a backend (below).").into()));
+        } else if self.acct_available == Some(false) {
+            col = col.child(text(t!("This backend has no accounts.").into()));
+        } else if self.acct_available.is_none() && self.acct_sent.is_none() {
+            col = col.child(text(t!("Log in once the backend is reachable.").into()));
+        } else if let Some((email, false)) = &self.acct_sent {
+            col = col.child(text(t!("We sent a code to {}.", email))).child(
+                h_flex()
+                    .gap_2()
+                    .child(div().w(px(200.)).child(Input::new(&self.acct_code)))
+                    .child(Button::new("acct-login").primary().label(t!("Log in")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_code(cx))))
+                    .child(Button::new("acct-back").label(t!("Other address")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.acct_sent = None;
+                        cx.notify();
+                    }))),
+            );
+        } else {
+            col = col.child(text(t!("Favorites, saved pages, playlists and history on all your devices. No password: you get a code by mail.").into())).child(
+                h_flex()
+                    .gap_2()
+                    .child(div().flex_1().max_w(px(360.)).child(Input::new(&self.acct_email)))
+                    .child(Button::new("acct-send").primary().label(t!("Send code")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send_code(cx)))),
+            );
+        }
+        col.when_some(self.acct_msg.clone(), |el, m| el.child(text(m))).into_any_element()
     }
 
     fn render_my_source(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

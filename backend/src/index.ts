@@ -9,7 +9,8 @@ import { accounts } from "./accounts";
 import { cached } from "./cache";
 import { find } from "./deezer";
 import { type Kind, parseSpotify } from "./song";
-import { backendName, type C, database, type Env, setting } from "./env";
+import { cleanup } from "./cleanup";
+import { backendName, type C, database, databaseOf, type Env, mailConfig, setting } from "./env";
 import { meta, NotFound, search } from "./spotify";
 
 const HOUR = 3600;
@@ -119,4 +120,11 @@ app.get("/v1/resolve", async (c) => {
 
 app.route("/v1", accounts);
 
-export default app;
+// Cloudflare Workers: requests, and the daily cleanup from the cron trigger in wrangler.toml
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: unknown, env: Env) {
+    const db = databaseOf(env);
+    if (db) console.log("Cleanup:", await cleanup(await db, mailConfig(env)));
+  },
+};

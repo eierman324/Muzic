@@ -6,8 +6,9 @@
 import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
 import { exportLibrary, importLibrary, upgrade } from "./library.js";
-import { t as tr, lang, translateDom } from "./i18n.js";
+import { t as tr, lang, setLang, translateDom } from "./i18n.js";
 import * as B from "./backend.js";
+import * as Sync from "./sync.js";
 
 const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
@@ -48,6 +49,7 @@ const saveLib = () => {
   store.set("saved", lib.saved);
   store.set("history", lib.history);
   store.set("playlists", lib.playlists);
+  Sync.changed();
 };
 saveLib();
 
@@ -81,7 +83,7 @@ function toggleFavSong(item) {
     lib.songs = lib.songs.filter((s) => !same(s, item));
     toast(tr("Removed from library"));
   } else {
-    lib.songs.unshift(slim(item));
+    lib.songs.unshift({ ...slim(item), addedAt: Date.now() });
     toast(tr("Added to library"));
   }
   saveLib();
@@ -92,7 +94,7 @@ function toggleSaved(item) {
     lib.saved = lib.saved.filter((s) => s.ref !== item.ref);
     toast(tr("Removed from library"));
   } else {
-    lib.saved.unshift(slim(item));
+    lib.saved.unshift({ ...slim(item), addedAt: Date.now() });
     toast(tr("Saved to library"));
   }
   saveLib();
@@ -120,6 +122,12 @@ function newPlaylist(name, items = [], extra = {}) {
   return p;
 }
 const plThumb = (p) => p.thumb || p.songs.find((t) => t.thumb)?.thumb;
+/** Cover of a playlist: its own picture, else a 2×2 mosaic of the first four different song covers. */
+function plCover(p, cls = "") {
+  const thumbs = p.thumb ? [] : [...new Set(p.songs.map((t) => t.thumb).filter(Boolean))].slice(0, 4);
+  if (thumbs.length < 4) return img(plThumb(p), cls, p.name);
+  return `<div class="mosaic ${cls}" role="img" aria-label="${esc(p.name)}">${thumbs.map((t) => img(t)).join("")}</div>`;
+}
 
 // Menu "Add to playlist" next to the button that opened it
 let plPending = [];
@@ -622,7 +630,7 @@ function pageLibrary(tab = "songs") {
         ? `<div class="libgrid">${lib.playlists
             .map(
               (p) => `<div class="card sm" data-go="#/playlist/${esc(p.uid)}" tabindex="0">
-          <div class="cv">${img(plThumb(p), "", p.name)}</div>
+          <div class="cv">${plCover(p)}</div>
           <b class="ell">${esc(p.name)}</b><span class="ell">${tr("{n} songs", { n: p.songs.length })}</span></div>`,
             )
             .join("")}</div>`
@@ -656,7 +664,7 @@ function pagePlaylist(uid) {
   const sorts = { custom: tr("Own order"), title: tr("Title"), artist: tr("Artist"), dur: tr("Length") };
   view.innerHTML = `<section class="detail">
       ${thumb ? `<img class="bgimg" src="${esc(thumb)}" alt="" referrerpolicy="no-referrer">` : ""}
-      ${img(thumb, "big", p.name)}
+      ${plCover(p, "big")}
       <div class="info">
         <span class="hb">Playlist</span>
         <h1>${esc(p.name)}</h1>
@@ -676,6 +684,41 @@ function pagePlaylist(uid) {
         : `<section class="panel flat"><div class="empty"><b>${tr("This playlist is empty")}</b>${tr("Add songs with the list button next to a song.")}</div></section>`
     }`;
   markAvailability();
+  if (sort === "custom") dragSongs(p);
+}
+
+/** Own order: drag songs of a playlist to move them (rows carry their index in the remove button). */
+function dragSongs(p) {
+  const panel = view.querySelector(".panel");
+  if (!panel) return;
+  const rows = () => [...panel.querySelectorAll(".row")].filter((r) => r.querySelector("[data-act=plremove]"));
+  rows().forEach((r) => (r.draggable = true));
+  let dragEl = null;
+  panel.addEventListener("dragstart", (e) => {
+    dragEl = e.target.closest?.(".row");
+    if (!dragEl) return;
+    dragEl.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "");
+  });
+  panel.addEventListener("dragover", (e) => {
+    if (!dragEl) return;
+    e.preventDefault();
+    const over = e.target.closest(".row");
+    if (!over || over === dragEl || over.parentNode !== dragEl.parentNode) return;
+    const r = over.getBoundingClientRect();
+    over.parentNode.insertBefore(dragEl, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+  });
+  panel.addEventListener("dragend", () => {
+    if (!dragEl) return;
+    dragEl = null;
+    const idx = rows().map((r) => +r.querySelector("[data-act=plremove]").dataset.i);
+    if (idx.length === p.songs.length && idx.some((v, i) => v !== i)) {
+      p.songs = idx.map((i) => p.songs[i]);
+      saveLib();
+    }
+    route();
+  });
 }
 // Sort order per playlist, for this visit
 const plSort = {};
@@ -752,6 +795,107 @@ function srcCard(s, i) {
     </div>
   </div>`;
 }
+
+// ---------- Account (Sources page) ----------
+let acctEmail = ""; // address a code was sent to
+function syncLine() {
+  const s = Sync.syncStatus();
+  if (s.state === "syncing") return tr("Syncing …");
+  if (s.state === "error") return tr("Sync failed: {e}", { e: s.error });
+  if (s.state === "ok") return tr("Synced at {t}", { t: new Date(s.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) });
+  return "";
+}
+async function renderAccount() {
+  const el = $("acct");
+  if (!el) return;
+  const a = Sync.account();
+  if (a) {
+    el.innerHTML = `<p class="lead small">${tr("Signed in as <b>{email}</b>. Your library is synced with this backend.", { email: esc(a.email) })}</p>
+      <div class="srcmsg ok" id="syncMsg">${esc(syncLine())}</div>
+      <div class="btnrow"><button class="cta ghost" data-acct="sync">${tr("Sync now")}</button><button class="cta ghost" data-acct="logout">${tr("Log out")}</button><button class="cta ghost" data-acct="delete">${tr("Delete account")}</button></div>`;
+    return;
+  }
+  if (!B.url()) {
+    el.innerHTML = `<p class="lead small">${tr("Accounts need a backend (below).")}</p>`;
+    return;
+  }
+  el.innerHTML = `<p class="lead small">${tr("Checking …")}</p>`;
+  const ok = await Sync.available().catch(() => null);
+  if ($("acct") !== el) return;
+  if (ok === null) {
+    el.innerHTML = `<p class="lead small">${tr("Log in once the backend is reachable.")}</p>`;
+    return;
+  }
+  if (!ok) {
+    el.innerHTML = `<p class="lead small">${tr("This backend has no accounts.")}</p>`;
+    return;
+  }
+  el.innerHTML = acctEmail
+    ? `<form class="addsrc" id="acctForm" data-step="code" autocomplete="off">
+        <input id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${tr("Code from the mail")}" aria-label="${tr("Code from the mail")}" required>
+        <button class="cta" type="submit">${tr("Log in")}</button><button class="cta ghost" type="button" data-acct="back">${tr("Other address")}</button>
+      </form>
+      <div class="srcmsg ok" id="acctMsg">${tr("We sent a code to {email}.", { email: esc(acctEmail) })}</div>`
+    : `<form class="addsrc" id="acctForm" data-step="email">
+        <input id="acctEmail" type="email" autocomplete="email" placeholder="${tr("Email address")}" aria-label="${tr("Email address")}" required>
+        <button class="cta" type="submit">${tr("Send code")}</button>
+      </form>
+      <div class="srcmsg" id="acctMsg"></div>
+      <p class="lead small">${tr("No password: you get a code by mail. Without an account, everything stays in this browser only.")}</p>`;
+}
+const acctMsg = (t, bad = false) => {
+  const m = $("acctMsg") || $("syncMsg");
+  if (m) {
+    m.textContent = t;
+    m.className = "srcmsg" + (bad ? " bad" : " ok");
+  }
+};
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "acctForm") return;
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    if (e.target.dataset.step === "email") {
+      const email = $("acctEmail").value.trim();
+      await Sync.sendCode(email);
+      acctEmail = email;
+    } else {
+      acctMsg(tr("Logging in …"));
+      await Sync.login(acctEmail, $("acctCode").value.trim());
+      acctEmail = "";
+      toast(tr("Logged in. Your library is synced."));
+    }
+    renderAccount();
+  } catch (err) {
+    btn.disabled = false;
+    acctMsg(err.message === "invalid code" ? tr("Wrong or expired code") : err.message === "too many requests" ? tr("Too many tries, please wait a bit") : tr("That didn't work: {e}", { e: err.message }), true);
+  }
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-acct]");
+  if (!b) return;
+  const act = b.dataset.acct;
+  if (act === "back") acctEmail = "";
+  else if (act === "sync") await Sync.syncNow();
+  else if (act === "logout") {
+    await Sync.logout();
+    toast(tr("Logged out. Your library stays in this browser."));
+  } else if (act === "delete") {
+    const a = Sync.account();
+    if (!a || !confirm(tr("Delete your account and all data stored with it at the backend? Your library stays in this browser."))) return;
+    try {
+      await Sync.sendCode(a.email);
+      const code = prompt(tr("We sent a code to {email}. Enter it to delete the account:", { email: a.email }))?.trim();
+      if (!code) return;
+      await Sync.deleteAccount(code);
+      toast(tr("Account deleted"));
+    } catch (err) {
+      return acctMsg(err.message === "invalid code" ? tr("Wrong or expired code") : tr("That didn't work: {e}", { e: err.message }), true);
+    }
+  }
+  renderAccount();
+});
 
 function renderSourceList() {
   const el = $("srcList");
@@ -848,39 +992,9 @@ function pageSources() {
         .join("")}
     </div>
     <p class="lead small">${tr("While a song is playing, you can switch to another source manually via the source tag in the player.")}</p>
-    <h4 class="colhead">Backend <small>${tr("search and song data from Spotify")}</small></h4>
-    <form class="addsrc" id="backendForm" autocomplete="off">
-      <input id="backendUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("empty = off")}" value="${esc(B.url())}">
-      <button class="cta" type="submit">${tr("Save")}</button>
-    </form>
-    <div class="srcmsg" id="backendMsg"></div>
-    <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
   </section>`;
   renderSourceList();
   S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
-  const bmsg = (t, bad = false) => {
-    $("backendMsg").textContent = t;
-    $("backendMsg").className = "srcmsg" + (bad ? " bad" : t ? " ok" : "");
-  };
-  const checkBackend = () =>
-    B.url()
-      ? B.info()
-          .then((m) => bmsg(`${m.name} · ${tr("online")}`))
-          .catch(() => bmsg(tr("No MuzicStream backend answers at this address. Search uses your sources."), true))
-      : bmsg(tr("Off: search uses your sources."));
-  checkBackend();
-  $("backendForm").onsubmit = (e) => {
-    e.preventDefault();
-    try {
-      B.setUrl($("backendUrl").value);
-    } catch {
-      return bmsg(tr("Only HTTPS addresses are allowed"), true);
-    }
-    $("backendUrl").value = B.url();
-    pageCache.clear();
-    bmsg(tr("Checking …"));
-    checkBackend();
-  };
   const sugg = () =>
     showSuggestions($("srcSugg"), (src) => {
       renderSourceList();
@@ -989,6 +1103,52 @@ S.onChange(syncSourcePill);
 
 // ---------- Router ----------
 let routeToken = 0;
+function pageSettings() {
+  view.innerHTML = `<section class="block srcpage">
+    <div class="sh" style="margin-top:0"><h2>${tr("Settings")}</h2></div>
+    <h4 class="colhead">${tr("Account")} <small>${tr("favorites, playlists and history on all your devices")}</small></h4>
+    <div id="acct"></div>
+    <h4 class="colhead">Backend <small>${tr("search and song data from Spotify")}</small></h4>
+    <form class="addsrc" id="backendForm" autocomplete="off">
+      <input id="backendUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("empty = off")}" value="${esc(B.url())}">
+      <button class="cta" type="submit">${tr("Save")}</button>
+    </form>
+    <div class="srcmsg" id="backendMsg"></div>
+    <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
+    <h4 class="colhead">${tr("Language")}</h4>
+    <div class="btnrow"><button class="cta ${lang === "en" ? "" : "ghost"}" data-setlang="en">English</button><button class="cta ${lang === "de" ? "" : "ghost"}" data-setlang="de">Deutsch</button></div>
+    <h4 class="colhead">${tr("Library")}</h4>
+    <div class="libfile"><span>${tr("Favorites, playlists, saved pages and history as a file, e.g. for another browser or the desktop app.")}</span><button class="cta ghost" data-act="libexport">${icon("dl")}${tr("Export")}</button><button class="cta ghost" data-act="libimport">${icon("up")}${tr("Import")}</button></div>
+    <p class="lead small">${tr("The web player is always up to date; there is nothing to install.")}</p>
+  </section>`;
+  view.querySelectorAll("[data-setlang]").forEach((b) => (b.onclick = () => b.dataset.setlang !== lang && setLang(b.dataset.setlang)));
+  renderAccount();
+  const bmsg = (t, bad = false) => {
+    $("backendMsg").textContent = t;
+    $("backendMsg").className = "srcmsg" + (bad ? " bad" : t ? " ok" : "");
+  };
+  const checkBackend = () =>
+    B.url()
+      ? B.info()
+          .then((m) => bmsg(`${m.name} · ${tr("online")}`))
+          .catch(() => bmsg(tr("No MuzicStream backend answers at this address. Search uses your sources."), true))
+      : bmsg(tr("Off: search uses your sources."));
+  checkBackend();
+  $("backendForm").onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      B.setUrl($("backendUrl").value);
+    } catch {
+      return bmsg(tr("Only HTTPS addresses are allowed"), true);
+    }
+    $("backendUrl").value = B.url();
+    pageCache.clear();
+    bmsg(tr("Checking …"));
+    checkBackend();
+    renderAccount();
+  };
+}
+
 async function route() {
   const hash = location.hash.slice(1) || "/";
   const [, page = "", ...rest] = hash.split("/");
@@ -1016,6 +1176,10 @@ async function route() {
   if (page === "sources") {
     document.title = `${tr("Sources")} – MuzicStream`;
     return pageSources();
+  }
+  if (page === "settings") {
+    document.title = `${tr("Settings")} – MuzicStream`;
+    return pageSettings();
   }
   if (page === "download") {
     document.title = `${tr("Desktop app")} – MuzicStream`;
@@ -2020,4 +2184,19 @@ Promise.all(S.active().map(S.refreshManifest)).then((r) => {
   if (!r.some(Boolean)) return;
   pageCache.clear();
   if (!/^#\/sources/.test(location.hash)) route();
+});
+
+// ---------- Sync ----------
+Sync.init({
+  lib,
+  save: saveLib,
+  sources: S.all,
+  fmtDur: S.fmtDur,
+  label: (k) => ({ album: "Album", playlist: "Playlist", artist: tr("Artist") })[k] || k,
+  // Show what came from other devices, unless the user is typing in a search
+  onPulled: () => /^#\/(library|playlist|$)|^$/.test(location.hash) && !document.activeElement?.matches("input") && route(),
+  onStatus: () => {
+    const m = $("syncMsg");
+    if (m) m.textContent = syncLine();
+  },
 });

@@ -132,3 +132,44 @@ test("export and account deletion", async () => {
   expect(again.user.id).not.toBe(user.id);
   expect((await (await call("GET", "/v1/sync", undefined, again.token)).json() as any).changes).toEqual([]);
 });
+
+test("cleanup: notice after 23 months, deletion 30 days later, activity resets it", async () => {
+  const { cleanup, INACTIVE, NOTICE } = await import("../src/cleanup");
+  const { migrate } = await import("../src/db");
+  const db = await migrate(env.db);
+  const a = await login("old@example.org");
+  const b = await login("busy@example.org");
+  const cfg = { key: "test", name: "Test" };
+  const t0 = Date.now();
+  mails = [];
+
+  // Shortly before the notice: nothing happens
+  expect(await cleanup(db, cfg, t0 + INACTIVE - NOTICE - 1000)).toEqual({ warned: 0, deleted: 0 });
+  // Notice period begins: both get the mail
+  const t1 = t0 + INACTIVE - NOTICE + 1000;
+  expect(await cleanup(db, cfg, t1)).toEqual({ warned: 2, deleted: 0 });
+  expect(mails.map((m) => m.to[0]).sort()).toEqual(["busy@example.org", "old@example.org"]);
+  expect(mails[0].subject).toContain("deleted");
+  // Running again sends nothing twice
+  expect((await cleanup(db, cfg, t1 + 1000)).warned).toBe(0);
+  // "busy" uses the account during the notice period
+  await db.run("UPDATE users SET seen = ?, warned = NULL WHERE id = ?", t1 + DAY_MS, b.user.id);
+  // After the notice period only "old" goes, with all its data
+  expect(await cleanup(db, cfg, t1 + NOTICE + 1000)).toEqual({ warned: 0, deleted: 1 });
+  expect(await db.first("SELECT id FROM users WHERE id = ?", a.user.id)).toBeNull();
+  expect(await db.first("SELECT user_id FROM identities WHERE user_id = ?", a.user.id)).toBeNull();
+  expect(await db.first("SELECT id FROM users WHERE id = ?", b.user.id)).not.toBeNull();
+});
+
+test("activity clears a pending notice", async () => {
+  const s = await login("back@example.org");
+  await env.db.run("UPDATE users SET warned = 1, seen = 1 WHERE id = ?", s.user.id);
+  // The session counts as seen more than an hour ago, so this request records activity
+  await env.db.run("UPDATE sessions SET seen = ? WHERE user_id = ?", Date.now() - 2 * 3600_000, s.user.id);
+  expect((await call("GET", "/v1/me", undefined, s.token)).status).toBe(200);
+  const u = await env.db.first<{ warned: number | null; seen: number }>("SELECT warned, seen FROM users WHERE id = ?", s.user.id);
+  expect(u!.warned).toBeNull();
+  expect(u!.seen).toBeGreaterThan(Date.now() - 60_000);
+});
+
+const DAY_MS = 24 * 3600_000;

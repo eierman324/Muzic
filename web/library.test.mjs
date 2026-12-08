@@ -1,6 +1,6 @@
 // node web/library.test.mjs
 import assert from "node:assert/strict";
-import { exportLibrary, importLibrary, upgrade } from "./library.js";
+import { applyRecords, exportLibrary, importLibrary, toRecords, upgrade } from "./library.js";
 import { songLink, idOf } from "./songid.js";
 
 const song = (srcId, url, id) => {
@@ -36,7 +36,7 @@ assert.equal(b.songs[0].artists[0].ref, "artist~q9~a~1");
 assert.equal(b.songs[0].duration, "1:40");
 // The source of the second song is unknown on device B: no location, still a favorite
 assert.equal(b.songs[1].alts.length, 0);
-assert.deepEqual(b.saved[0], { type: "album", ref: "album~q9~al1", title: "Album", subtitle: "A", label: "album", thumb: "c", src: "q9" });
+assert.deepEqual(b.saved[0], { type: "album", ref: "album~q9~al1", title: "Album", subtitle: "A", label: "album", thumb: "c", src: "q9", addedAt: 100_000 });
 // Newest first
 assert.deepEqual(b.history.map((h) => h.at), [80_000, 50_000]);
 
@@ -62,6 +62,28 @@ assert.deepEqual(c.playlists[0].songs.map((t) => t.title), ["Song 2", "Song 1"])
 const d = { songs: [], saved: [], history: [] };
 assert.equal(importLibrary(plFile, d, bSrc).playlists, 1);
 assert.deepEqual([d.playlists[0].name, d.playlists[0].createdAt, d.playlists[0].songs[0].alts[0].src], ["Mix", 7_000, "q9"]);
+
+// Sync records: device A → backend → device B (other local source numbers)
+{
+  const libA = { songs: [{ ...song("s1", "https://x.org/", "1"), addedAt: 5_000 }], saved: [{ type: "album", ref: "album~s1~al1", title: "Al", subtitle: "", thumb: "c" }], history: [{ item: song("s1", "https://x.org/", "2"), at: 9_000 }], playlists: [{ uid: "u1", name: "Mix", createdAt: 1_000, songs: [song("s1", "https://x.org/", "1")] }] };
+  const recs = toRecords(libA, aSrc);
+  assert.deepEqual([...recs.keys()].map((k) => k.split("/")[0]), ["favorites", "saved", "playlists", "history"]);
+  assert.ok(recs.has("saved/album~https://x.org/~al1"));
+  assert.equal(recs.get(`favorites/${libA.songs[0].key}`).data.at, 5);
+  const libB = { songs: [], saved: [], history: [], playlists: [{ uid: "u1", name: "Mix", createdAt: 1_000, songs: [song("q9", "https://x.org/", "7")] }] };
+  const done = applyRecords(libB, [...recs.values()], bSrc, { merge: true });
+  assert.equal(done.length, 4);
+  assert.equal(libB.songs[0].alts[0].src, "q9");
+  assert.equal(libB.saved[0].ref, "album~q9~al1");
+  assert.equal(libB.history[0].at, 9_000);
+  // First sync: songs of both sides stay in the playlist
+  assert.deepEqual(libB.playlists[0].songs.map((t) => t.title), ["Song 1", "Song 7"]);
+  // Back on device B the records are the same as on device A
+  assert.deepEqual(toRecords(libB, bSrc).get(`favorites/${libA.songs[0].key}`), recs.get(`favorites/${libA.songs[0].key}`));
+  // Later changes replace, deletions remove
+  applyRecords(libB, [{ collection: "playlists", id: "u1", updated: 2, data: { ...recs.get("playlists/u1").data, name: "Neu" } }, { collection: "saved", id: "album~https://x.org/~al1", updated: 2, deleted: true }], bSrc);
+  assert.deepEqual([libB.playlists[0].name, libB.playlists[0].songs.length, libB.saved.length], ["Neu", 1, 0]);
+}
 
 // Old keys
 const old = { key: "s1~7", title: "T", alts: [{ src: "s1", id: "7" }] };
