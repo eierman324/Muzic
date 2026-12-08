@@ -6,3 +6,4 @@ desktop/target/
 desktop/vendor/
 sources/*/target/
 sources/*/build/
+backend/data/

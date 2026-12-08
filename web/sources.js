@@ -7,6 +7,7 @@
 import { sameTrack, bucketKey } from "./match.js";
 import { songLink, idOf } from "./songid.js";
 import { t as tr } from "./i18n.js";
+import * as B from "./backend.js";
 
 // ---------- Storage ----------
 const KEY = "ms:sources";
@@ -338,12 +339,16 @@ export async function home() {
 }
 
 export async function search(q) {
-  const { ok, errors } = await fanout("search", (s) => call(s, "search?q=" + enc(q)));
-  const pick = (key, map) => ok.flatMap(({ src, data }) => (data[key] || []).map((x) => map(src, x)).filter(Boolean));
-  const tracks = mergeTracks(pick("tracks", inTrack));
-  const albums = mergeOthers(pick("albums", (s, x) => inItem(s, { ...x, type: "album" })));
-  const artists = mergeOthers(pick("artists", (s, x) => inItem(s, { ...x, type: "artist" })));
-  const playlists = pick("playlists", (s, x) => inItem(s, { ...x, type: "playlist" }));
+  const [back, { ok, errors }] = await Promise.all([B.usable() ? B.search(q).catch(() => null) : null, fanout("search", (s) => call(s, "search?q=" + enc(q)))]);
+  // With a backend, sources with YouTube's catalog (their songs carry a ytId) only play: their songs
+  // become locations of the Spotify songs, the rest of their results is left out.
+  const yt = new Set(back ? ok.filter(({ data }) => (data.tracks || []).some((t) => t.ytId)).map(({ src }) => src.id) : []);
+  const own = ok.filter(({ src }) => !yt.has(src.id));
+  const pick = (from, key, map) => from.flatMap(({ src, data }) => (data[key] || []).map((x) => map(src, x)).filter(Boolean));
+  const tracks = mergeTracks([...(back?.songs || []), ...pick(ok, "tracks", inTrack)]).filter((t) => t.link?.startsWith(B.SPOTIFY_URL) || t.alts.some((a) => !yt.has(a.src)));
+  const albums = [...(back?.albums || []), ...mergeOthers(pick(own, "albums", (s, x) => inItem(s, { ...x, type: "album" })))];
+  const artists = [...(back?.artists || []), ...mergeOthers(pick(own, "artists", (s, x) => inItem(s, { ...x, type: "artist" })))];
+  const playlists = [...(back?.playlists || []), ...pick(own, "playlists", (s, x) => inItem(s, { ...x, type: "playlist" }))];
   const sections = [];
   if (tracks.length) sections.push({ title: "Songs", layout: "list", items: tracks });
   if (artists.length) sections.push({ title: tr("Artists"), layout: "carousel", items: artists });
@@ -359,8 +364,27 @@ export async function suggest(q) {
   return (r.suggestions || []).slice(0, 8);
 }
 
+/** Album, artist or playlist page from Spotify, through the backend. */
+async function browseSpotify(type, id) {
+  if (!B.url()) throw new Error(tr("Spotify pages need a backend (Sources page)"));
+  const m = await B.page(type, id);
+  if (!m) throw new Error(tr("Spotify does not know this page"));
+  const src = { name: "Spotify" };
+  const n = m.songs.length ? tr("{n} tracks", { n: m.songs.length }) : "";
+  if (type === "album")
+    return {
+      kind: "album",
+      src,
+      header: { title: m.title, artists: m.artists, subtitle: ["Album", m.year, n].filter(Boolean).join(" • "), thumb: m.thumb },
+      sections: [{ title: "", layout: "list", items: m.songs.map((t, i) => ({ ...t, index: String(i + 1) })) }],
+    };
+  if (type === "playlist") return { kind: "playlist", src, header: { title: m.title, subtitle: [m.owner, n].filter(Boolean).join(" • "), thumb: m.thumb }, sections: [{ title: "", layout: "list", items: m.songs }] };
+  return { kind: "artist", src, header: { title: m.name, thumb: m.thumb }, sections: [{ title: tr("Popular songs"), layout: "list", items: m.songs }] };
+}
+
 export async function browse(refStr) {
   const { type, srcId, id } = parseRef(refStr);
+  if (srcId === B.SPOTIFY) return browseSpotify(type, id);
   const src = byId(srcId);
   if (!src) throw new Error(tr("This source is no longer added"));
   if (!src.enabled) throw new Error(tr("The source “{name}” is disabled", { name: src.name }));
@@ -457,6 +481,12 @@ export async function resolveAlts(items, { timeout = 8000 } = {}) {
   return items;
 }
 
+/** Songs about to play: ISRC and locations in advance, so playback starts without waiting. */
+export async function prepare(items) {
+  for (const t of items) await B.addIsrc(t);
+  await resolveAlts(items, { timeout: 15000 });
+}
+
 /** true = available in an active source, false = certainly not, null = unknown */
 export function availability(t) {
   const act = active();
@@ -487,6 +517,8 @@ async function streamFrom(alt, signal) {
  */
 export async function resolve(item, { only, skip = [] } = {}) {
   const m = mode();
+  // Spotify songs: the ISRC makes `lookup` in the sources more exact
+  if (!only) await B.addIsrc(item);
   // In "ranking" mode a quick check of higher-ranked sources is enough; otherwise all
   if (!only) await resolveAlts([item], { timeout: m === "rank" ? 2500 : 4000 });
   let alts = (item.alts || []).filter((a) => byId(a.src)?.enabled && !skip.includes(a.src));

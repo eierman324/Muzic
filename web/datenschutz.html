@@ -44,12 +44,14 @@
         <li><a href="#s3">3. Cloudflare</a></li>
         <li><a href="#s4">4. Speicherung in deinem Browser</a></li>
         <li><a href="#s5">5. Vorgeschlagene Quellen</a></li>
-        <li><a href="#s6">6. Quellen von Dritten</a></li>
-        <li><a href="#s7">7. Desktop-App</a></li>
-        <li><a href="#s8">8. Schriftarten</a></li>
-        <li><a href="#s9">9. Kontakt per E-Mail</a></li>
-        <li><a href="#s10">10. Externe Links</a></li>
-        <li><a href="#s11">11. Deine Rechte</a></li>
+        <li><a href="#s6">6. MuzicStream Hub (Suche und Songdaten)</a></li>
+        <li><a href="#s7">7. Konto und Synchronisierung</a></li>
+        <li><a href="#s8">8. Quellen von Dritten</a></li>
+        <li><a href="#s9">9. Desktop-App</a></li>
+        <li><a href="#s10">10. Schriftarten</a></li>
+        <li><a href="#s11">11. Kontakt per E-Mail</a></li>
+        <li><a href="#s12">12. Externe Links</a></li>
+        <li><a href="#s13">13. Deine Rechte</a></li>
         </ol>
       </nav>
       <div class="legal-content">
@@ -57,7 +59,7 @@
     <p class="updated">Zuletzt aktualisiert: Dezember 2026</p>
 
     <div class="box">
-      <p><strong>Kurz gesagt:</strong> MuzicStream hat keine Accounts, setzt keine eigenen Cookies, zeigt keine Werbung und nutzt keine Analyse- oder Tracking-Dienste. Deine Quellen, Favoriten und dein Verlauf bleiben in deinem Browser. Beim Aufruf der Website fallen nur technisch nötige Zugriffsdaten bei unserem Hoster GitHub an, für die Namensauflösung der Domain außerdem bei Cloudflare. Wenn du Quellen hinzufügst, verbindet sich dein Browser direkt mit deren Betreibern. Für die drei Quellen, die MuzicStream vorschlägt, sind wir das selbst (Abschnitt 5).</p>
+      <p><strong>Kurz gesagt:</strong> MuzicStream setzt keine eigenen Cookies, zeigt keine Werbung und nutzt keine Analyse- oder Tracking-Dienste. Deine Quellen, Favoriten und dein Verlauf bleiben in deinem Browser, außer du legst freiwillig ein Konto an, um sie zwischen deinen Geräten zu synchronisieren (Abschnitt 7). Suche und Songdaten liefert standardmäßig unser Server „MuzicStream Hub“, der dabei deine Suchbegriffe erhält, aber nichts speichert, was dich erkennen lässt (Abschnitt 6). Beim Aufruf der Website fallen nur technisch nötige Zugriffsdaten bei unserem Hoster GitHub an, für die Namensauflösung der Domain außerdem bei Cloudflare. Wenn du Quellen hinzufügst, verbindet sich dein Browser direkt mit deren Betreibern. Für die drei Quellen, die MuzicStream vorschlägt, sind wir das selbst (Abschnitt 5).</p>
     </div>
 
     <h2 id="s1">1. Verantwortlicher</h2>
@@ -79,9 +81,10 @@
     <ul>
       <li><strong>DNS:</strong> Cloudflare verwaltet die Namensauflösung der Domain muzic.stream, also ihre Zuordnung zum Server bei GitHub. Die Anfragen an die Website selbst laufen <strong>nicht</strong> über Cloudflare. Bei der Namensauflösung erhält Cloudflare die Anfrage deines DNS-Resolvers (meist der deines Internetanbieters), in der Regel nicht deine eigene IP-Adresse.</li>
       <li><strong>Vorgeschlagene Quellen:</strong> Die drei Quellen, die MuzicStream vorschlägt, laufen auf Cloudflare (Cloudflare Workers). Was dabei verarbeitet wird, steht in Abschnitt 5.</li>
+      <li><strong>MuzicStream Hub:</strong> Unser Server für Suche, Songdaten und Konten läuft ebenfalls als Cloudflare Worker, die Kontodaten liegen in einer Datenbank bei Cloudflare (Cloudflare D1). Einzelheiten in den Abschnitten 6 und 7.</li>
       <li><strong>Alte Adressen:</strong> Übergangsweise leitet ein Cloudflare Worker die früheren Adressen unter eierman.cc auf muzic.stream weiter. Wer eine alte Adresse aufruft, wird dabei von Cloudflare verarbeitet (IP-Adresse, technische Verbindungsdaten). Damit deine Quellen, Favoriten und Playlists erhalten bleiben, liest die Weiterleitungsseite sie in deinem Browser aus und übergibt sie im Adressteil hinter „#“ an muzic.stream. Dieser Teil der Adresse wird nicht an Server übertragen.</li>
     </ul>
-    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt im zuverlässigen Betrieb der Domain und der Quellen. Cloudflare ist unter dem EU-U.S. Data Privacy Framework zertifiziert. Weitere Informationen: <a href="https://www.cloudflare.com/de-de/privacypolicy/" target="_blank" rel="noopener">Datenschutzerklärung von Cloudflare</a>.</p>
+    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt im zuverlässigen Betrieb der Domain und der Quellen. Cloudflare ist unter dem EU-U.S. Data Privacy Framework zertifiziert; mit Cloudflare besteht ein Vertrag zur Auftragsverarbeitung (Data Processing Addendum). Weitere Informationen: <a href="https://www.cloudflare.com/de-de/privacypolicy/" target="_blank" rel="noopener">Datenschutzerklärung von Cloudflare</a>.</p>
 
     <h2 id="s4">4. Speicherung in deinem Browser</h2>
     <p>MuzicStream speichert folgende Daten ausschließlich lokal im Speicher deines Browsers (<code>localStorage</code>):</p>
@@ -92,7 +95,7 @@
       <li>deinen Verlauf und die aktuelle Warteschlange,</li>
       <li>Einstellungen wie Lautstärke, Zufallswiedergabe, Wiederholen und Sprache.</li>
     </ul>
-    <p>Diese Daten werden <strong>nicht an uns übertragen</strong>; wir haben keinen Zugriff darauf. Die Speicherung ist für die von dir ausdrücklich gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten für muzic.stream in deinem Browser löschst.</p>
+    <p>Diese Daten werden <strong>nicht an uns übertragen</strong>; wir haben keinen Zugriff darauf. Die Speicherung ist für die von dir ausdrücklich gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten für muzic.stream in deinem Browser löschst. Bist du angemeldet, werden Favoriten, gespeicherte Seiten, Playlists und Verlauf zusätzlich mit deinem Konto synchronisiert (Abschnitt 7); dann liegt außerdem dein Anmeldeschlüssel im Browser.</p>
 
     <h2 id="s5">5. Vorgeschlagene Quellen</h2>
     <p>Unter „Quellen“ und auf der Startseite schlägt MuzicStream drei Quellen vor, die wir selbst betreiben: Wikimedia Commons (<code>source.muzic.stream/wikimedia</code>), Musopen (<code>source.muzic.stream/musopen</code>) und Audius (<code>source.muzic.stream/audius</code>). Genutzt werden sie nur, wenn du sie mit „Hinzufügen“ in deine Quellen aufnimmst. Du kannst sie jederzeit wieder entfernen. Verantwortlich für diese Quellen sind wir (Abschnitt 1).</p>
@@ -106,33 +109,52 @@
     <p>Es gelten die <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/de" target="_blank" rel="noopener">Datenschutzrichtlinie der Wikimedia Foundation</a> und die <a href="https://audius.co/documents/PrivacyPolicy.pdf" target="_blank" rel="noopener">Datenschutzerklärung von Audius</a>.</p>
     <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (die Quelle liefert dir die Musik, die du abrufst) bzw. Art. 6 Abs. 1 lit. f DSGVO für die sichere Bereitstellung.</p>
 
-    <h2 id="s6">6. Quellen von Dritten</h2>
+    <h2 id="s6">6. MuzicStream Hub (Suche und Songdaten)</h2>
+    <p>Standardmäßig holt MuzicStream Suchergebnisse, Alben, Künstler, Playlists und Songdaten (z. B. Cover und ISRC) von unserem Server „MuzicStream Hub“ (<code>hub.muzic.stream</code>), für den wir verantwortlich sind (Abschnitt 1). Deine Quellen spielen die Songs dann nur ab. Du kannst den Hub in den Einstellungen unter „Backend“ ausschalten (Feld leeren) oder eine andere Adresse eintragen; dann gilt für diesen Server Abschnitt 8 sinngemäß, verantwortlich ist dessen Betreiber.</p>
+    <p><strong>Was dabei verarbeitet wird:</strong> Dein Browser bzw. die Desktop-App schickt deine Suchbegriffe, die aufgerufenen Alben, Künstler und Playlists, die Spotify-Links der Songs, die du abspielst oder importierst, sowie deine IP-Adresse und technische Verbindungsdaten an den Hub. Der Hub läuft als Cloudflare Worker (Abschnitt 3). Deine IP-Adresse nutzt er nur im Arbeitsspeicher, um zu viele Anfragen von einer Adresse zu begrenzen; er speichert sie nicht. Protokolle der Anfragen sind ausgeschaltet. Antworten speichert der Hub bis zu einigen Tagen zwischen, ohne Bezug zu dir.</p>
+    <p>Der Hub liest die Daten aus den öffentlichen Einbettungsseiten von Spotify (Spotify AB, Schweden) und der öffentlichen Schnittstelle von Deezer (Deezer S.A., Frankreich). Diese Anfragen kommen vom Hub, nicht von dir; dabei werden Suchbegriffe bzw. Titel und Künstler übermittelt, aber nicht deine IP-Adresse. Ein Spotify- oder Deezer-Konto wird nicht verwendet. Cover-Bilder lädt dein Browser direkt von den Servern von Spotify (z. B. <code>i.scdn.co</code>, <code>*.spotifycdn.com</code>), die dabei deine IP-Adresse erhalten.</p>
+    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (die Suche, die du nutzt) bzw. Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in einer zuverlässigen Suche und im Schutz des Dienstes vor Missbrauch.</p>
+
+    <h2 id="s7">7. Konto und Synchronisierung</h2>
+    <p>Ein Konto ist freiwillig. Damit synchronisiert MuzicStream deine Favoriten, gespeicherten Alben, Künstler und Playlists, deine Playlists und deinen Verlauf zwischen deinen Geräten. Ohne Konto bleibt alles nur auf deinem Gerät.</p>
+    <p><strong>Welche Daten wir speichern:</strong></p>
+    <ul>
+      <li>deine E-Mail-Adresse, eine zufällige Konto-Kennung, wann das Konto angelegt und zuletzt genutzt wurde,</li>
+      <li>für die Anmeldung: den Anmeldecode nur als Prüfwert (Hash), wann er abläuft, Fehlversuche und wie viele Codes in der letzten Stunde verschickt wurden; diese Angaben löschen wir spätestens zwei Tage nach Ablauf,</li>
+      <li>je angemeldetem Gerät: den Gerätenamen (z. B. „Windows · Web“), wann es angemeldet und zuletzt genutzt wurde und den Anmeldeschlüssel nur als Prüfwert (Hash),</li>
+      <li>deine synchronisierte Bibliothek: Favoriten, gespeicherte Seiten, Playlists und die letzten 2.000 Einträge des Verlaufs, jeweils mit Titel, Künstler, Album, Cover-Adresse, Dauer, Links und Zeitpunkt sowie den Adressen der Quellen, in denen die Songs gefunden wurden. Passwörter von Quellen werden nicht synchronisiert.</li>
+    </ul>
+    <p>Die Daten liegen in einer Datenbank bei Cloudflare (Cloudflare D1, Abschnitt 3). Den Anmeldecode verschicken wir über Resend (Plus Five Five, Inc., USA; Abschnitt 11) von <code>noreply@muzic.stream</code>; Resend erhält dabei deine E-Mail-Adresse und den Inhalt der Mail. Resend ist unter dem EU-U.S. Data Privacy Framework zertifiziert; mit Resend besteht ein Vertrag zur Auftragsverarbeitung.</p>
+    <p><strong>Speicherdauer und Löschung:</strong> Du kannst dein Konto jederzeit in den Einstellungen unter „Konto löschen“ löschen; dann löschen wir sofort alle oben genannten Daten. Die Bibliothek auf deinen Geräten bleibt erhalten. Ein Gerät, das ein Jahr nicht genutzt wurde, wird abgemeldet. Wird das Konto zwei Jahre nicht genutzt, schicken wir dir 30 Tage vorher eine Mail und löschen es dann, wenn du es bis dahin nicht wieder nutzt.</p>
+    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung des von dir gewünschten Kontos).</p>
+
+    <h2 id="s8">8. Quellen von Dritten</h2>
     <p>Wenn du eine andere Quelle hinzufügst und nutzt, verbindet sich dein Browser <strong>direkt mit dem Server dieser Quelle</strong>. Deren Betreiber erhält dabei insbesondere deine IP-Adresse, Browser-Informationen, deine Suchbegriffe, die aufgerufenen Songs, Alben und Künstler sowie – falls die Quelle eines verlangt – das von dir eingegebene Passwort.</p>
     <p>Die Betreiber der Quellen sind für ihre Datenverarbeitung selbst verantwortlich. Wir haben darauf keinen Einfluss. Welche Quellen du hinzufügst, entscheidest allein du. Informationen zum jeweiligen Betreiber findest du unter „Quellen“ über den Link „Kontakt“, sofern die Quelle einen angibt.</p>
     <p>Cover-Bilder und Künstlerbilder werden von den Adressen geladen, die eine Quelle angibt (z. B. von Servern von Google bei Quellen auf Basis von YouTube Music). Auch deren Anbieter erhalten dabei deine IP-Adresse.</p>
 
-    <h2 id="s7">7. Desktop-App</h2>
-    <p>Die Desktop-App für Windows, macOS und Linux (Download auf der Seite <a href="index.html#/download">Desktop-App</a>, die Dateien liegen auf GitHub) läuft auf deinem Computer. Sie hat keine Accounts, keine Werbung und keine Analyse- oder Tracking-Dienste und schickt uns keine Daten. Deine Quellen, Bibliothek, Playlists und Einstellungen speichert sie nur lokal auf deinem Computer. Für die Datenverarbeitung durch die folgenden Anbieter sind diese selbst verantwortlich. Die App verbindet sich mit ihnen nur in diesen Fällen:</p>
+    <h2 id="s9">9. Desktop-App</h2>
+    <p>Die Desktop-App für Windows, macOS und Linux (Download auf der Seite <a href="index.html#/download">Desktop-App</a>, die Dateien liegen auf GitHub) läuft auf deinem Computer. Sie hat keine Werbung und keine Analyse- oder Tracking-Dienste. Deine Quellen, Bibliothek, Playlists und Einstellungen speichert sie lokal auf deinem Computer. Wie die Website nutzt sie standardmäßig den MuzicStream Hub (Abschnitt 6) und, wenn du dich anmeldest, dein Konto (Abschnitt 7). Für die Datenverarbeitung durch die folgenden Anbieter sind diese selbst verantwortlich. Die App verbindet sich mit ihnen nur in diesen Fällen:</p>
     <ul>
-      <li><strong>GitHub</strong> (GitHub, Inc., USA): Beim Start lädt die App die Liste der Quellen, die du selbst hosten kannst, von api.github.com. Wenn du eine davon startest, lädt sie das Programm der Quelle samt Lizenztexten von github.com. Ist die Update-Prüfung eingeschaltet (Standard; abschaltbar im Windows-Installer und in der App unter „Über MuzicStream“), fragt die App beim Start dort außerdem die neueste Versionsnummer ab und zeigt bei einer neueren Version einen Download-Link. Sie installiert nichts selbst.</li>
+      <li><strong>GitHub</strong> (GitHub, Inc., USA): Beim Start lädt die App die Liste der Quellen, die du selbst hosten kannst, von api.github.com. Wenn du eine davon startest, lädt sie das Programm der Quelle samt Lizenztexten von github.com. Ist die Update-Prüfung eingeschaltet (Standard; abschaltbar im Windows-Installer und in der App unter „Einstellungen“), fragt die App beim Start dort außerdem die neueste Versionsnummer ab und zeigt bei einer neueren Version einen Download-Link. Sie installiert nichts selbst.</li>
       <li><strong>Hilfsprogramme von Quellen</strong>: Manche Quellen brauchen weitere Open-Source-Programme (z. B. die Quelle „YouTube Music“ yt-dlp, bgutil und Deno). Die Quelle lädt sie beim ersten Start selbst von deren offiziellen Download-Seiten (z. B. GitHub, npm), die dabei deine IP-Adresse erhalten.</li>
-      <li><strong>Spotify</strong> (Spotify AB, Schweden): Nur wenn du einen Spotify-Link importierst, ruft die App die öffentliche Einbettungsseite dieser Playlist bzw. dieser Songs auf open.spotify.com ab, um die Titel zu lesen. Spotify erhält dabei deine IP-Adresse und den Link. Ein Spotify-Konto wird nicht verwendet.</li>
+      <li><strong>Spotify</strong> (Spotify AB, Schweden): Wenn du einen Spotify-Link importierst, läuft das über den Hub (Abschnitt 6). Nur wenn du keinen Hub bzw. kein Backend eingestellt hast, ruft die App die öffentliche Einbettungsseite dieser Playlist bzw. dieser Songs selbst auf open.spotify.com ab, um die Titel zu lesen. Spotify erhält dabei deine IP-Adresse und den Link. Ein Spotify-Konto wird nicht verwendet.</li>
       <li><strong>Cloudflare</strong> (Abschnitt 3): Nur wenn du unter „Quellen hosten“ eine Quelle für andere freigibst, baut die App mit cloudflared einen Tunnel (Cloudflare Quick Tunnel, Adresse *.trycloudflare.com) auf. Alle Anfragen an deine Quelle laufen dann über Cloudflare, das dabei die IP-Adressen der Zuhörer und die übertragenen Daten verarbeitet. Für diese Quelle bist du selbst verantwortlich.</li>
-      <li><strong>Quellen und Cover</strong>: wie auf der Website (Abschnitte 5 und 6), nur verbindet sich hier die App statt des Browsers.</li>
+      <li><strong>Quellen und Cover</strong>: wie auf der Website (Abschnitte 5 und 8), nur verbindet sich hier die App statt des Browsers.</li>
     </ul>
 
-    <h2 id="s8">8. Schriftarten</h2>
+    <h2 id="s10">10. Schriftarten</h2>
     <p>Die verwendete Schriftart (Open Sans) ist Teil der Website und wird zusammen mit ihr von GitHub Pages geladen. Es findet keine Verbindung zu Google Fonts statt.</p>
 
-    <h2 id="s9">9. Kontakt per E-Mail</h2>
+    <h2 id="s11">11. Kontakt per E-Mail</h2>
     <p>Wenn du uns per E-Mail schreibst, verarbeiten wir deine Angaben (E-Mail-Adresse, Inhalt der Nachricht), um deine Anfrage zu beantworten. E-Mails an contact@muzic.stream empfängt und speichert für uns der Dienst Resend (Plus Five Five, Inc., 2261 Market Street #5039, San Francisco, CA 94114, USA). Resend ist unter dem EU-U.S. Data Privacy Framework zertifiziert; mit Resend besteht ein Vertrag zur Auftragsverarbeitung. Weitere Informationen: <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener">Datenschutzerklärung von Resend</a>. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in der Bearbeitung deiner Anfrage. Die Daten werden gelöscht, sobald sie dafür nicht mehr benötigt werden und keine gesetzlichen Aufbewahrungspflichten bestehen.</p>
 
-    <h2 id="s10">10. Externe Links</h2>
+    <h2 id="s12">12. Externe Links</h2>
     <p>Die Website verlinkt auf externe Seiten, z. B. auf das Repository auf GitHub. Erst wenn du einem solchen Link folgst, verarbeitet der jeweilige Anbieter Daten über dich. Es gilt dessen Datenschutzerklärung.</p>
 
-    <h2 id="s11">11. Deine Rechte</h2>
+    <h2 id="s13">13. Deine Rechte</h2>
     <p>Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) sowie das Recht, der Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO zu widersprechen (Art. 21). Wende dich dafür an <a href="mailto:contact@muzic.stream">contact@muzic.stream</a>.</p>
-    <p>Außer E-Mails, die du uns schreibst, speichern wir selbst keine personenbezogenen Daten von dir, auch nicht in den vorgeschlagenen Quellen. Zu den bei GitHub und Cloudflare anfallenden Daten können wir Anfragen meist nur weiterleiten bzw. auf deren Verfahren verweisen.</p>
+    <p>Außer E-Mails, die du uns schreibst, und deinem Konto, falls du eines anlegst (Abschnitt 7), speichern wir selbst keine personenbezogenen Daten von dir, auch nicht im Hub oder in den vorgeschlagenen Quellen. Dein Konto kannst du in den Einstellungen selbst löschen; deine Bibliothek kannst du dort als Datei exportieren. Zu den bei GitHub und Cloudflare anfallenden Daten können wir Anfragen meist nur weiterleiten bzw. auf deren Verfahren verweisen.</p>
     <p>Du hast außerdem das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren (Art. 77 DSGVO). Zuständig ist:</p>
     <address>
       Der Landesbeauftragte für den Datenschutz und die Informationsfreiheit Baden-Württemberg<br>
@@ -151,12 +173,14 @@
         <li><a href="#en-s3">3. Cloudflare</a></li>
         <li><a href="#en-s4">4. Storage in your browser</a></li>
         <li><a href="#en-s5">5. Suggested sources</a></li>
-        <li><a href="#en-s6">6. Third-party sources</a></li>
-        <li><a href="#en-s7">7. Desktop app</a></li>
-        <li><a href="#en-s8">8. Fonts</a></li>
-        <li><a href="#en-s9">9. Contact by email</a></li>
-        <li><a href="#en-s10">10. External links</a></li>
-        <li><a href="#en-s11">11. Your rights</a></li>
+        <li><a href="#en-s6">6. MuzicStream Hub (search and song data)</a></li>
+        <li><a href="#en-s7">7. Account and sync</a></li>
+        <li><a href="#en-s8">8. Third-party sources</a></li>
+        <li><a href="#en-s9">9. Desktop app</a></li>
+        <li><a href="#en-s10">10. Fonts</a></li>
+        <li><a href="#en-s11">11. Contact by email</a></li>
+        <li><a href="#en-s12">12. External links</a></li>
+        <li><a href="#en-s13">13. Your rights</a></li>
         </ol>
       </nav>
       <div class="legal-content">
@@ -165,7 +189,7 @@
     <p><em>This is a translation for convenience. Only the German version is legally binding.</em></p>
 
     <div class="box">
-      <p><strong>In short:</strong> MuzicStream has no accounts, sets no cookies of its own, shows no ads and uses no analytics or tracking services. Your sources, favorites and history stay in your browser. When you visit the website, only technically necessary access data is processed by our host GitHub, and by Cloudflare for resolving the domain name. When you add sources, your browser connects directly to their operators. For the three sources that MuzicStream suggests, that is us (section 5).</p>
+      <p><strong>In short:</strong> MuzicStream sets no cookies of its own, shows no ads and uses no analytics or tracking services. Your sources, favorites and history stay in your browser, unless you choose to create an account to sync them between your devices (section 7). By default, search and song data come from our server “MuzicStream Hub”, which receives your search terms but stores nothing that identifies you (section 6). When you visit the website, only technically necessary access data is processed by our host GitHub, and by Cloudflare for resolving the domain name. When you add sources, your browser connects directly to their operators. For the three sources that MuzicStream suggests, that is us (section 5).</p>
     </div>
 
     <h2 id="en-s1">1. Controller</h2>
@@ -187,9 +211,10 @@
     <ul>
       <li><strong>DNS:</strong> Cloudflare manages the name resolution of the domain muzic.stream, i.e. mapping it to the server at GitHub. Requests to the website itself do <strong>not</strong> go through Cloudflare. For name resolution, Cloudflare receives the request of your DNS resolver (usually that of your internet provider), as a rule not your own IP address.</li>
       <li><strong>Suggested sources:</strong> The three sources that MuzicStream suggests run on Cloudflare (Cloudflare Workers). What is processed there is described in section 5.</li>
+      <li><strong>MuzicStream Hub:</strong> Our server for search, song data and accounts also runs as a Cloudflare Worker; account data is kept in a database at Cloudflare (Cloudflare D1). Details in sections 6 and 7.</li>
       <li><strong>Old addresses:</strong> For a transition period, a Cloudflare Worker forwards the former addresses under eierman.cc to muzic.stream. If you open an old address, Cloudflare processes it (IP address, technical connection data). So that your sources, favorites and playlists are kept, the forwarding page reads them in your browser and passes them to muzic.stream in the part of the address after “#”. That part of the address is not sent to any server.</li>
     </ul>
-    <p>The legal basis is Art. 6 (1) (f) GDPR; our legitimate interest lies in the reliable operation of the domain and the sources. Cloudflare is certified under the EU-U.S. Data Privacy Framework. More information: <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare's privacy policy</a>.</p>
+    <p>The legal basis is Art. 6 (1) (f) GDPR; our legitimate interest lies in the reliable operation of the domain and the sources. Cloudflare is certified under the EU-U.S. Data Privacy Framework; a data processing agreement (Data Processing Addendum) is in place with Cloudflare. More information: <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare's privacy policy</a>.</p>
 
     <h2 id="en-s4">4. Storage in your browser</h2>
     <p>MuzicStream stores the following data exclusively locally in your browser's storage (<code>localStorage</code>):</p>
@@ -200,7 +225,7 @@
       <li>your history and the current queue,</li>
       <li>settings such as volume, shuffle, repeat and language.</li>
     </ul>
-    <p>This data is <strong>not transmitted to us</strong>; we have no access to it. Storing it is strictly necessary for the functions you explicitly request (§ 25 (2) no. 2 TDDDG). You can delete the data at any time by deleting the site data for muzic.stream in your browser.</p>
+    <p>This data is <strong>not transmitted to us</strong>; we have no access to it. Storing it is strictly necessary for the functions you explicitly request (§ 25 (2) no. 2 TDDDG). You can delete the data at any time by deleting the site data for muzic.stream in your browser. If you are logged in, favorites, saved pages, playlists and history are also synced with your account (section 7); your login key is then stored in the browser as well.</p>
 
     <h2 id="en-s5">5. Suggested sources</h2>
     <p>Under “Sources” and on the home page, MuzicStream suggests three sources that we run ourselves: Wikimedia Commons (<code>source.muzic.stream/wikimedia</code>), Musopen (<code>source.muzic.stream/musopen</code>) and Audius (<code>source.muzic.stream/audius</code>). They are only used if you add them to your sources with “Add”. You can remove them again at any time. We are responsible for these sources (section 1).</p>
@@ -214,33 +239,52 @@
     <p>The <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener">Wikimedia Foundation privacy policy</a> and the <a href="https://audius.co/documents/PrivacyPolicy.pdf" target="_blank" rel="noopener">Audius privacy policy</a> apply.</p>
     <p>The legal basis is Art. 6 (1) (b) GDPR (the source delivers the music you request) or Art. 6 (1) (f) GDPR for secure provision.</p>
 
-    <h2 id="en-s6">6. Third-party sources</h2>
+    <h2 id="en-s6">6. MuzicStream Hub (search and song data)</h2>
+    <p>By default, MuzicStream gets search results, albums, artists, playlists and song data (e.g. covers and ISRC) from our server “MuzicStream Hub” (<code>hub.muzic.stream</code>), for which we are responsible (section 1). Your sources then only play the songs. You can switch the Hub off in the settings under “Backend” (empty the field) or enter another address; for that server, section 8 applies accordingly and its operator is responsible.</p>
+    <p><strong>What is processed:</strong> Your browser or the desktop app sends your search terms, the albums, artists and playlists you open, the Spotify links of songs you play or import, as well as your IP address and technical connection data to the Hub. The Hub runs as a Cloudflare Worker (section 3). It uses your IP address only in memory to limit too many requests from one address; it does not store it. Request logs are switched off. The Hub caches answers for up to a few days, without any reference to you.</p>
+    <p>The Hub reads the data from Spotify's public embed pages (Spotify AB, Sweden) and Deezer's public interface (Deezer S.A., France). These requests come from the Hub, not from you; search terms or titles and artists are sent, but not your IP address. No Spotify or Deezer account is used. Your browser loads cover images directly from Spotify's servers (e.g. <code>i.scdn.co</code>, <code>*.spotifycdn.com</code>), which receive your IP address.</p>
+    <p>The legal basis is Art. 6 (1) (b) GDPR (the search you use) or Art. 6 (1) (f) GDPR; our legitimate interest lies in a reliable search and in protecting the service against abuse.</p>
+
+    <h2 id="en-s7">7. Account and sync</h2>
+    <p>An account is optional. With it, MuzicStream syncs your favorites, saved albums, artists and playlists, your playlists and your history between your devices. Without an account, everything stays on your device only.</p>
+    <p><strong>What we store:</strong></p>
+    <ul>
+      <li>your email address, a random account ID, when the account was created and last used,</li>
+      <li>for logging in: the login code only as a check value (hash), when it expires, failed tries and how many codes were sent in the last hour; we delete this at the latest two days after it expires,</li>
+      <li>per logged-in device: the device name (e.g. “Windows · Web”), when it was logged in and last used, and the login key only as a check value (hash),</li>
+      <li>your synced library: favorites, saved pages, playlists and the last 2,000 history entries, each with title, artist, album, cover address, duration, links and time, as well as the addresses of the sources the songs were found in. Passwords of sources are not synced.</li>
+    </ul>
+    <p>The data is kept in a database at Cloudflare (Cloudflare D1, section 3). We send the login code through Resend (Plus Five Five, Inc., USA; section 11) from <code>noreply@muzic.stream</code>; Resend receives your email address and the content of the mail. Resend is certified under the EU-U.S. Data Privacy Framework; a data processing agreement is in place with Resend.</p>
+    <p><strong>Storage period and deletion:</strong> You can delete your account at any time in the settings under “Delete account”; we then immediately delete all data listed above. The library on your devices is kept. A device not used for a year is logged out. If the account is not used for two years, we send you a mail 30 days before and then delete it unless you use it again by then.</p>
+    <p>The legal basis is Art. 6 (1) (b) GDPR (providing the account you asked for).</p>
+
+    <h2 id="en-s8">8. Third-party sources</h2>
     <p>When you add and use another source, your browser connects <strong>directly to that source's server</strong>. Its operator receives in particular your IP address, browser information, your search terms, the songs, albums and artists you open and – if the source requires one – the password you entered.</p>
     <p>The operators of the sources are themselves responsible for their data processing. We have no influence on it. You alone decide which sources you add. Information about the respective operator can be found under “Sources” via the “Contact” link, if the source provides one.</p>
     <p>Cover and artist images are loaded from the addresses a source specifies (e.g. from Google servers for sources based on YouTube Music). Their providers also receive your IP address.</p>
 
-    <h2 id="en-s7">7. Desktop app</h2>
-    <p>The desktop app for Windows, macOS and Linux (download on the <a href="index.html#/download">Desktop app</a> page, the files are hosted on GitHub) runs on your computer. It has no accounts, no ads and no analytics or tracking services and sends us no data. It stores your sources, library, playlists and settings only locally on your computer. The following providers are themselves responsible for their processing. The app only connects to them in these cases:</p>
+    <h2 id="en-s9">9. Desktop app</h2>
+    <p>The desktop app for Windows, macOS and Linux (download on the <a href="index.html#/download">Desktop app</a> page, the files are hosted on GitHub) runs on your computer. It has no ads and no analytics or tracking services. It stores your sources, library, playlists and settings locally on your computer. Like the website, it uses the MuzicStream Hub by default (section 6) and, if you log in, your account (section 7). The following providers are themselves responsible for their processing. The app only connects to them in these cases:</p>
     <ul>
-      <li><strong>GitHub</strong> (GitHub, Inc., USA): At startup the app loads the list of sources you can host yourself from api.github.com. When you start one of them, it downloads the source's program and its license texts from github.com. If the update check is on (default; can be turned off in the Windows installer and in the app under “About MuzicStream”), the app also asks there for the newest version number at startup and shows a download link if there is a newer version. It does not install anything by itself.</li>
+      <li><strong>GitHub</strong> (GitHub, Inc., USA): At startup the app loads the list of sources you can host yourself from api.github.com. When you start one of them, it downloads the source's program and its license texts from github.com. If the update check is on (default; can be turned off in the Windows installer and in the app under “Settings”), the app also asks there for the newest version number at startup and shows a download link if there is a newer version. It does not install anything by itself.</li>
       <li><strong>Helper programs of sources</strong>: Some sources need further open-source programs (e.g. the “YouTube Music” source needs yt-dlp, bgutil and Deno). The source downloads them itself on first start from their official download sites (e.g. GitHub, npm), which receive your IP address.</li>
-      <li><strong>Spotify</strong> (Spotify AB, Sweden): Only when you import a Spotify link, the app fetches the public embed page of that playlist or those songs from open.spotify.com to read the titles. Spotify receives your IP address and the link. No Spotify account is used.</li>
+      <li><strong>Spotify</strong> (Spotify AB, Sweden): When you import a Spotify link, this goes through the Hub (section 6). Only if you have no Hub or backend set does the app fetch the public embed page of that playlist or those songs from open.spotify.com itself to read the titles. Spotify receives your IP address and the link. No Spotify account is used.</li>
       <li><strong>Cloudflare</strong> (section 3): Only when you share a source with others under “Host sources”, the app sets up a tunnel with cloudflared (Cloudflare Quick Tunnel, address *.trycloudflare.com). All requests to your source then pass through Cloudflare, which processes the listeners' IP addresses and the transferred data. You yourself are responsible for this source.</li>
-      <li><strong>Sources and covers</strong>: as on the website (sections 5 and 6), except that the app connects instead of the browser.</li>
+      <li><strong>Sources and covers</strong>: as on the website (sections 5 and 8), except that the app connects instead of the browser.</li>
     </ul>
 
-    <h2 id="en-s8">8. Fonts</h2>
+    <h2 id="en-s10">10. Fonts</h2>
     <p>The font used (Open Sans) is part of the website and is loaded together with it from GitHub Pages. There is no connection to Google Fonts.</p>
 
-    <h2 id="en-s9">9. Contact by email</h2>
+    <h2 id="en-s11">11. Contact by email</h2>
     <p>If you write to us by email, we process your details (email address, content of the message) to answer your request. Emails to contact@muzic.stream are received and stored for us by the service Resend (Plus Five Five, Inc., 2261 Market Street #5039, San Francisco, CA 94114, USA). Resend is certified under the EU-U.S. Data Privacy Framework; a data processing agreement is in place with Resend. More information: <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener">Resend's privacy policy</a>. The legal basis is Art. 6 (1) (f) GDPR; our legitimate interest lies in handling your request. The data is deleted as soon as it is no longer needed for this and no statutory retention obligations apply.</p>
 
-    <h2 id="en-s10">10. External links</h2>
+    <h2 id="en-s12">12. External links</h2>
     <p>The website links to external pages, e.g. to the repository on GitHub. Only when you follow such a link does the respective provider process data about you. Its privacy policy applies.</p>
 
-    <h2 id="en-s11">11. Your rights</h2>
+    <h2 id="en-s13">13. Your rights</h2>
     <p>You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and the right to object to processing based on Art. 6 (1) (f) GDPR (Art. 21). To exercise them, contact <a href="mailto:contact@muzic.stream">contact@muzic.stream</a>.</p>
-    <p>Apart from emails you write to us, we do not store any personal data about you ourselves, not even in the suggested sources. For data processed by GitHub and Cloudflare, we can usually only forward requests or refer to their procedures.</p>
+    <p>Apart from emails you write to us and your account if you create one (section 7), we do not store any personal data about you ourselves, not even in the Hub or the suggested sources. You can delete your account yourself in the settings, and export your library there as a file. For data processed by GitHub and Cloudflare, we can usually only forward requests or refer to their procedures.</p>
     <p>You also have the right to lodge a complaint with a data protection supervisory authority (Art. 77 GDPR). The competent authority is:</p>
     <address>
       Der Landesbeauftragte für den Datenschutz und die Informationsfreiheit Baden-Württemberg<br>

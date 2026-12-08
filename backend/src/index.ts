@@ -1,23 +1,20 @@
 // MuzicStream backend: HTTP API (docs/BACKEND-API.md). Runs as a Cloudflare Worker (this file)
 // and with Bun (server.ts, Docker).
 
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import pkg from "../package.json";
+import { accounts } from "./accounts";
 import { cached } from "./cache";
 import { find } from "./deezer";
 import { type Kind, parseSpotify } from "./song";
+import { cleanup } from "./cleanup";
+import { backendName, type C, database, databaseOf, type Env, mailConfig, setting } from "./env";
 import { meta, NotFound, search } from "./spotify";
-
-type Env = { BACKEND_NAME?: string; BACKEND_CONTACT?: string };
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
-
-/** Setting from Cloudflare `vars` or the environment (Bun, Docker). */
-function setting(c: Context<{ Bindings: Env }>, key: keyof Env): string | undefined {
-  return c.env?.[key] || (globalThis as any).process?.env?.[key] || undefined;
-}
 
 // Requests per minute and client address.
 // shortcut: counted per process (per isolate on Cloudflare); use Cloudflare rate limiting rules for a public instance.
@@ -37,6 +34,7 @@ function allowed(ip: string): boolean {
 export const app = new Hono<{ Bindings: Env }>();
 
 app.use("*", cors());
+app.use("/v1/*", bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ error: "too large" }, 413) }));
 
 app.use("/v1/*", async (c, next) => {
   const ip = c.req.header("cf-connecting-ip") ?? c.req.header("x-real-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0].trim() ?? "-";
@@ -53,9 +51,9 @@ app.onError((err, c) => {
 app.get("/", (c) =>
   c.json({
     muzicBackend: 1,
-    name: setting(c, "BACKEND_NAME") ?? "MuzicStream Backend",
+    name: backendName(c),
     version: pkg.version,
-    features: ["search", "meta", "resolve"],
+    features: ["search", "meta", "resolve", ...(database(c) ? ["accounts", "sync"] : [])],
     contact: setting(c, "BACKEND_CONTACT") ?? null,
   }),
 );
@@ -73,7 +71,7 @@ app.get("/v1/search", async (c) => {
 });
 
 /** Spotify link from `?link=`, or a 400 answer. */
-function spotifyParam(c: Context<{ Bindings: Env }>, only?: Kind) {
+function spotifyParam(c: C, only?: Kind) {
   const p = parseSpotify(c.req.query("link") ?? "");
   if (!p || (only && p.kind !== only)) return { error: c.json({ error: `link must be a Spotify ${only ?? "track, album, artist or playlist"} link` }, 400) };
   return { p };
@@ -87,6 +85,23 @@ app.get("/v1/meta", async (c) => {
   const m = await metaOf(p.kind, p.id);
   c.header("Cache-Control", `public, max-age=${p.kind === "playlist" ? HOUR : DAY}`);
   return c.json(m);
+});
+
+/** Several songs at once (`?ids=` up to 50 Spotify track IDs), e.g. songs copied in the Spotify app. */
+app.get("/v1/tracks", async (c) => {
+  const ids = (c.req.query("ids") ?? "").split(",").filter((id) => /^[A-Za-z0-9]{22}$/.test(id)).slice(0, 50);
+  if (!ids.length) return c.json({ error: "ids is missing" }, 400);
+  const songs: unknown[] = new Array(ids.length);
+  const missing: string[] = [];
+  for (let i = 0; i < ids.length; i += 5)
+    await Promise.all(
+      ids.slice(i, i + 5).map(async (id, k) => {
+        const m = await metaOf("track", id).catch(() => null);
+        if (m?.type === "song") songs[i + k] = m.song;
+        else missing.push(id);
+      }),
+    );
+  return c.json({ songs: songs.filter(Boolean), missing });
 });
 
 app.get("/v1/resolve", async (c) => {
@@ -103,4 +118,13 @@ app.get("/v1/resolve", async (c) => {
   return c.json(ids);
 });
 
-export default app;
+app.route("/v1", accounts);
+
+// Cloudflare Workers: requests, and the daily cleanup from the cron trigger in wrangler.toml
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: unknown, env: Env) {
+    const db = databaseOf(env);
+    if (db) console.log("Cleanup:", await cleanup(await db, mailConfig(env)));
+  },
+};

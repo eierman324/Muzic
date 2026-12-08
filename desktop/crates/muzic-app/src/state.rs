@@ -7,7 +7,8 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
-use muzic_core::{BrowsePage, Item, Muzic, Playlist, Ref, Section, Song, SourceConfig};
+use muzic_core::sync::SyncStatus;
+use muzic_core::{BrowsePage, Card, Item, Muzic, Playlist, Ref, Section, Song, SourceConfig};
 use muzic_player::{Event as PlayerEvent, Player};
 
 use crate::rt::run;
@@ -25,6 +26,7 @@ pub enum Page {
     Playlist(i64),
     Sources,
     MySource,
+    Settings,
     About,
 }
 
@@ -41,6 +43,8 @@ pub enum PlSort {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryTab {
     Saved,
+    /// Saved album, artist and playlist pages
+    Pages,
     History,
 }
 
@@ -64,8 +68,20 @@ pub struct PlayerUi {
     pub volume: f64,
     pub shuffle: bool,
     pub repeat: Repeat,
+    /// Where the restored song continues (queue from the last run); 0 otherwise.
+    resume_at: f64,
     token: u64,
 }
+
+/// Queue of the last run, so playback can continue after a restart.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct SavedQueue {
+    queue: Vec<Song>,
+    index: Option<usize>,
+    pos: f64,
+}
+
+const KEY_QUEUE: &str = "queue";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat {
@@ -89,8 +105,12 @@ pub struct MuzicApp {
 
     pub home: Load<Vec<Section>>,
     pub search_res: Load<Vec<Section>>,
+    /// Counts search input changes; only the last one searches.
+    search_gen: u64,
     pub browse: Load<BrowsePage>,
     pub favorites: Vec<Song>,
+    /// Saved album, artist and playlist pages, newest first
+    pub saved: Vec<Card>,
     pub history: Vec<Song>,
     pub playlists: Vec<Playlist>,
     /// Songs of the open playlist page
@@ -100,6 +120,9 @@ pub struct MuzicApp {
     pub importing: bool,
     /// Search field and order on the playlist page
     pub pl_filter: Entity<InputState>,
+    /// Name field while renaming the open playlist
+    pub pl_name: Entity<InputState>,
+    pub renaming: bool,
     pub pl_sort: PlSort,
     /// Playlist whose songs are being looked up in the sources
     matching: Option<i64>,
@@ -108,6 +131,17 @@ pub struct MuzicApp {
     pub add_url: Entity<InputState>,
     pub add_pw: Entity<InputState>,
     pub adding: bool,
+    /// Account on the Sources page: address, code, where a code was sent to (and whether it is
+    /// for deleting the account), message, whether the backend offers accounts
+    pub acct_email: Entity<InputState>,
+    pub acct_code: Entity<InputState>,
+    pub acct_sent: Option<(String, bool)>,
+    pub acct_busy: bool,
+    pub acct_msg: Option<String>,
+    pub acct_available: Option<bool>,
+    /// Backend address on the Sources page and the result of the last check
+    pub backend_url: Entity<InputState>,
+    pub backend_msg: Option<String>,
 
     pub player: Option<Arc<Player>>,
     pub player_error: Option<String>,
@@ -144,16 +178,38 @@ impl MuzicApp {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search songs, albums, artists")));
         let add_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org")));
         let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password (if needed)")).masked(true));
+        let backend_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Backend address (empty = off)")).default_value(core.backend().url()));
+        let acct_email = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Email address")));
+        let acct_code = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Code from the mail")));
         let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
         let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Spotify playlist link or copied songs")));
         let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
+        let pl_name = cx.new(|cx| InputState::new(window, cx));
         let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
         let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
 
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this, state, ev: &InputEvent, _window, cx| {
+            if let InputEvent::Change = ev {
+                // Results while typing, once the input rests for a moment
+                this.search_gen += 1;
+                let (ticket, q) = (this.search_gen, state.read(cx).value().trim().to_string());
+                if q.chars().count() >= 2 {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(350)).await;
+                        this.update(cx, |this, cx| {
+                            if this.search_gen == ticket {
+                                this.live_search(q, cx);
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }
+            }
             if let InputEvent::PressEnter { .. } = ev {
+                this.search_gen += 1;
                 let q = state.read(cx).value().trim().to_string();
                 if !q.is_empty() {
                     this.navigate(Page::Search(q), cx);
@@ -165,6 +221,21 @@ impl MuzicApp {
                 this.add_source(window, cx);
             }
         }));
+        subs.push(cx.subscribe_in(&backend_url, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.save_backend(cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&acct_email, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.send_code(cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&acct_code, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.submit_code(cx);
+            }
+        }));
         subs.push(cx.subscribe_in(&new_playlist, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.create_playlist(window, cx);
@@ -173,6 +244,11 @@ impl MuzicApp {
         subs.push(cx.subscribe_in(&import_url, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.import_spotify(window, cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&pl_name, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.rename_playlist(cx);
             }
         }));
         subs.push(cx.subscribe_in(&pl_filter, window, |_, _, ev: &InputEvent, _, cx| {
@@ -239,11 +315,28 @@ impl MuzicApp {
                 })
                 .await;
                 changes = ok.1;
-                if !ok.0 || this.update(cx, |_, cx| cx.notify()).is_err() {
+                let up = this.update(cx, |this, cx| {
+                    this.reload_library();
+                    cx.notify();
+                });
+                if !ok.0 || up.is_err() {
                     break;
                 }
             }
         }));
+
+        // Sync: a few seconds after a change of the library, and every 5 minutes
+        let sync_core = core.clone();
+        tasks.push(cx.background_spawn(run(async move {
+            let mut last: Option<std::time::Instant> = None;
+            loop {
+                if sync_core.needs_sync() || last.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(300)) {
+                    let _ = sync_core.sync_now().await;
+                    last = Some(std::time::Instant::now());
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            }
+        })));
 
         // Media keys, Now Playing and tray
         let (os_tx, os_rx) = async_channel::unbounded::<muzic_os::Command>();
@@ -270,6 +363,7 @@ impl MuzicApp {
 
         // On quit, stop all child processes (sources, tunnels) right away
         subs.push(cx.on_app_quit(|this: &mut MuzicApp, _cx| {
+            this.save_queue();
             this.repo.kill_all();
             async {}
         }));
@@ -281,8 +375,10 @@ impl MuzicApp {
             back: Vec::new(),
             home: Load::Idle,
             search_res: Load::Idle,
+            search_gen: 0,
             browse: Load::Idle,
             favorites: Vec::new(),
+            saved: Vec::new(),
             history: Vec::new(),
             playlists: Vec::new(),
             playlist_songs: Vec::new(),
@@ -290,12 +386,22 @@ impl MuzicApp {
             import_url,
             importing: false,
             pl_filter,
+            pl_name,
+            renaming: false,
             pl_sort: PlSort::Custom,
             matching: None,
             search,
             add_url,
             add_pw,
             adding: false,
+            acct_email,
+            acct_code,
+            acct_sent: None,
+            acct_busy: false,
+            acct_msg: None,
+            acct_available: None,
+            backend_url,
+            backend_msg: None,
             player,
             player_error,
             pl: PlayerUi { volume: volume_val, ..Default::default() },
@@ -317,6 +423,13 @@ impl MuzicApp {
             _tasks: tasks,
         };
         app.focus.focus(window, cx);
+        if let Some(q) = app.core.store().get::<SavedQueue>(KEY_QUEUE).filter(|q| q.index.is_some_and(|i| i < q.queue.len())) {
+            app.pl.queue = q.queue;
+            app.pl.index = q.index;
+            app.pl.pos = q.pos;
+            app.pl.resume_at = q.pos;
+            app.pl.paused = true;
+        }
         app.load_page(cx);
         app.init_repo(window, cx);
         if app.update_check {
@@ -338,6 +451,7 @@ impl MuzicApp {
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.now_playing = false;
         if self.page != page {
+            self.renaming = false;
             self.forward.clear();
             let old = std::mem::replace(&mut self.page, page);
             self.back.push(old);
@@ -345,8 +459,25 @@ impl MuzicApp {
                 self.back.remove(0);
             }
         }
+        if self.page == Page::Settings {
+            self.check_backend(cx);
+        }
         self.load_page(cx);
         cx.notify();
+    }
+
+    /// Search while typing: one history entry per search, later letters replace it.
+    fn live_search(&mut self, q: String, cx: &mut Context<Self>) {
+        if self.page == Page::Search(q.clone()) {
+            return;
+        }
+        if matches!(self.page, Page::Search(_)) {
+            self.page = Page::Search(q);
+            self.load_page(cx);
+            cx.notify();
+        } else {
+            self.navigate(Page::Search(q), cx);
+        }
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
@@ -454,16 +585,139 @@ impl MuzicApp {
                 self.reload_library();
                 self.match_playlist(id, cx);
             }
-            Page::Sources | Page::MySource | Page::About => {}
+            Page::Sources | Page::MySource | Page::Settings | Page::About => {}
         }
     }
 
     pub fn reload_library(&mut self) {
         self.favorites = self.core.store().favorites().unwrap_or_default();
+        self.saved = self.core.store().saved_at().unwrap_or_default().into_iter().map(|(c, _)| c).collect();
         self.history = self.core.store().history(500).unwrap_or_default().into_iter().map(|(s, _)| s).collect();
         self.playlists = self.core.store().playlists().unwrap_or_default();
         if let Page::Playlist(id) = self.page {
             self.playlist_songs = self.core.store().playlist_songs(id).unwrap_or_default();
+        }
+    }
+
+    /// Saves or removes an album, artist or playlist page in the library.
+    pub fn toggle_saved_page(&mut self, card: Card, cx: &mut Context<Self>) {
+        let store = self.core.store();
+        let r = if store.is_saved(&card.r#ref) { store.unsave(&card.r#ref) } else { store.save_card(&card, muzic_core::store::now()) };
+        if let Err(e) = r {
+            eprintln!("Saving the page failed: {e}");
+        }
+        self.reload_library();
+        cx.notify();
+    }
+
+    // ---------- Account and sync (Sources page) ----------
+
+    /// Runs an account action in the background and shows its result.
+    fn acct_task<F, Fut>(&mut self, cx: &mut Context<Self>, f: F, done: impl FnOnce(&mut Self, Result<(), String>) + 'static)
+    where
+        F: FnOnce(Muzic) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), muzic_core::Error>> + Send + 'static,
+    {
+        if self.acct_busy {
+            return;
+        }
+        self.acct_busy = true;
+        self.acct_msg = None;
+        let core = self.core.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let r = run(async move { f(core).await.map_err(|e| e.to_string()) }).await;
+            this.update(cx, |this, cx| {
+                this.acct_busy = false;
+                done(this, r);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn acct_error(e: &str) -> String {
+        match e {
+            "invalid code" => t!("Wrong or expired code").into(),
+            "too many requests" => t!("Too many tries, please wait a bit").into(),
+            "invalid email" => t!("This is not an email address").into(),
+            e => t!("That didn't work: {}", e),
+        }
+    }
+
+    pub fn send_code(&mut self, cx: &mut Context<Self>) {
+        let email = self.acct_email.read(cx).value().trim().to_string();
+        if email.is_empty() {
+            return;
+        }
+        let e2 = email.clone();
+        self.acct_task(cx, move |core| async move { core.send_code(&e2).await }, move |this, r| match r {
+            Ok(()) => this.acct_sent = Some((email, false)),
+            Err(e) => this.acct_msg = Some(Self::acct_error(&e)),
+        });
+    }
+
+    /// The code was entered: log in, or delete the account.
+    pub fn submit_code(&mut self, cx: &mut Context<Self>) {
+        let Some((email, delete)) = self.acct_sent.clone() else { return };
+        let code = self.acct_code.read(cx).value().trim().to_string();
+        if code.is_empty() {
+            return;
+        }
+        self.acct_task(
+            cx,
+            move |core| async move { if delete { core.delete_account(&code).await } else { core.login(&email, &code).await } },
+            move |this, r| match r {
+                Ok(()) => {
+                    this.acct_sent = None;
+                    this.acct_msg = Some(if delete { t!("Account deleted").into() } else { t!("Logged in. Your library is synced.").into() });
+                    this.reload_library();
+                }
+                Err(e) => this.acct_msg = Some(Self::acct_error(&e)),
+            },
+        );
+    }
+
+    pub fn logout(&mut self, cx: &mut Context<Self>) {
+        self.acct_task(
+            cx,
+            |core| async move {
+                core.logout().await;
+                Ok(())
+            },
+            |this, _| this.acct_msg = Some(t!("Logged out. Your library stays on this device.").into()),
+        );
+    }
+
+    /// First step of deleting the account: a code goes to the account's address.
+    pub fn start_delete_account(&mut self, cx: &mut Context<Self>) {
+        let Some(email) = self.core.account().map(|a| a.email) else { return };
+        let e2 = email.clone();
+        self.acct_task(cx, move |core| async move { core.send_code(&e2).await }, move |this, r| match r {
+            Ok(()) => this.acct_sent = Some((email, true)),
+            Err(e) => this.acct_msg = Some(Self::acct_error(&e)),
+        });
+    }
+
+    pub fn sync_now(&mut self, cx: &mut Context<Self>) {
+        self.acct_task(cx, |core| async move { core.sync_now().await }, |this, r| {
+            if let Err(e) = r {
+                this.acct_msg = Some(Self::acct_error(&e));
+            }
+        });
+    }
+
+    /// Line under the account: state of the last sync.
+    pub fn sync_line(&self) -> Option<String> {
+        match self.core.sync_status() {
+            SyncStatus::Idle => None,
+            SyncStatus::Syncing => Some(t!("Syncing …").into()),
+            SyncStatus::Ok(at) => {
+                let ago = (muzic_core::store::now() - at).max(0) / 60;
+                Some(if ago == 0 { t!("Synced just now").into() } else { t!("Synced {} min ago", ago) })
+            }
+            SyncStatus::Failed(e) => Some(t!("Sync failed: {}", e)),
         }
     }
 
@@ -541,8 +795,13 @@ impl MuzicApp {
         self.importing = true;
         cx.notify();
         let http = self.core.http().clone();
+        let core = self.core.clone();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
+                // With a backend: songs with cover, album and ISRC (like the web player)
+                if let Some(r) = backend_import(&core, &link, &tracks, &name).await {
+                    return r;
+                }
                 if tracks.is_empty() {
                     return spotify::import_playlist(&http, &link).await.map(|p| (p, 0));
                 }
@@ -637,6 +896,57 @@ impl MuzicApp {
         cx.notify();
     }
 
+    pub fn start_rename(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.renaming = true;
+        self.pl_name.update(cx, |s, cx| {
+            s.set_value(name, window, cx);
+            s.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn rename_playlist(&mut self, cx: &mut Context<Self>) {
+        let name = self.pl_name.read(cx).value().trim().to_string();
+        if let (Page::Playlist(id), false) = (self.page.clone(), name.is_empty())
+            && let Some(p) = self.playlists.iter().find(|p| p.id == id)
+        {
+            let songs = self.core.store().playlist_songs(id).unwrap_or_default();
+            let _ = self.core.store().replace_playlist(id, &name, p.origin.as_deref(), p.thumb.as_deref(), &songs);
+            self.reload_library();
+        }
+        self.renaming = false;
+        cx.notify();
+    }
+
+    /// Moves a song of the open playlist from position `from` to `to` (custom order).
+    pub fn move_in_playlist(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        let Page::Playlist(id) = self.page.clone() else { return };
+        let Some(p) = self.playlists.iter().find(|p| p.id == id) else { return };
+        let mut songs = self.core.store().playlist_songs(id).unwrap_or_default();
+        if from >= songs.len() || to >= songs.len() || from == to {
+            return;
+        }
+        let s = songs.remove(from);
+        songs.insert(to, s);
+        let _ = self.core.store().replace_playlist(id, &p.name, p.origin.as_deref(), p.thumb.as_deref(), &songs);
+        self.reload_library();
+        cx.notify();
+    }
+
+    pub fn clear_history(&mut self, cx: &mut Context<Self>) {
+        let _ = self.core.store().clear_history();
+        self.reload_library();
+        cx.notify();
+    }
+
+    /// Remembers queue, song and position for the next start (at most 300 songs around the current one).
+    fn save_queue(&self) {
+        let Some(i) = self.pl.index else { return };
+        let start = i.saturating_sub(100);
+        let queue: Vec<Song> = self.pl.queue.iter().skip(start).take(300).cloned().collect();
+        let _ = self.core.store().set(KEY_QUEUE, &SavedQueue { queue, index: Some(i - start), pos: self.pl.pos });
+    }
+
     pub fn delete_playlist(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(e) = self.core.store().delete_playlist(id) {
             window.push_notification(t!("Saving failed: {}", e), cx);
@@ -684,6 +994,7 @@ impl MuzicApp {
     pub fn enqueue(&mut self, song: Song, cx: &mut Context<Self>) {
         let at = self.pl.index.map(|i| i + 1).unwrap_or(self.pl.queue.len());
         self.pl.queue.insert(at.min(self.pl.queue.len()), song);
+        self.save_queue();
         cx.notify();
     }
 
@@ -697,6 +1008,7 @@ impl MuzicApp {
         {
             self.pl.index = Some(i - 1);
         }
+        self.save_queue();
         cx.notify();
     }
 
@@ -711,12 +1023,13 @@ impl MuzicApp {
         self.pl.token += 1;
         let token = self.pl.token;
         self.pl.loading = true;
-        self.pl.pos = 0.0;
+        let start_at = std::mem::take(&mut self.pl.resume_at);
+        self.pl.pos = start_at;
         self.pl.dur = song.dur.unwrap_or(0.0);
         self.pl.paused = false;
         let core = self.core.clone();
         let skip = self.pl.failed.clone();
-        let start_at = 0.0;
+        self.save_queue();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
@@ -747,6 +1060,7 @@ impl MuzicApp {
                             window.push_notification(t!("Playback failed: {}", e), cx);
                         }
                         let _ = this.core.store().push_history(&song);
+                        this.prefetch_next(cx);
                     }
                     Err(e) => {
                         this.pl.loading = false;
@@ -855,6 +1169,9 @@ impl MuzicApp {
             PlayerEvent::Buffering(b) => self.pl.loading = b,
             PlayerEvent::Paused(p) => {
                 self.pl.paused = p;
+                if p {
+                    self.save_queue();
+                }
                 if let Some(m) = &mut self.media {
                     m.set_state(Some(!p), self.pl.pos);
                 }
@@ -980,6 +1297,72 @@ impl MuzicApp {
         .detach();
     }
 
+    /// Saves the backend address and checks it (an empty address turns the backend off).
+    pub fn save_backend(&mut self, cx: &mut Context<Self>) {
+        let input = self.backend_url.read(cx).value().trim().to_string();
+        if let Err(e) = self.core.backend().set_url(&input) {
+            self.backend_msg = Some(e.to_string());
+            cx.notify();
+            return;
+        }
+        self.check_backend(cx);
+    }
+
+    pub fn check_backend(&mut self, cx: &mut Context<Self>) {
+        if self.core.backend().url().is_empty() {
+            self.backend_msg = Some(t!("Off – search and song data come from the sources").into());
+            self.acct_available = None;
+            cx.notify();
+            return;
+        }
+        self.backend_msg = Some(t!("Checking …").into());
+        self.acct_available = None;
+        let core = self.core.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let r = run(async move { core.backend().info().await }).await;
+            this.update(cx, |this, cx| {
+                // None while unknown or unreachable; the account section says so.
+                this.acct_available = r.as_ref().ok().map(|i| i.features.iter().any(|f| f == "sync"));
+                this.backend_msg = Some(match r {
+                    Ok(i) => format!("{} · {}", i.name, t!("online")),
+                    Err(e) => format!("{}: {e}", t!("Not reachable")),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Looks up the next 3 songs of the queue in advance, so the next song starts without waiting.
+    fn prefetch_next(&mut self, cx: &mut Context<Self>) {
+        let Some(i) = self.pl.index else { return };
+        let next: Vec<Song> = self.pl.queue.iter().skip(i + 1).take(3).filter(|s| s.alts.is_empty()).cloned().collect();
+        if next.is_empty() {
+            return;
+        }
+        let core = self.core.clone();
+        cx.spawn(async move |this, cx| {
+            let done = run(async move {
+                let mut songs = next;
+                core.prepare(&mut songs).await;
+                songs
+            })
+            .await;
+            this.update(cx, |this, _| {
+                for s in done {
+                    if let Some(q) = this.pl.queue.iter_mut().find(|q| q.link == s.link && q.alts.is_empty()) {
+                        q.alts = s.alts;
+                        q.isrc = q.isrc.take().or(s.isrc);
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn check_source(&mut self, id: String, cx: &mut Context<Self>) {
         let core = self.core.clone();
         cx.background_spawn(run(async move {
@@ -1005,7 +1388,7 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.acct_email, t!("Email address")), (&self.acct_code, t!("Code from the mail")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {
@@ -1087,4 +1470,30 @@ pub fn songs_of(items: &[Item]) -> Rc<Vec<Song>> {
             })
             .collect(),
     )
+}
+
+/// Spotify import through the backend; `None` without a usable backend or if it fails
+/// (then the songs come straight from Spotify's embed pages, without covers).
+async fn backend_import(core: &Muzic, link: &str, tracks: &[String], name: &str) -> Option<Result<(muzic_core::spotify::Imported, usize), muzic_core::Error>> {
+    use muzic_core::{Ref, RefKind, spotify::Imported};
+    let back = core.backend();
+    if !back.usable() {
+        return None;
+    }
+    if !tracks.is_empty() {
+        let (songs, failed) = back.tracks(tracks).await.ok()?;
+        return (!songs.is_empty()).then(|| Ok((Imported { name: name.to_string(), thumb: None, url: String::new(), songs, maybe_truncated: false }, failed)));
+    }
+    let (kind, id) = ["playlist", "album"].into_iter().find_map(|k| {
+        let rest = link.split(&format!("/{k}/")).nth(1)?;
+        let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        (!id.is_empty()).then(|| (if k == "album" { RefKind::Album } else { RefKind::Playlist }, id))
+    })?;
+    let page = back.page(&Ref { kind, src: muzic_core::backend::SPOTIFY.into(), id: id.clone() }).await.ok()?;
+    let songs: Vec<Song> = page.sections.into_iter().flat_map(|s| s.items).filter_map(|i| if let Item::Song(s) = i { Some(s) } else { None }).collect();
+    if songs.is_empty() {
+        return None;
+    }
+    let url = format!("https://open.spotify.com/{}/{id}", kind.as_str());
+    Some(Ok((Imported { name: page.header.title, thumb: page.header.thumb, url, songs, maybe_truncated: false }, 0)))
 }

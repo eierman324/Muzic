@@ -204,6 +204,7 @@ Eine Referenz-Umsetzung steht in `web/match.js`.
 - **Manuelle Wahl:** Beim Abspielen kann man die Quelle für den aktuellen Song wechseln.
 - **Ausfall:** Bricht eine Quelle mitten im Song ab, versucht der Player die nächste an derselben Stelle.
 - **Favoriten und Verlauf** speichert der Player selbst (im Browser) mit Titel, Künstlern, Dauer und IDs – unabhängig von der Quelle.
+- **Mit Backend** ([BACKEND-API.de.md](BACKEND-API.de.md)): Suche, Alben, Künstler und Playlists kommen von Spotify, der Player findet jeden Song per `lookup` (Titel, Künstler, Dauer, ISRC). Quellen, deren Songs eine `ytId` haben (Katalog von YouTube), spielen dann nur ab: Ihre Suchtreffer werden den passenden Spotify-Songs zugeordnet, der Rest ihrer Ergebnisse wird nicht gezeigt. Andere Quellen (z. B. Wikimedia Commons, Audius) werden weiter durchsucht und wie bisher angezeigt. `search` und `home` bleiben Pflicht, weil der Player ohne Backend wie bisher arbeitet.
 
 ---
 

@@ -3,6 +3,8 @@
 //! mobile apps (via UniFFI) can use it later.
 
 pub mod api;
+pub mod backend;
+pub mod sync;
 pub mod library;
 pub mod matching;
 pub mod songid;
