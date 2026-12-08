@@ -2,7 +2,7 @@
 
 # MuzicStream-Backend
 
-Songsuche und Metadaten von Spotify für die MuzicStream-Player, später auch Konten und Sync. API: [docs/BACKEND-API.de.md](../docs/BACKEND-API.de.md). Die offizielle Instanz ist **MuzicStream Hub** unter `https://hub.muzic.stream`.
+Songsuche und Metadaten von Spotify für die MuzicStream-Player, Konten und Sync der Bibliothek. API: [docs/BACKEND-API.de.md](../docs/BACKEND-API.de.md). Die offizielle Instanz ist **MuzicStream Hub** unter `https://hub.muzic.stream`.
 
 TypeScript mit [Hono](https://hono.dev); läuft als Cloudflare Worker oder mit Bun (Docker).
 
@@ -14,6 +14,8 @@ TypeScript mit [Hono](https://hono.dev); läuft als Cloudflare Worker oder mit B
 
 Oder von Hand: `bun install` (oder `npm install`), dann `npx wrangler deploy`. Name und Kontakt-Link: `BACKEND_NAME` und `BACKEND_CONTACT` unter Settings > Variables.
 
+Konten: Beim Deploy entsteht eine D1-Datenbank (Binding `DB`). Die Anmeldecodes gehen über [Resend](https://resend.com) raus: dort die eigene Domain verifizieren, dann `npx wrangler secret put RESEND_API_KEY` und `MAIL_FROM` setzen (z. B. `noreply@example.org`). Ohne Key stehen die Codes nur im Log des Workers. Einmal am Tag (Cron-Trigger) räumt das Backend abgelaufene Codes und Sitzungen weg und löscht Konten, die zwei Jahre nicht genutzt wurden, nach einer Mail 30 Tage vorher. Als Betreiber brauchst du eine Datenschutzerklärung, die das abdeckt; [unsere](https://muzic.stream/datenschutz.html) kann als Vorlage dienen.
+
 ## Docker
 
 ```yaml
@@ -24,8 +26,13 @@ services:
     environment:
       BACKEND_NAME: Mein Backend
       BACKEND_CONTACT: https://example.org/impressum
+      RESEND_API_KEY: re_…
+      MAIL_FROM: noreply@example.org
+    volumes: ["./data:/data"]
     restart: unless-stopped
 ```
+
+Konten liegen in `/data` (SQLite), das Volume also behalten. Ohne `RESEND_API_KEY` stehen die Anmeldecodes nur im Log.
 
 Wie bei Quellen gehört HTTPS davor (Reverse Proxy, Cloudflare Tunnel …). Hinter einem Proxy muss dieser `X-Forwarded-For` oder `X-Real-IP` setzen, sonst greift das Anfragelimit für alle gemeinsam.
 

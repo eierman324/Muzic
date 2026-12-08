@@ -111,6 +111,26 @@ export async function page(kind, id) {
   return { ...m, songs: (m.songs || []).map((s) => inSong(s)) };
 }
 
+/** Spotify track IDs in pasted text (songs copied in the Spotify app are one link per line). */
+export const trackIds = (text) => [...new Set([...String(text).matchAll(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g)].map((m) => m[1]))];
+
+/** Spotify playlist or album in a link: [kind, id], or null. */
+export const listLink = (text) => {
+  const m = String(text).match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[/:]([A-Za-z0-9]{22})/);
+  return m ? [m[1], m[2]] : null;
+};
+
+/** Songs for Spotify track IDs, 50 per request. Returns { songs, missing }. */
+export async function tracks(ids) {
+  const out = { songs: [], missing: 0 };
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await get("v1/tracks?ids=" + ids.slice(i, i + 50).join(","), 30000);
+    out.songs.push(...(r?.songs || []).map((s) => inSong(s)));
+    out.missing += r?.missing?.length || 0;
+  }
+  return out;
+}
+
 // ISRCs per song link (from `/v1/resolve`), kept between visits.
 // shortcut: whole map in one localStorage entry, cut to the newest 2000; move to IndexedDB if it grows.
 let ids = read(IDS_KEY, {});

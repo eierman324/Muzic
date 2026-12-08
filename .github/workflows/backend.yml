@@ -70,3 +70,7 @@ jobs:
           workingDirectory: backend
           packageManager: bun
           command: deploy --env muzicstream
+          # Login codes for MuzicStream Hub: repository secret RESEND_API_KEY
+          secrets: RESEND_API_KEY
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}

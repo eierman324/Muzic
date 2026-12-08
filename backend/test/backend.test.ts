@@ -80,6 +80,7 @@ test("API: manifest, input checks, resolve", async () => {
   globalThis.fetch = mock(async (url: string | URL | Request) => {
     const u = String(url);
     seen.push(u);
+    if (u.endsWith("/0000000000000000000000")) return new Response("", { status: 404 });
     if (u.startsWith("https://open.spotify.com/embed/track/")) return new Response(page("track"));
     if (u.startsWith("https://api.deezer.com/search"))
       return Response.json({ data: [{ id: 3786023472, title: "Never Gonna Give You Up", duration: 213, artist: { name: "Rick Astley" }, album: { title: "Whenever You Need Somebody" } }] });
@@ -100,6 +101,11 @@ test("API: manifest, input checks, resolve", async () => {
   expect(seen.length).toBe(3);
 
   expect((await app.request("/v1/meta?link=https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6")).status).toBe(502);
+
+  // Several songs at once: unknown IDs are listed in `missing`, invalid ones are dropped
+  expect((await app.request("/v1/tracks?ids=x")).status).toBe(400);
+  const t = (await (await app.request("/v1/tracks?ids=4uLU6hMCjMI75M1A2tKUQC,0000000000000000000000,bad")).json()) as any;
+  expect([t.songs.map((s: any) => s.title), t.missing]).toEqual([["Never Gonna Give You Up"], ["0000000000000000000000"]]);
 });
 
 test("search answer (shape of a real answer, trimmed)", () => {

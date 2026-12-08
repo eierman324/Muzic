@@ -27,6 +27,12 @@
       },
       "BACKEND_CONTACT": {
         "description": "Optional: link to your imprint or contact page, shown in MuzicStream. Leave empty if you have none."
+      },
+      "RESEND_API_KEY": {
+        "description": "Optional: Resend API key for login codes by mail (https://resend.com). Without it, codes only appear in the log."
+      },
+      "MAIL_FROM": {
+        "description": "Optional: sender address for login codes, on a domain verified at Resend, e.g. noreply@example.org."
       }
     }
   }
