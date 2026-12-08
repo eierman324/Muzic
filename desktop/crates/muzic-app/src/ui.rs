@@ -345,6 +345,7 @@ impl MuzicApp {
             .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
             .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), *page == Page::Library(LibraryTab::Saved), cx))
+            .child(tile("nav-pages", Lucide::ListMusic, "Albums & artists", 0x0f766e, 0x134e4a, Page::Library(LibraryTab::Pages), *page == Page::Library(LibraryTab::Pages), cx))
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
             .child(tile("nav-lists", Lucide::ListMusic, "Playlists", 0x047857, 0x0e7490, Page::Playlists, matches!(page, Page::Playlists | Page::Playlist(_)), cx))
             .child(div().flex_1())
@@ -763,6 +764,12 @@ impl MuzicApp {
                             .children(meta.into_iter().enumerate().map(|(i, m)| h_flex().gap_2().when(i > 0 || !artists.is_empty(), |el| el.child("·")).child(m))),
                     ),
             );
+        // The page as a tile for the library ("Save")
+        let card = match &self.page {
+            Page::Browse(r) => Some(Card { r#ref: r.clone(), title: h.title.clone(), subtitle: if artists.is_empty() { h.subtitle.clone() } else { artists.clone() }, thumb: h.thumb.clone() }),
+            _ => None,
+        };
+        let saved = card.as_ref().is_some_and(|c| self.saved.iter().any(|s| s.r#ref == c.r#ref));
         let actions = h_flex()
             .gap_3()
             .when(!all.is_empty(), |el| {
@@ -780,22 +787,53 @@ impl MuzicApp {
                         .bg(gpui_kit::white().opacity(0.08))
                         .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_shuffled(all2.clone(), w, cx))),
                 )
+            })
+            .when_some(card.filter(|c| !c.title.is_empty()), |el, card| {
+                el.child(
+                    Button::new("save-page")
+                        .rounded(px(999.))
+                        .icon(Lucide::Heart)
+                        .when(saved, |b| b.primary())
+                        .label(if saved { t!("Saved") } else { t!("Save") })
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_saved_page(card.clone(), cx))),
+                )
             });
         // Album pages without a cover in every row (like a track list)
         let covers = page.kind != RefKind::Album;
         v_flex().gap_8().child(header).child(actions).child(self.render_sections(&page.sections, "browse", covers, cx)).into_any_element()
     }
 
+    fn library_tabs(&self, tab: LibraryTab, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_3()
+            .child(pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
+            .child(pill("tab-pages", t!("Albums & artists"), tab == LibraryTab::Pages, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Pages), cx))))
+            .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx))))
+    }
+
     fn render_library(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
+        if tab == LibraryTab::Pages {
+            let items: Vec<Item> = self.saved.iter().cloned().map(Item::Card).collect();
+            return v_flex()
+                .gap_8()
+                .child(page_title(t!("Albums & artists")))
+                .child(self.library_tabs(tab, cx))
+                .child(if items.is_empty() {
+                    self.render_empty(t!("Empty"), t!("Album, artist and playlist pages have a “Save” button."), cx)
+                } else {
+                    self.render_cards(&items, ("saved", 0), cx)
+                })
+                .into_any_element();
+        }
         let (songs, empty) = match tab {
-            LibraryTab::Saved => (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")),
+            LibraryTab::Saved | LibraryTab::Pages => (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")),
             LibraryTab::History => (&self.history, t!("Nothing played yet.")),
         };
         let items: Vec<Item> = songs.iter().cloned().map(Item::Song).collect();
         let all: Rc<Vec<Song>> = Rc::new(songs.clone());
         let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let (from, to, icon, title) = match tab {
-            LibraryTab::Saved => (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")),
+            LibraryTab::Saved | LibraryTab::Pages => (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")),
             LibraryTab::History => (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")),
         };
         v_flex()
@@ -837,8 +875,7 @@ impl MuzicApp {
                                 .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
                         )
                     })
-                    .child(pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
-                    .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx)))),
+                    .child(self.library_tabs(tab, cx)),
             )
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
             .into_any_element()
@@ -1130,10 +1167,65 @@ impl MuzicApp {
                     )
                     .when_some(self.backend_msg.clone(), |el, m| el.child(div().text_sm().text_color(theme.muted_foreground).child(m))),
             )
+            .child(self.render_account(cx))
             .child(v_flex().gap_2().child(div().font_semibold().child(t!("How is the source chosen?"))).child(modes))
             .child(if sources.is_empty() { self.render_empty(t!("No sources yet"), t!("Add a source above or pick one of the suggestions."), cx) } else { list.into_any_element() })
             .when(has_sugg, |el| el.child(v_flex().gap_2().child(div().font_semibold().child(t!("Suggestions"))).child(sugg)))
             .into_any_element()
+    }
+
+    fn render_account(&self, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let text = |s: String| div().text_sm().text_color(muted).child(s);
+        let mut col = v_flex().gap_2().child(div().font_semibold().child(t!("Account")));
+        if let Some(a) = self.core.account() {
+            col = col
+                .child(text(t!("Signed in as {}. Your library is synced with this backend.", a.email)))
+                .when_some(self.sync_line(), |el, l| el.child(text(l)));
+            if let Some((_, true)) = &self.acct_sent {
+                col = col.child(text(t!("We sent a code to {}. Enter it to delete the account and all data stored with it at the backend.", a.email))).child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().w(px(200.)).child(Input::new(&self.acct_code)))
+                        .child(Button::new("acct-del-go").danger().label(t!("Delete account")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_code(cx))))
+                        .child(Button::new("acct-del-no").label(t!("Cancel")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.acct_sent = None;
+                            cx.notify();
+                        }))),
+                );
+            } else {
+                col = col.child(
+                    h_flex()
+                        .gap_2()
+                        .child(Button::new("acct-sync").icon(Lucide::RefreshCw).label(t!("Sync now")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sync_now(cx))))
+                        .child(Button::new("acct-out").label(t!("Log out")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.logout(cx))))
+                        .child(Button::new("acct-del").label(t!("Delete account")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_delete_account(cx)))),
+                );
+            }
+        } else if self.core.backend().url().is_empty() {
+            col = col.child(text(t!("Accounts need a backend (above).").into()));
+        } else if self.acct_available == Some(false) {
+            col = col.child(text(t!("This backend has no accounts.").into()));
+        } else if let Some((email, false)) = &self.acct_sent {
+            col = col.child(text(t!("We sent a code to {}.", email))).child(
+                h_flex()
+                    .gap_2()
+                    .child(div().w(px(200.)).child(Input::new(&self.acct_code)))
+                    .child(Button::new("acct-login").primary().label(t!("Log in")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_code(cx))))
+                    .child(Button::new("acct-back").label(t!("Other address")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.acct_sent = None;
+                        cx.notify();
+                    }))),
+            );
+        } else {
+            col = col.child(text(t!("Favorites, saved pages, playlists and history on all your devices. No password: you get a code by mail.").into())).child(
+                h_flex()
+                    .gap_2()
+                    .child(div().flex_1().max_w(px(360.)).child(Input::new(&self.acct_email)))
+                    .child(Button::new("acct-send").primary().label(t!("Send code")).loading(self.acct_busy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send_code(cx)))),
+            );
+        }
+        col.when_some(self.acct_msg.clone(), |el, m| el.child(text(m))).into_any_element()
     }
 
     fn render_my_source(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

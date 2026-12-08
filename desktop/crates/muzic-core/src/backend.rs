@@ -38,6 +38,8 @@ pub struct Info {
     pub name: String,
     #[serde(default)]
     pub version: String,
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 #[derive(Deserialize)]

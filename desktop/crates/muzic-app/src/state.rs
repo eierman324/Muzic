@@ -7,7 +7,8 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
-use muzic_core::{BrowsePage, Item, Muzic, Playlist, Ref, Section, Song, SourceConfig};
+use muzic_core::sync::SyncStatus;
+use muzic_core::{BrowsePage, Card, Item, Muzic, Playlist, Ref, Section, Song, SourceConfig};
 use muzic_player::{Event as PlayerEvent, Player};
 
 use crate::rt::run;
@@ -41,6 +42,8 @@ pub enum PlSort {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryTab {
     Saved,
+    /// Saved album, artist and playlist pages
+    Pages,
     History,
 }
 
@@ -91,6 +94,8 @@ pub struct MuzicApp {
     pub search_res: Load<Vec<Section>>,
     pub browse: Load<BrowsePage>,
     pub favorites: Vec<Song>,
+    /// Saved album, artist and playlist pages, newest first
+    pub saved: Vec<Card>,
     pub history: Vec<Song>,
     pub playlists: Vec<Playlist>,
     /// Songs of the open playlist page
@@ -108,6 +113,14 @@ pub struct MuzicApp {
     pub add_url: Entity<InputState>,
     pub add_pw: Entity<InputState>,
     pub adding: bool,
+    /// Account on the Sources page: address, code, where a code was sent to (and whether it is
+    /// for deleting the account), message, whether the backend offers accounts
+    pub acct_email: Entity<InputState>,
+    pub acct_code: Entity<InputState>,
+    pub acct_sent: Option<(String, bool)>,
+    pub acct_busy: bool,
+    pub acct_msg: Option<String>,
+    pub acct_available: Option<bool>,
     /// Backend address on the Sources page and the result of the last check
     pub backend_url: Entity<InputState>,
     pub backend_msg: Option<String>,
@@ -148,6 +161,8 @@ impl MuzicApp {
         let add_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org")));
         let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password (if needed)")).masked(true));
         let backend_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Backend address (empty = off)")).default_value(core.backend().url()));
+        let acct_email = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Email address")));
+        let acct_code = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Code from the mail")));
         let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
         let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Spotify playlist link or copied songs")));
         let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
@@ -172,6 +187,16 @@ impl MuzicApp {
         subs.push(cx.subscribe_in(&backend_url, window, |this, _, ev: &InputEvent, _, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.save_backend(cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&acct_email, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.send_code(cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&acct_code, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.submit_code(cx);
             }
         }));
         subs.push(cx.subscribe_in(&new_playlist, window, |this, _, ev: &InputEvent, window, cx| {
@@ -248,11 +273,28 @@ impl MuzicApp {
                 })
                 .await;
                 changes = ok.1;
-                if !ok.0 || this.update(cx, |_, cx| cx.notify()).is_err() {
+                let up = this.update(cx, |this, cx| {
+                    this.reload_library();
+                    cx.notify();
+                });
+                if !ok.0 || up.is_err() {
                     break;
                 }
             }
         }));
+
+        // Sync: a few seconds after a change of the library, and every 5 minutes
+        let sync_core = core.clone();
+        tasks.push(cx.background_spawn(run(async move {
+            let mut last: Option<std::time::Instant> = None;
+            loop {
+                if sync_core.needs_sync() || last.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(300)) {
+                    let _ = sync_core.sync_now().await;
+                    last = Some(std::time::Instant::now());
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            }
+        })));
 
         // Media keys, Now Playing and tray
         let (os_tx, os_rx) = async_channel::unbounded::<muzic_os::Command>();
@@ -292,6 +334,7 @@ impl MuzicApp {
             search_res: Load::Idle,
             browse: Load::Idle,
             favorites: Vec::new(),
+            saved: Vec::new(),
             history: Vec::new(),
             playlists: Vec::new(),
             playlist_songs: Vec::new(),
@@ -305,6 +348,12 @@ impl MuzicApp {
             add_url,
             add_pw,
             adding: false,
+            acct_email,
+            acct_code,
+            acct_sent: None,
+            acct_busy: false,
+            acct_msg: None,
+            acct_available: None,
             backend_url,
             backend_msg: None,
             player,
@@ -356,8 +405,11 @@ impl MuzicApp {
                 self.back.remove(0);
             }
         }
-        if self.page == Page::Sources && self.backend_msg.is_none() {
-            self.check_backend(cx);
+        if self.page == Page::Sources {
+            if self.backend_msg.is_none() {
+                self.check_backend(cx);
+            }
+            self.check_accounts(cx);
         }
         self.load_page(cx);
         cx.notify();
@@ -474,10 +526,147 @@ impl MuzicApp {
 
     pub fn reload_library(&mut self) {
         self.favorites = self.core.store().favorites().unwrap_or_default();
+        self.saved = self.core.store().saved_at().unwrap_or_default().into_iter().map(|(c, _)| c).collect();
         self.history = self.core.store().history(500).unwrap_or_default().into_iter().map(|(s, _)| s).collect();
         self.playlists = self.core.store().playlists().unwrap_or_default();
         if let Page::Playlist(id) = self.page {
             self.playlist_songs = self.core.store().playlist_songs(id).unwrap_or_default();
+        }
+    }
+
+    /// Saves or removes an album, artist or playlist page in the library.
+    pub fn toggle_saved_page(&mut self, card: Card, cx: &mut Context<Self>) {
+        let store = self.core.store();
+        let r = if store.is_saved(&card.r#ref) { store.unsave(&card.r#ref) } else { store.save_card(&card, muzic_core::store::now()) };
+        if let Err(e) = r {
+            eprintln!("Saving the page failed: {e}");
+        }
+        self.reload_library();
+        cx.notify();
+    }
+
+    // ---------- Account and sync (Sources page) ----------
+
+    /// Checks whether the backend offers accounts (for the Sources page).
+    pub fn check_accounts(&mut self, cx: &mut Context<Self>) {
+        let core = self.core.clone();
+        cx.spawn(async move |this, cx| {
+            let ok = run(async move { core.sync_available().await }).await;
+            this.update(cx, |this, cx| {
+                this.acct_available = Some(ok);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Runs an account action in the background and shows its result.
+    fn acct_task<F, Fut>(&mut self, cx: &mut Context<Self>, f: F, done: impl FnOnce(&mut Self, Result<(), String>) + 'static)
+    where
+        F: FnOnce(Muzic) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), muzic_core::Error>> + Send + 'static,
+    {
+        if self.acct_busy {
+            return;
+        }
+        self.acct_busy = true;
+        self.acct_msg = None;
+        let core = self.core.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let r = run(async move { f(core).await.map_err(|e| e.to_string()) }).await;
+            this.update(cx, |this, cx| {
+                this.acct_busy = false;
+                done(this, r);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn acct_error(e: &str) -> String {
+        match e {
+            "invalid code" => t!("Wrong or expired code").into(),
+            "too many requests" => t!("Too many tries, please wait a bit").into(),
+            "invalid email" => t!("This is not an email address").into(),
+            e => t!("That didn't work: {}", e),
+        }
+    }
+
+    pub fn send_code(&mut self, cx: &mut Context<Self>) {
+        let email = self.acct_email.read(cx).value().trim().to_string();
+        if email.is_empty() {
+            return;
+        }
+        let e2 = email.clone();
+        self.acct_task(cx, move |core| async move { core.send_code(&e2).await }, move |this, r| match r {
+            Ok(()) => this.acct_sent = Some((email, false)),
+            Err(e) => this.acct_msg = Some(Self::acct_error(&e)),
+        });
+    }
+
+    /// The code was entered: log in, or delete the account.
+    pub fn submit_code(&mut self, cx: &mut Context<Self>) {
+        let Some((email, delete)) = self.acct_sent.clone() else { return };
+        let code = self.acct_code.read(cx).value().trim().to_string();
+        if code.is_empty() {
+            return;
+        }
+        self.acct_task(
+            cx,
+            move |core| async move { if delete { core.delete_account(&code).await } else { core.login(&email, &code).await } },
+            move |this, r| match r {
+                Ok(()) => {
+                    this.acct_sent = None;
+                    this.acct_msg = Some(if delete { t!("Account deleted").into() } else { t!("Logged in. Your library is synced.").into() });
+                    this.reload_library();
+                }
+                Err(e) => this.acct_msg = Some(Self::acct_error(&e)),
+            },
+        );
+    }
+
+    pub fn logout(&mut self, cx: &mut Context<Self>) {
+        self.acct_task(
+            cx,
+            |core| async move {
+                core.logout().await;
+                Ok(())
+            },
+            |this, _| this.acct_msg = Some(t!("Logged out. Your library stays on this device.").into()),
+        );
+    }
+
+    /// First step of deleting the account: a code goes to the account's address.
+    pub fn start_delete_account(&mut self, cx: &mut Context<Self>) {
+        let Some(email) = self.core.account().map(|a| a.email) else { return };
+        let e2 = email.clone();
+        self.acct_task(cx, move |core| async move { core.send_code(&e2).await }, move |this, r| match r {
+            Ok(()) => this.acct_sent = Some((email, true)),
+            Err(e) => this.acct_msg = Some(Self::acct_error(&e)),
+        });
+    }
+
+    pub fn sync_now(&mut self, cx: &mut Context<Self>) {
+        self.acct_task(cx, |core| async move { core.sync_now().await }, |this, r| {
+            if let Err(e) = r {
+                this.acct_msg = Some(Self::acct_error(&e));
+            }
+        });
+    }
+
+    /// Line under the account: state of the last sync.
+    pub fn sync_line(&self) -> Option<String> {
+        match self.core.sync_status() {
+            SyncStatus::Idle => None,
+            SyncStatus::Syncing => Some(t!("Syncing …").into()),
+            SyncStatus::Ok(at) => {
+                let ago = (muzic_core::store::now() - at).max(0) / 60;
+                Some(if ago == 0 { t!("Synced just now").into() } else { t!("Synced {} min ago", ago) })
+            }
+            SyncStatus::Failed(e) => Some(t!("Sync failed: {}", e)),
         }
     }
 
@@ -1004,6 +1193,7 @@ impl MuzicApp {
             return;
         }
         self.check_backend(cx);
+        self.check_accounts(cx);
     }
 
     pub fn check_backend(&mut self, cx: &mut Context<Self>) {
@@ -1082,7 +1272,7 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.acct_email, t!("Email address")), (&self.acct_code, t!("Code from the mail")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {

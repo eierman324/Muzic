@@ -40,6 +40,7 @@ struct Inner {
     lookup: Mutex<HashMap<String, Option<Hit>>>,
     changed: watch::Sender<u64>,
     backend: Backend,
+    sync: crate::sync::SyncState,
 }
 
 fn enc(s: &str) -> String {
@@ -208,6 +209,7 @@ impl Muzic {
                 status: RwLock::new(HashMap::new()),
                 lookup: Mutex::new(HashMap::new()),
                 changed,
+                sync: Default::default(),
             }),
         }
     }
@@ -225,12 +227,16 @@ impl Muzic {
         &self.inner.backend
     }
 
-    /// Reports every change to sources or mode.
+    pub(crate) fn sync_state(&self) -> &crate::sync::SyncState {
+        &self.inner.sync
+    }
+
+    /// Reports every change to sources or mode, and library changes from the sync.
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.inner.changed.subscribe()
     }
 
-    fn notify(&self) {
+    pub(crate) fn notify(&self) {
         self.inner.changed.send_modify(|v| *v += 1);
     }
 
