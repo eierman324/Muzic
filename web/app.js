@@ -8,6 +8,7 @@ import { sameTrack } from "./match.js";
 import { exportLibrary, importLibrary, upgrade } from "./library.js";
 import { t as tr, lang, translateDom } from "./i18n.js";
 import * as B from "./backend.js";
+import * as Sync from "./sync.js";
 
 const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
 const $ = (id) => document.getElementById(id);
@@ -48,6 +49,7 @@ const saveLib = () => {
   store.set("saved", lib.saved);
   store.set("history", lib.history);
   store.set("playlists", lib.playlists);
+  Sync.changed();
 };
 saveLib();
 
@@ -81,7 +83,7 @@ function toggleFavSong(item) {
     lib.songs = lib.songs.filter((s) => !same(s, item));
     toast(tr("Removed from library"));
   } else {
-    lib.songs.unshift(slim(item));
+    lib.songs.unshift({ ...slim(item), addedAt: Date.now() });
     toast(tr("Added to library"));
   }
   saveLib();
@@ -92,7 +94,7 @@ function toggleSaved(item) {
     lib.saved = lib.saved.filter((s) => s.ref !== item.ref);
     toast(tr("Removed from library"));
   } else {
-    lib.saved.unshift(slim(item));
+    lib.saved.unshift({ ...slim(item), addedAt: Date.now() });
     toast(tr("Saved to library"));
   }
   saveLib();
@@ -753,6 +755,103 @@ function srcCard(s, i) {
   </div>`;
 }
 
+// ---------- Account (Sources page) ----------
+let acctEmail = ""; // address a code was sent to
+function syncLine() {
+  const s = Sync.syncStatus();
+  if (s.state === "syncing") return tr("Syncing …");
+  if (s.state === "error") return tr("Sync failed: {e}", { e: s.error });
+  if (s.state === "ok") return tr("Synced at {t}", { t: new Date(s.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) });
+  return "";
+}
+async function renderAccount() {
+  const el = $("acct");
+  if (!el) return;
+  const a = Sync.account();
+  if (a) {
+    el.innerHTML = `<p class="lead small">${tr("Signed in as <b>{email}</b>. Your library is synced with this backend.", { email: esc(a.email) })}</p>
+      <div class="srcmsg ok" id="syncMsg">${esc(syncLine())}</div>
+      <div class="btnrow"><button class="cta ghost" data-acct="sync">${tr("Sync now")}</button><button class="cta ghost" data-acct="logout">${tr("Log out")}</button><button class="cta ghost" data-acct="delete">${tr("Delete account")}</button></div>`;
+    return;
+  }
+  if (!B.url()) {
+    el.innerHTML = `<p class="lead small">${tr("Accounts need a backend (above).")}</p>`;
+    return;
+  }
+  el.innerHTML = `<p class="lead small">${tr("Checking …")}</p>`;
+  const ok = await Sync.available().catch(() => false);
+  if ($("acct") !== el) return;
+  if (!ok) {
+    el.innerHTML = `<p class="lead small">${tr("This backend has no accounts.")}</p>`;
+    return;
+  }
+  el.innerHTML = acctEmail
+    ? `<form class="addsrc" id="acctForm" data-step="code" autocomplete="off">
+        <input id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${tr("Code from the mail")}" aria-label="${tr("Code from the mail")}" required>
+        <button class="cta" type="submit">${tr("Log in")}</button><button class="cta ghost" type="button" data-acct="back">${tr("Other address")}</button>
+      </form>
+      <div class="srcmsg ok" id="acctMsg">${tr("We sent a code to {email}.", { email: esc(acctEmail) })}</div>`
+    : `<form class="addsrc" id="acctForm" data-step="email">
+        <input id="acctEmail" type="email" autocomplete="email" placeholder="${tr("Email address")}" aria-label="${tr("Email address")}" required>
+        <button class="cta" type="submit">${tr("Send code")}</button>
+      </form>
+      <div class="srcmsg" id="acctMsg"></div>
+      <p class="lead small">${tr("No password: you get a code by mail. Without an account, everything stays in this browser only.")}</p>`;
+}
+const acctMsg = (t, bad = false) => {
+  const m = $("acctMsg") || $("syncMsg");
+  if (m) {
+    m.textContent = t;
+    m.className = "srcmsg" + (bad ? " bad" : " ok");
+  }
+};
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "acctForm") return;
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    if (e.target.dataset.step === "email") {
+      const email = $("acctEmail").value.trim();
+      await Sync.sendCode(email);
+      acctEmail = email;
+    } else {
+      acctMsg(tr("Logging in …"));
+      await Sync.login(acctEmail, $("acctCode").value.trim());
+      acctEmail = "";
+      toast(tr("Logged in. Your library is synced."));
+    }
+    renderAccount();
+  } catch (err) {
+    btn.disabled = false;
+    acctMsg(err.message === "invalid code" ? tr("Wrong or expired code") : err.message === "too many requests" ? tr("Too many tries, please wait a bit") : tr("That didn't work: {e}", { e: err.message }), true);
+  }
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-acct]");
+  if (!b) return;
+  const act = b.dataset.acct;
+  if (act === "back") acctEmail = "";
+  else if (act === "sync") await Sync.syncNow();
+  else if (act === "logout") {
+    await Sync.logout();
+    toast(tr("Logged out. Your library stays in this browser."));
+  } else if (act === "delete") {
+    const a = Sync.account();
+    if (!a || !confirm(tr("Delete your account and all data stored with it at the backend? Your library stays in this browser."))) return;
+    try {
+      await Sync.sendCode(a.email);
+      const code = prompt(tr("We sent a code to {email}. Enter it to delete the account:", { email: a.email }))?.trim();
+      if (!code) return;
+      await Sync.deleteAccount(code);
+      toast(tr("Account deleted"));
+    } catch (err) {
+      return acctMsg(err.message === "invalid code" ? tr("Wrong or expired code") : tr("That didn't work: {e}", { e: err.message }), true);
+    }
+  }
+  renderAccount();
+});
+
 function renderSourceList() {
   const el = $("srcList");
   if (!el) return;
@@ -855,7 +954,10 @@ function pageSources() {
     </form>
     <div class="srcmsg" id="backendMsg"></div>
     <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
+    <h4 class="colhead">${tr("Account")} <small>${tr("favorites, playlists and history on all your devices")}</small></h4>
+    <div id="acct"></div>
   </section>`;
+  renderAccount();
   renderSourceList();
   S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
   const bmsg = (t, bad = false) => {
@@ -880,6 +982,7 @@ function pageSources() {
     pageCache.clear();
     bmsg(tr("Checking …"));
     checkBackend();
+    renderAccount();
   };
   const sugg = () =>
     showSuggestions($("srcSugg"), (src) => {
@@ -2020,4 +2123,19 @@ Promise.all(S.active().map(S.refreshManifest)).then((r) => {
   if (!r.some(Boolean)) return;
   pageCache.clear();
   if (!/^#\/sources/.test(location.hash)) route();
+});
+
+// ---------- Sync ----------
+Sync.init({
+  lib,
+  save: saveLib,
+  sources: S.all,
+  fmtDur: S.fmtDur,
+  label: (k) => ({ album: "Album", playlist: "Playlist", artist: tr("Artist") })[k] || k,
+  // Show what came from other devices, unless the user is typing in a search
+  onPulled: () => /^#\/(library|playlist|$)|^$/.test(location.hash) && !document.activeElement?.matches("input") && route(),
+  onStatus: () => {
+    const m = $("syncMsg");
+    if (m) m.textContent = syncLine();
+  },
 });
