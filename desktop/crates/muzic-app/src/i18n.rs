@@ -102,6 +102,8 @@ const DE: &[(&str, &str)] = &[
     ("Remove from Saved", "Aus Gespeichert entfernen"),
     ("Save", "Speichern"),
     ("Settings", "Einstellungen"),
+    ("Rename", "Umbenennen"),
+    ("Clear history", "Verlauf leeren"),
     ("Accounts need a backend (below).", "Konten brauchen ein Backend (unten)."),
     ("Log in once the backend is reachable.", "Anmelden geht, sobald das Backend erreichbar ist."),
     ("Email address", "E-Mail-Adresse"),

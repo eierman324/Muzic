@@ -48,6 +48,18 @@ struct Suggested {
 }
 
 #[derive(Clone)]
+struct DraggedSong {
+    ix: usize,
+    title: SharedString,
+}
+
+impl Render for DraggedSong {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().px_3().py_1().rounded(px(8.)).bg(cx.theme().popover).border_1().border_color(cx.theme().border).child(self.title.clone())
+    }
+}
+
+#[derive(Clone)]
 struct DraggedSource {
     id: String,
     name: SharedString,
@@ -599,6 +611,12 @@ impl MuzicApp {
             .when(playing, |el| el.bg(gpui_kit::white().opacity(0.05)))
             .hover(|s| s.bg(gpui_kit::white().opacity(0.07)))
             .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(list.clone(), ix, w, cx)))
+            // Custom order of a playlist: drag songs to move them
+            .when(key.0 == "pl-custom", |el| {
+                el.on_drag(DraggedSong { ix, title: song.title.clone().into() }, |d, _, _, cx| cx.new(|_| d.clone()))
+                    .drag_over::<DraggedSong>(|st, _, _, _| st.bg(gpui_kit::white().opacity(0.12)))
+                    .on_drop(cx.listener(move |this, d: &DraggedSong, _, cx| this.move_in_playlist(d.ix, ix, cx)))
+            })
             .child(num)
             .when(covers, |el| el.child(cover(song.thumb.as_deref(), 40., 6., cx)))
             .child(
@@ -902,7 +920,10 @@ impl MuzicApp {
                                 .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
                         )
                     })
-                    .child(self.library_tabs(tab, cx)),
+                    .child(self.library_tabs(tab, cx))
+                    .when(tab == LibraryTab::History && !songs.is_empty(), |el| {
+                        el.child(div().flex_1()).child(Button::new("hist-clear").ghost().icon(Lucide::Trash).label(t!("Clear history")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_history(cx))))
+                    }),
             )
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
             .into_any_element()
@@ -1006,6 +1027,7 @@ impl MuzicApp {
         let all2 = all.clone();
         let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let origin = p.origin.clone();
+        let name = p.name.clone();
         v_flex()
             .gap_8()
             .child(
@@ -1018,7 +1040,19 @@ impl MuzicApp {
                             .gap_3()
                             .min_w_0()
                             .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Playlist")))
-                            .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).line_clamp(2).child(p.name.clone()))
+                            .child(if self.renaming {
+                                h_flex()
+                                    .gap_2()
+                                    .child(div().w(px(360.)).child(Input::new(&self.pl_name)))
+                                    .child(Button::new("pl-rename-ok").primary().label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.rename_playlist(cx))))
+                                    .child(Button::new("pl-rename-no").label(t!("Cancel")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.renaming = false;
+                                        cx.notify();
+                                    })))
+                                    .into_any_element()
+                            } else {
+                                div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).line_clamp(2).child(p.name.clone()).into_any_element()
+                            })
                             .child(div().text_color(MUTED).child(meta)),
                     ),
             )
@@ -1046,6 +1080,7 @@ impl MuzicApp {
                         el.child(Button::new("pl-origin").ghost().icon(Lucide::ExternalLink).label(t!("Open on Spotify")).on_click(move |_, _, cx| cx.open_url(&url)))
                     })
                     .child(div().flex_1())
+                    .child(Button::new("pl-rename").ghost().icon(Lucide::Pencil).label(t!("Rename")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.start_rename(name.clone(), w, cx))))
                     .child(Button::new("pl-delete").ghost().icon(Lucide::Trash).label(t!("Delete playlist")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.delete_playlist(id, w, cx)))),
             )
             .when(!songs.is_empty(), |el| {
@@ -1072,7 +1107,9 @@ impl MuzicApp {
             } else if items.is_empty() {
                 self.render_empty(t!("Nothing found"), t!("No song in this playlist matches the search."), cx)
             } else {
-                self.render_song_list(&items, ("pl", 0), true, cx)
+                // Dragging only in the stored order and without a search
+                let key = if self.pl_sort == PlSort::Custom && q.is_empty() { "pl-custom" } else { "pl" };
+                self.render_song_list(&items, (key, 0), true, cx)
             })
             .into_any_element()
     }

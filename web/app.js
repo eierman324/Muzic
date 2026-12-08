@@ -678,6 +678,41 @@ function pagePlaylist(uid) {
         : `<section class="panel flat"><div class="empty"><b>${tr("This playlist is empty")}</b>${tr("Add songs with the list button next to a song.")}</div></section>`
     }`;
   markAvailability();
+  if (sort === "custom") dragSongs(p);
+}
+
+/** Own order: drag songs of a playlist to move them (rows carry their index in the remove button). */
+function dragSongs(p) {
+  const panel = view.querySelector(".panel");
+  if (!panel) return;
+  const rows = () => [...panel.querySelectorAll(".row")].filter((r) => r.querySelector("[data-act=plremove]"));
+  rows().forEach((r) => (r.draggable = true));
+  let dragEl = null;
+  panel.addEventListener("dragstart", (e) => {
+    dragEl = e.target.closest?.(".row");
+    if (!dragEl) return;
+    dragEl.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "");
+  });
+  panel.addEventListener("dragover", (e) => {
+    if (!dragEl) return;
+    e.preventDefault();
+    const over = e.target.closest(".row");
+    if (!over || over === dragEl || over.parentNode !== dragEl.parentNode) return;
+    const r = over.getBoundingClientRect();
+    over.parentNode.insertBefore(dragEl, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+  });
+  panel.addEventListener("dragend", () => {
+    if (!dragEl) return;
+    dragEl = null;
+    const idx = rows().map((r) => +r.querySelector("[data-act=plremove]").dataset.i);
+    if (idx.length === p.songs.length && idx.some((v, i) => v !== i)) {
+      p.songs = idx.map((i) => p.songs[i]);
+      saveLib();
+    }
+    route();
+  });
 }
 // Sort order per playlist, for this visit
 const plSort = {};

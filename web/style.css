@@ -402,7 +402,7 @@ header{position:relative;z-index:20}
 
 .srclist{display:flex;flex-direction:column;gap:10px}
 .srccard{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--r-lg);background:var(--card-bg);box-shadow:0 4px 12px rgba(0,0,0,.15);cursor:grab}
-.srccard.dragging{opacity:.5;outline:2px dashed var(--accent)}
+.srccard.dragging,.row.dragging{opacity:.5;outline:2px dashed var(--accent)}
 .srccard.disabled .sinfo,.srccard.disabled .srk{opacity:.5}
 .srccard .grip{color:var(--muted);display:grid;place-items:center}
 .srccard .grip svg{width:20px;height:20px}

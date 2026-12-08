@@ -68,8 +68,20 @@ pub struct PlayerUi {
     pub volume: f64,
     pub shuffle: bool,
     pub repeat: Repeat,
+    /// Where the restored song continues (queue from the last run); 0 otherwise.
+    resume_at: f64,
     token: u64,
 }
+
+/// Queue of the last run, so playback can continue after a restart.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct SavedQueue {
+    queue: Vec<Song>,
+    index: Option<usize>,
+    pos: f64,
+}
+
+const KEY_QUEUE: &str = "queue";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat {
@@ -106,6 +118,9 @@ pub struct MuzicApp {
     pub importing: bool,
     /// Search field and order on the playlist page
     pub pl_filter: Entity<InputState>,
+    /// Name field while renaming the open playlist
+    pub pl_name: Entity<InputState>,
+    pub renaming: bool,
     pub pl_sort: PlSort,
     /// Playlist whose songs are being looked up in the sources
     matching: Option<i64>,
@@ -167,6 +182,7 @@ impl MuzicApp {
         let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
         let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Spotify playlist link or copied songs")));
         let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
+        let pl_name = cx.new(|cx| InputState::new(window, cx));
         let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
         let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
@@ -208,6 +224,11 @@ impl MuzicApp {
         subs.push(cx.subscribe_in(&import_url, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.import_spotify(window, cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&pl_name, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.rename_playlist(cx);
             }
         }));
         subs.push(cx.subscribe_in(&pl_filter, window, |_, _, ev: &InputEvent, _, cx| {
@@ -322,6 +343,7 @@ impl MuzicApp {
 
         // On quit, stop all child processes (sources, tunnels) right away
         subs.push(cx.on_app_quit(|this: &mut MuzicApp, _cx| {
+            this.save_queue();
             this.repo.kill_all();
             async {}
         }));
@@ -343,6 +365,8 @@ impl MuzicApp {
             import_url,
             importing: false,
             pl_filter,
+            pl_name,
+            renaming: false,
             pl_sort: PlSort::Custom,
             matching: None,
             search,
@@ -378,6 +402,13 @@ impl MuzicApp {
             _tasks: tasks,
         };
         app.focus.focus(window, cx);
+        if let Some(q) = app.core.store().get::<SavedQueue>(KEY_QUEUE).filter(|q| q.index.is_some_and(|i| i < q.queue.len())) {
+            app.pl.queue = q.queue;
+            app.pl.index = q.index;
+            app.pl.pos = q.pos;
+            app.pl.resume_at = q.pos;
+            app.pl.paused = true;
+        }
         app.load_page(cx);
         app.init_repo(window, cx);
         if app.update_check {
@@ -399,6 +430,7 @@ impl MuzicApp {
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.now_playing = false;
         if self.page != page {
+            self.renaming = false;
             self.forward.clear();
             let old = std::mem::replace(&mut self.page, page);
             self.back.push(old);
@@ -824,6 +856,57 @@ impl MuzicApp {
         cx.notify();
     }
 
+    pub fn start_rename(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.renaming = true;
+        self.pl_name.update(cx, |s, cx| {
+            s.set_value(name, window, cx);
+            s.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn rename_playlist(&mut self, cx: &mut Context<Self>) {
+        let name = self.pl_name.read(cx).value().trim().to_string();
+        if let (Page::Playlist(id), false) = (self.page.clone(), name.is_empty())
+            && let Some(p) = self.playlists.iter().find(|p| p.id == id)
+        {
+            let songs = self.core.store().playlist_songs(id).unwrap_or_default();
+            let _ = self.core.store().replace_playlist(id, &name, p.origin.as_deref(), p.thumb.as_deref(), &songs);
+            self.reload_library();
+        }
+        self.renaming = false;
+        cx.notify();
+    }
+
+    /// Moves a song of the open playlist from position `from` to `to` (custom order).
+    pub fn move_in_playlist(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        let Page::Playlist(id) = self.page.clone() else { return };
+        let Some(p) = self.playlists.iter().find(|p| p.id == id) else { return };
+        let mut songs = self.core.store().playlist_songs(id).unwrap_or_default();
+        if from >= songs.len() || to >= songs.len() || from == to {
+            return;
+        }
+        let s = songs.remove(from);
+        songs.insert(to, s);
+        let _ = self.core.store().replace_playlist(id, &p.name, p.origin.as_deref(), p.thumb.as_deref(), &songs);
+        self.reload_library();
+        cx.notify();
+    }
+
+    pub fn clear_history(&mut self, cx: &mut Context<Self>) {
+        let _ = self.core.store().clear_history();
+        self.reload_library();
+        cx.notify();
+    }
+
+    /// Remembers queue, song and position for the next start (at most 300 songs around the current one).
+    fn save_queue(&self) {
+        let Some(i) = self.pl.index else { return };
+        let start = i.saturating_sub(100);
+        let queue: Vec<Song> = self.pl.queue.iter().skip(start).take(300).cloned().collect();
+        let _ = self.core.store().set(KEY_QUEUE, &SavedQueue { queue, index: Some(i - start), pos: self.pl.pos });
+    }
+
     pub fn delete_playlist(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(e) = self.core.store().delete_playlist(id) {
             window.push_notification(t!("Saving failed: {}", e), cx);
@@ -871,6 +954,7 @@ impl MuzicApp {
     pub fn enqueue(&mut self, song: Song, cx: &mut Context<Self>) {
         let at = self.pl.index.map(|i| i + 1).unwrap_or(self.pl.queue.len());
         self.pl.queue.insert(at.min(self.pl.queue.len()), song);
+        self.save_queue();
         cx.notify();
     }
 
@@ -884,6 +968,7 @@ impl MuzicApp {
         {
             self.pl.index = Some(i - 1);
         }
+        self.save_queue();
         cx.notify();
     }
 
@@ -898,12 +983,13 @@ impl MuzicApp {
         self.pl.token += 1;
         let token = self.pl.token;
         self.pl.loading = true;
-        self.pl.pos = 0.0;
+        let start_at = std::mem::take(&mut self.pl.resume_at);
+        self.pl.pos = start_at;
         self.pl.dur = song.dur.unwrap_or(0.0);
         self.pl.paused = false;
         let core = self.core.clone();
         let skip = self.pl.failed.clone();
-        let start_at = 0.0;
+        self.save_queue();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
@@ -1043,6 +1129,9 @@ impl MuzicApp {
             PlayerEvent::Buffering(b) => self.pl.loading = b,
             PlayerEvent::Paused(p) => {
                 self.pl.paused = p;
+                if p {
+                    self.save_queue();
+                }
                 if let Some(m) = &mut self.media {
                     m.set_state(Some(!p), self.pl.pos);
                 }
