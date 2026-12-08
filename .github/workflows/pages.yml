@@ -29,8 +29,9 @@ jobs:
         run: |
           V="${GITHUB_SHA::8}"
           sed -i "s#href=\"style.css\"#href=\"style.css?v=$V\"#; s#href=\"fonts/fonts.css\"#href=\"fonts/fonts.css?v=$V\"#; s#src=\"app.js\"#src=\"app.js?v=$V\"#" web/*.html
-          sed -i "s#from \"./sources.js\"#from \"./sources.js?v=$V\"#; s#from \"./match.js\"#from \"./match.js?v=$V\"#" web/app.js
-          sed -i "s#from \"./match.js\"#from \"./match.js?v=$V\"#" web/sources.js
+          # Every module import (app.js, sources.js, library.js …, also the inline scripts in the HTML pages).
+          # All get the same version, so each module is still loaded only once.
+          sed -i "s#from \"\./\([A-Za-z0-9_-]*\)\.js\"#from \"./\1.js?v=$V\"#g" web/*.js web/*.html
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
