@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::{Format, RawItem};
 use crate::matching::Matchable;
+use crate::songid;
 
 /// How the player picks the source for a song.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -122,8 +123,8 @@ impl RefKind {
 }
 
 /// Reference to an album, artist or playlist page of a source.
-/// As text: `type~sourceId~id` (as in the web app).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Stored as text `type~sourceId~id` (as in the web app); older data has it as an object.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ref {
     pub kind: RefKind,
     pub src: String,
@@ -137,6 +138,27 @@ impl Ref {
         let src = parts.next()?.to_string();
         let id = parts.next()?.to_string();
         Some(Ref { kind, src, id })
+    }
+}
+
+impl Serialize for Ref {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Ref {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Any {
+            Text(String),
+            Obj { kind: RefKind, src: String, id: String },
+        }
+        match Any::deserialize(d)? {
+            Any::Text(s) => Ref::parse(&s).ok_or_else(|| serde::de::Error::custom("invalid ref")),
+            Any::Obj { kind, src, id } => Ok(Ref { kind, src, id }),
+        }
     }
 }
 
@@ -163,8 +185,12 @@ pub struct Link {
 /// A song, possibly merged from several sources.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Song {
-    /// `sourceId~trackId` of the first location.
+    /// Song ID: base64url of `link` (docs/SONG-FORMAT.md). Older data has `sourceId~trackId` here.
+    #[serde(rename = "id", alias = "key")]
     pub key: String,
+    /// Normalized link the ID is made from.
+    #[serde(default)]
+    pub link: String,
     pub title: String,
     pub artists: Vec<Link>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,8 +229,10 @@ impl Song {
                 r#ref: al.id.clone().map(|id| Ref { kind: RefKind::Album, src: src.id.clone(), id }),
             })
         });
+        let link = songid::song_link(&src.url, &id, t.origin.as_deref(), t.yt_id.as_deref().filter(|s| !s.is_empty()));
         Some(Song {
-            key: format!("{}~{}", src.id, id),
+            key: songid::id_of(&link),
+            link,
             title,
             artists,
             album,
@@ -376,11 +404,16 @@ pub struct BrowsePage {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Playlist {
     pub id: i64,
+    /// Stable ID across devices (export/import, later sync).
+    pub uid: String,
     pub name: String,
     /// Link of the playlist it was imported from.
     pub origin: Option<String>,
     pub thumb: Option<String>,
     pub count: usize,
+    pub created_at: i64,
+    /// Covers of the first (up to 4) different songs, for a mosaic when `thumb` is missing.
+    pub covers: Vec<String>,
 }
 
 /// Result of `resolve`: what the player should play.

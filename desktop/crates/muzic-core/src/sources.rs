@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 
 use crate::api::*;
+use crate::backend::{Backend, SPOTIFY, SPOTIFY_URL};
 use crate::matching::{bucket_key, same_track};
 use crate::model::*;
 use crate::store::Store;
@@ -38,6 +39,8 @@ struct Inner {
     /// Location of a song in a source, with that source's cover (None = not there).
     lookup: Mutex<HashMap<String, Option<Hit>>>,
     changed: watch::Sender<u64>,
+    backend: Backend,
+    sync: crate::sync::SyncState,
 }
 
 fn enc(s: &str) -> String {
@@ -190,10 +193,15 @@ impl Muzic {
         if moved && let Err(e) = store.set(KEY_SOURCES, &sources) {
             eprintln!("Saving sources failed: {e}");
         }
+        // Songs saved before the song format get their song ID (docs/SONG-FORMAT.md)
+        if let Err(e) = store.migrate_keys(|s| crate::library::upgrade(s, &sources)) {
+            eprintln!("Updating saved songs failed: {e}");
+        }
         let mode: Mode = store.get(KEY_MODE).unwrap_or_default();
         let (changed, _) = watch::channel(0);
         Muzic {
             inner: Arc::new(Inner {
+                backend: Backend::new(http.clone(), store.clone()),
                 http,
                 store,
                 sources: RwLock::new(sources),
@@ -201,6 +209,7 @@ impl Muzic {
                 status: RwLock::new(HashMap::new()),
                 lookup: Mutex::new(HashMap::new()),
                 changed,
+                sync: Default::default(),
             }),
         }
     }
@@ -213,12 +222,21 @@ impl Muzic {
         &self.inner.http
     }
 
-    /// Reports every change to sources or mode.
+    /// Backend for search and song data from Spotify (docs/BACKEND-API.md).
+    pub fn backend(&self) -> &Backend {
+        &self.inner.backend
+    }
+
+    pub(crate) fn sync_state(&self) -> &crate::sync::SyncState {
+        &self.inner.sync
+    }
+
+    /// Reports every change to sources or mode, and library changes from the sync.
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.inner.changed.subscribe()
     }
 
-    fn notify(&self) {
+    pub(crate) fn notify(&self) {
         self.inner.changed.send_modify(|v| *v += 1);
     }
 
@@ -487,13 +505,30 @@ impl Muzic {
 
     pub async fn search(&self, q: &str) -> Fanout<Vec<Section>> {
         let path = format!("search?q={}", enc(q));
-        let (ok, errors, asked) = self
-            .fanout("search", |s| {
+        let back = async {
+            let b = self.backend();
+            if b.usable() { b.search(q).await.ok() } else { None }
+        };
+        let ((ok, errors, asked), back) = futures::join!(
+            self.fanout("search", |s| {
                 let path = path.clone();
                 async move { self.get::<SearchResponse>(&s, &path, Duration::from_secs(15)).await }
-            })
-            .await;
-        let tracks = merge_tracks(ok.iter().flat_map(|(src, d)| d.tracks.iter().filter_map(|t| Song::from_raw(src, t))));
+            }),
+            back
+        );
+        // With a backend, sources with YouTube's catalog (their songs carry a ytId) only play: their
+        // songs become locations of the Spotify songs, the rest of their results is left out.
+        let yt: HashSet<String> =
+            if back.is_some() { ok.iter().filter(|(_, d)| d.tracks.iter().any(|t| t.yt_id.is_some())).map(|(s, _)| s.id.clone()).collect() } else { HashSet::new() };
+        let (back_songs, mut back_artists, mut back_albums, mut back_playlists) = match back {
+            Some(b) => (b.songs, b.artists, b.albums, b.playlists),
+            None => Default::default(),
+        };
+        let tracks: Vec<Song> = merge_tracks(back_songs.into_iter().chain(ok.iter().flat_map(|(src, d)| d.tracks.iter().filter_map(|t| Song::from_raw(src, t)))))
+            .into_iter()
+            .filter(|t| t.link.starts_with(SPOTIFY_URL) || t.alts.iter().any(|a| !yt.contains(&a.src)))
+            .collect();
+        let ok: Vec<_> = ok.into_iter().filter(|(s, _)| !yt.contains(&s.id)).collect();
         let cards = |pick: fn(&SearchResponse) -> &Vec<RawItem>, kind: &'static str| -> Vec<Card> {
             ok.iter()
                 .flat_map(|(src, d)| {
@@ -507,9 +542,10 @@ impl Muzic {
                 })
                 .collect()
         };
-        let artists = merge_cards(cards(|d| &d.artists, "artist"));
-        let albums = merge_cards(cards(|d| &d.albums, "album"));
-        let playlists = cards(|d| &d.playlists, "playlist");
+        back_artists.extend(merge_cards(cards(|d| &d.artists, "artist")));
+        back_albums.extend(merge_cards(cards(|d| &d.albums, "album")));
+        back_playlists.extend(cards(|d| &d.playlists, "playlist"));
+        let (artists, albums, playlists) = (back_artists, back_albums, back_playlists);
 
         let mut sections = Vec::new();
         if !tracks.is_empty() {
@@ -533,6 +569,9 @@ impl Muzic {
     }
 
     pub async fn browse(&self, r: &Ref) -> Result<BrowsePage, Error> {
+        if r.src == SPOTIFY {
+            return self.backend().page(r).await;
+        }
         let src = self.by_id(&r.src).ok_or_else(|| Error::Invalid("This source is no longer added".into()))?;
         if !src.enabled {
             return Err(Error::Invalid(format!("The source “{}” is disabled", src.name)));
@@ -713,6 +752,14 @@ impl Muzic {
         }
     }
 
+    /// Songs about to play: ISRC and locations in advance, so playback starts without waiting.
+    pub async fn prepare(&self, items: &mut [Song]) {
+        for t in items.iter_mut() {
+            self.backend().add_isrc(t).await;
+        }
+        self.resolve_alts(items, Duration::from_secs(15)).await;
+    }
+
     /// `Some(true)` = available in an active source, `Some(false)` = definitely not, `None` = unknown.
     pub fn availability(&self, t: &Song) -> Option<bool> {
         let active = self.active();
@@ -751,6 +798,8 @@ impl Muzic {
     pub async fn resolve(&self, song: &mut Song, only: Option<&str>, skip: &[String]) -> Result<Stream, Error> {
         let mode = self.mode();
         if only.is_none() {
+            // Spotify songs: the ISRC makes `lookup` in the sources more exact
+            self.backend().add_isrc(song).await;
             let t = if mode == Mode::Rank { 2500 } else { 4000 };
             self.resolve_alts(std::slice::from_mut(song), Duration::from_millis(t)).await;
         }
@@ -836,6 +885,7 @@ mod tests {
     fn song(src: &str, id: &str, title: &str, artist: &str, dur: f64, isrc: Option<&str>) -> Song {
         Song {
             key: format!("{src}~{id}"),
+            link: String::new(),
             title: title.into(),
             artists: vec![Link { name: artist.into(), r#ref: None }],
             album: None,
