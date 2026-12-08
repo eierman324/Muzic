@@ -21,6 +21,7 @@ To get started, MuzicStream suggests three public sources of its own ([`commons`
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **The standard:** what a source has to look like |
 | [`sources/`](sources/) | Ready-made sources for self-hosting and a guide to creating your own. Each source is a single Rust file, all built the same way. |
 | [`desktop/`](desktop/) | The desktop app (Rust); it can also start the sources from `sources/` with one click |
+| [`backend/`](backend/) | The backend (TypeScript): song search and metadata from Spotify, later accounts and sync. API: [`docs/BACKEND-API.md`](docs/BACKEND-API.md). Not used by the players yet. |
 
 ## Your own source with one click
 

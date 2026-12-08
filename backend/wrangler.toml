@@ -1,0 +1,34 @@
+# MuzicStream backend as a Cloudflare Worker.
+# Deploy: npx wrangler deploy, or the "Deploy to Cloudflare" button in the README.
+name = "muzic-backend"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Optional, change after deploying under Settings > Variables.
+[vars]
+BACKEND_NAME = ""
+BACKEND_CONTACT = ""
+
+# Accounts and sync. Without a database_id, wrangler deploy creates the database (or uses the one with this name).
+# Login codes go out through Resend: wrangler secret put RESEND_API_KEY (and MAIL_FROM for your own sender address).
+[[d1_databases]]
+binding = "DB"
+database_name = "muzic-backend"
+
+# No request logs (privacy policy, section 6)
+[observability]
+enabled = false
+
+# Daily cleanup: expired login codes and sessions, accounts unused for two years (src/cleanup.ts)
+[triggers]
+crons = ["17 3 * * *"]
+
+# MuzicStream Hub at hub.muzic.stream (GitHub Action backend.yml: wrangler deploy --env muzicstream).
+[env.muzicstream]
+name = "muzicstream-hub"
+workers_dev = false
+routes = [{ pattern = "hub.muzic.stream", custom_domain = true }]
+vars = { BACKEND_NAME = "MuzicStream Hub", BACKEND_CONTACT = "https://muzic.stream/impressum.html" }
+d1_databases = [{ binding = "DB", database_name = "muzicstream-hub" }]
+triggers = { crons = ["17 3 * * *"] }

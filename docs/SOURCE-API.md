@@ -206,6 +206,7 @@ A reference implementation is in `web/match.js`.
 - **Manual choice:** While playing, you can switch the source for the current song.
 - **Failure:** If a source drops out in the middle of a song, the player tries the next one at the same position.
 - **Favorites and history** are stored by the player itself (in the browser) with title, artists, duration and IDs – independent of the source.
+- **With a backend** ([BACKEND-API.md](BACKEND-API.md)): search, albums, artists and playlists come from Spotify, and the player finds each song with `lookup` (title, artists, duration, ISRC). Sources whose songs carry a `ytId` (YouTube's catalog) then only play: their search hits join the matching Spotify songs, the rest of their results is not shown. Other sources (e.g. Wikimedia Commons, Audius) are still searched and shown as before. `search` and `home` stay required, because without a backend the player works as before.
 
 ---
 

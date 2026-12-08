@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "web", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8765", "--directory", "web"], "port": 8765 }
+    { "name": "web", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8765", "--directory", "web"], "port": 8765 },
+    { "name": "backend", "runtimeExecutable": "bun", "runtimeArgs": ["backend/src/server.ts"], "port": 8790 }
   ]
 }

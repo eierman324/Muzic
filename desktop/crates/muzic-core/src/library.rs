@@ -3,12 +3,13 @@
 //! Inside the app songs point to sources by their local number (`SourceConfig::id`), which
 //! differs on every device. The file uses the source's base URL instead; this module translates.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Alt, Ref, Song, SourceConfig};
+use crate::backend::{SPOTIFY, SPOTIFY_URL};
+use crate::model::{Alt, Card, Ref, Song, SourceConfig};
 use crate::store::{Store, now};
 use crate::{Error, songid, spotify};
 
@@ -23,6 +24,8 @@ struct File {
     #[serde(default)]
     favorites: Vec<Dated>,
     #[serde(default)]
+    saved: Vec<SavedOut>,
+    #[serde(default)]
     playlists: Vec<PlaylistOut>,
     #[serde(default)]
     history: Vec<Dated>,
@@ -31,6 +34,20 @@ struct File {
 #[derive(Debug, Serialize, Deserialize)]
 struct Dated {
     song: Value,
+    #[serde(default)]
+    at: i64,
+}
+
+/// Saved album, artist or playlist page; `ref` with the source's address.
+#[derive(Debug, Serialize, Deserialize)]
+struct SavedOut {
+    r#ref: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    subtitle: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thumb: Option<String>,
     #[serde(default)]
     at: i64,
 }
@@ -54,6 +71,7 @@ struct PlaylistOut {
 #[derive(Debug, Default, PartialEq)]
 pub struct ImportStats {
     pub favorites: usize,
+    pub saved: usize,
     pub playlists: usize,
     pub songs: usize,
     pub history: usize,
@@ -67,10 +85,29 @@ struct Map<'a> {
 
 impl<'a> Map<'a> {
     fn new(sources: &'a [SourceConfig]) -> Self {
-        Map {
-            by_id: sources.iter().map(|s| (s.id.as_str(), s.url.as_str())).collect(),
-            by_url: sources.iter().map(|s| (s.url.as_str(), s.id.as_str())).collect(),
-        }
+        // Spotify refs come from the backend, not from a source, so they are added here
+        let pairs = || sources.iter().map(|s| (s.id.as_str(), s.url.as_str())).chain([(SPOTIFY, SPOTIFY_URL)]);
+        Map { by_id: pairs().collect(), by_url: pairs().map(|(i, u)| (u, i)).collect() }
+    }
+
+    /// Page ref → file form (`kind~https://x/~id`); `None` for an unknown source.
+    fn ref_out(&self, r: &Ref) -> Option<String> {
+        let url = self.by_id.get(r.src.as_str())?;
+        Some(ref_out(&Ref { kind: r.kind, src: url.to_string(), id: r.id.clone() }))
+    }
+
+    fn ref_in(&self, s: &str) -> Option<Ref> {
+        let r = ref_in(s)?;
+        let src = self.by_url.get(r.src.as_str())?;
+        Some(Ref { kind: r.kind, src: src.to_string(), id: r.id })
+    }
+
+    fn saved_out(&self, c: &Card, at: i64) -> Option<SavedOut> {
+        Some(SavedOut { r#ref: self.ref_out(&c.r#ref)?, title: c.title.clone(), subtitle: c.subtitle.clone(), thumb: c.thumb.clone(), at })
+    }
+
+    fn saved_in(&self, s: SavedOut) -> Option<(Card, i64)> {
+        Some((Card { r#ref: self.ref_in(&s.r#ref)?, title: s.title, subtitle: s.subtitle, thumb: s.thumb }, s.at))
     }
 
     /// `to_url`: local → file, else file → local. Unknown sources: the alt is dropped, a ref removed.
@@ -153,6 +190,7 @@ pub fn export(store: &Store, sources: &[SourceConfig]) -> Result<String, Error> 
         muzic_library: VERSION,
         exported_at: now(),
         favorites: dated(store.favorites_at()?),
+        saved: store.saved_at()?.iter().filter_map(|(c, at)| map.saved_out(c, *at)).collect(),
         playlists,
         history: dated(store.history(usize::MAX >> 1)?),
     };
@@ -171,6 +209,12 @@ pub fn import(store: &Store, sources: &[SourceConfig], json: &str) -> Result<Imp
         if let Some(s) = song_in(&map, d.song).filter(|s| !store.is_favorite(&s.key)) {
             store.add_favorite_at(&s, d.at)?;
             stats.favorites += 1;
+        }
+    }
+    for x in file.saved {
+        if let Some((c, at)) = map.saved_in(x).filter(|(c, _)| !store.is_saved(&c.r#ref)) {
+            store.save_card(&c, at)?;
+            stats.saved += 1;
         }
     }
     for p in file.playlists {
@@ -194,6 +238,121 @@ pub fn import(store: &Store, sources: &[SourceConfig], json: &str) -> Result<Imp
         }
     }
     Ok(stats)
+}
+
+// ---------- Sync (docs/BACKEND-API.md, section Sync) ----------
+
+/// One entry of the library as the backend stores it; `data` has the form of the library file.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Record {
+    pub collection: &'static str,
+    pub id: String,
+    pub data: Value,
+}
+
+/// A record from the backend (`deleted` without `data`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Change {
+    pub collection: String,
+    pub id: String,
+    #[serde(default)]
+    pub deleted: bool,
+    #[serde(default)]
+    pub data: Option<Value>,
+}
+
+const HISTORY_SYNC: usize = 2000;
+
+fn to_value<T: Serialize>(x: &T) -> Value {
+    serde_json::to_value(x).unwrap_or(Value::Null)
+}
+
+/// The library as sync records, keyed `collection/id`.
+pub fn records(store: &Store, sources: &[SourceConfig]) -> Result<BTreeMap<String, Record>, Error> {
+    let map = Map::new(sources);
+    let mut out = BTreeMap::new();
+    let mut put = |collection: &'static str, id: String, data: Value| {
+        out.insert(format!("{collection}/{id}"), Record { collection, id, data });
+    };
+    for (s, at) in store.favorites_at()? {
+        put("favorites", s.key.clone(), to_value(&Dated { song: song_out(&map, &s), at }));
+    }
+    for (c, at) in store.saved_at()? {
+        if let Some(x) = map.saved_out(&c, at) {
+            put("saved", x.r#ref.clone(), to_value(&x));
+        }
+    }
+    for p in store.playlists()? {
+        let songs = store.playlist_songs(p.id)?.iter().map(|s| song_out(&map, s)).collect();
+        let uid = p.uid.clone();
+        put("playlists", uid, to_value(&PlaylistOut { uid: p.uid, name: p.name, origin: p.origin, thumb: p.thumb, created_at: p.created_at, songs }));
+    }
+    for (s, at) in store.history(HISTORY_SYNC)? {
+        put("history", format!("{}~{at}", s.key), to_value(&Dated { song: song_out(&map, &s), at }));
+    }
+    Ok(out)
+}
+
+/// Applies records from the backend to the store. With `merge` (first sync after login), a
+/// playlist on both sides keeps the songs of both. Returns the `collection/id` keys handled.
+pub fn apply(store: &Store, sources: &[SourceConfig], changes: Vec<Change>, merge: bool) -> Result<Vec<String>, Error> {
+    let map = Map::new(sources);
+    let mut done = Vec::new();
+    for c in changes {
+        let data = if c.deleted { None } else { c.data };
+        match c.collection.as_str() {
+            "favorites" => {
+                store.remove_favorite(&c.id)?;
+                let d = data.and_then(|v| serde_json::from_value::<Dated>(v).ok());
+                if let Some((s, at)) = d.and_then(|d| Some((song_in(&map, d.song)?, d.at))) {
+                    store.add_favorite_at(&s, at)?;
+                }
+            }
+            "saved" => {
+                if let Some(r) = map.ref_in(&c.id) {
+                    store.unsave(&r)?;
+                }
+                let d = data.and_then(|v| serde_json::from_value::<SavedOut>(v).ok());
+                if let Some((card, at)) = d.and_then(|d| map.saved_in(d)) {
+                    store.save_card(&card, at)?;
+                }
+            }
+            "playlists" => {
+                let old = store.playlist_by_uid(&c.id);
+                match data.and_then(|v| serde_json::from_value::<PlaylistOut>(v).ok()) {
+                    None => {
+                        if let Some(id) = old {
+                            store.delete_playlist(id)?;
+                        }
+                    }
+                    Some(p) => {
+                        let mut songs: Vec<Song> = p.songs.into_iter().filter_map(|v| song_in(&map, v)).collect();
+                        if let (true, Some(id)) = (merge, old) {
+                            let keys: HashSet<String> = songs.iter().map(|s| s.key.clone()).collect();
+                            songs.extend(store.playlist_songs(id)?.into_iter().filter(|s| !keys.contains(&s.key)));
+                        }
+                        let id = match old {
+                            Some(id) => id,
+                            None => store.create_playlist_with(&c.id, &p.name, p.origin.as_deref(), p.thumb.as_deref(), p.created_at)?,
+                        };
+                        store.replace_playlist(id, &p.name, p.origin.as_deref(), p.thumb.as_deref(), &songs)?;
+                    }
+                }
+            }
+            "history" => {
+                if let Some((key, at)) = c.id.rsplit_once('~').and_then(|(k, a)| Some((k, a.parse::<i64>().ok()?))) {
+                    store.remove_history_at(key, at)?;
+                }
+                let d = data.and_then(|v| serde_json::from_value::<Dated>(v).ok());
+                if let Some((s, at)) = d.and_then(|d| Some((song_in(&map, d.song)?, d.at))) {
+                    store.push_history_at(&s, at)?;
+                }
+            }
+            _ => continue,
+        }
+        done.push(format!("{}/{}", c.collection, c.id));
+    }
+    Ok(done)
 }
 
 /// Song ID for a song stored with an old key (`sourceId~trackId`), `None` if it cannot be made
@@ -254,7 +413,7 @@ mod tests {
 
         let b = Store::open_in_memory().unwrap();
         let stats = import(&b, &b_src, &file).unwrap();
-        assert_eq!(stats, ImportStats { favorites: 1, playlists: 1, songs: 2, history: 1 });
+        assert_eq!(stats, ImportStats { favorites: 1, saved: 0, playlists: 1, songs: 2, history: 1 });
         let fav = &b.favorites_at().unwrap()[0];
         assert_eq!((fav.0.alts[0].src.as_str(), fav.1), ("q9", 100));
         assert_eq!(fav.0.artists[0].r#ref, Some(Ref { kind: RefKind::Artist, src: "q9".into(), id: "a~1".into() }));
@@ -265,6 +424,55 @@ mod tests {
         // A second import adds nothing
         assert_eq!(import(&b, &b_src, &file).unwrap(), ImportStats::default());
         assert!(import(&b, &b_src, "{\"x\":1}").is_err());
+    }
+
+    #[test]
+    fn sync_records_between_devices() {
+        let a_src = [src("s1", "https://x.org/")];
+        let b_src = [src("q9", "https://x.org/")];
+        let a = Store::open_in_memory().unwrap();
+        a.add_favorite_at(&song("s1", "1"), 100).unwrap();
+        a.push_history_at(&song("s1", "2"), 50).unwrap();
+        a.save_card(&Card { r#ref: Ref { kind: RefKind::Album, src: "s1".into(), id: "al1".into() }, title: "Al".into(), subtitle: String::new(), thumb: None }, 70).unwrap();
+        let pl = a.create_playlist("Mix", None, None).unwrap();
+        a.add_to_playlist(pl, &[song("s1", "1")]).unwrap();
+        let recs = records(&a, &a_src).unwrap();
+        assert_eq!(recs.values().map(|r| r.collection).collect::<Vec<_>>(), ["favorites", "history", "playlists", "saved"]);
+        assert!(recs.contains_key("saved/album~https://x.org/~al1"));
+
+        // Device B has the same playlist with another song: the first sync keeps both
+        let b = Store::open_in_memory().unwrap();
+        let uid = a.playlists().unwrap()[0].uid.clone();
+        let bp = b.create_playlist_with(&uid, "Mix", None, None, 1).unwrap();
+        b.add_to_playlist(bp, &[song("q9", "7")]).unwrap();
+        let as_changes = |recs: &BTreeMap<String, Record>| recs.values().map(|r| Change { collection: r.collection.into(), id: r.id.clone(), deleted: false, data: Some(r.data.clone()) }).collect::<Vec<_>>();
+        assert_eq!(apply(&b, &b_src, as_changes(&recs), true).unwrap().len(), 4);
+        assert_eq!(b.favorites_at().unwrap()[0].0.alts[0].src, "q9");
+        assert_eq!(b.saved_at().unwrap()[0].0.r#ref, Ref { kind: RefKind::Album, src: "q9".into(), id: "al1".into() });
+        assert_eq!(b.history(10).unwrap()[0].1, 50);
+        let titles: Vec<String> = b.playlist_songs(bp).unwrap().into_iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["Song 1", "Song 7"]);
+        // The same records as on device A (apart from the merged playlist)
+        let back = records(&b, &b_src).unwrap();
+        for k in ["favorites", "history", "saved"] {
+            let key = recs.keys().find(|x| x.starts_with(k)).unwrap();
+            assert_eq!(back[key], recs[key], "{k}");
+        }
+        // Deletions
+        let del = |c: &str, id: &str| Change { collection: c.into(), id: id.into(), deleted: true, data: None };
+        let fav = recs.values().find(|r| r.collection == "favorites").unwrap().id.clone();
+        apply(&b, &b_src, vec![del("playlists", &uid), del("saved", "album~https://x.org/~al1"), del("favorites", &fav)], false).unwrap();
+        assert!(b.playlists().unwrap().is_empty() && b.saved_at().unwrap().is_empty() && b.favorites_at().unwrap().is_empty());
+    }
+
+    #[test]
+    fn spotify_refs_survive() {
+        let map = Map::new(&[]);
+        let mut s = song("s1", "1");
+        s.artists[0].r#ref = Some(Ref { kind: RefKind::Artist, src: SPOTIFY.into(), id: "0gxyHStUsqpMadRV0Di1Qt".into() });
+        let out = song_out(&map, &s);
+        assert_eq!(out["artists"][0]["ref"], "artist~https://open.spotify.com/~0gxyHStUsqpMadRV0Di1Qt");
+        assert_eq!(map.song(&map.song(&s, true), false).artists[0].r#ref, s.artists[0].r#ref);
     }
 
     #[test]
