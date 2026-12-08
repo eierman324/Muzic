@@ -2,7 +2,7 @@
 
 # Source “YouTube Music”
 
-A complete Muzic source with search, home page, albums, artists, playlists, radio and matching. Metadata comes from the internal YouTube Music API, audio URLs from **yt-dlp** (with the bgutil-ytdlp-pot-provider plugin). All the code is in [`youtube-music.rs`](youtube-music.rs).
+A complete MuzicStream source with search, home page, albums, artists, playlists, radio and matching. Metadata comes from the internal YouTube Music API, audio URLs from **yt-dlp** (with the bgutil-ytdlp-pot-provider plugin). All the code is in [`youtube-music.rs`](youtube-music.rs).
 
 ## Why a server of its own?
 
@@ -14,7 +14,7 @@ YouTube binds stream URLs to the IP that requested them. Requests from data cent
 docker compose up -d --build
 ```
 
-Starts two containers: `muzicstream` (port **39580**) and `muzicstream-bgutil` (helper service for yt-dlp). Then point an HTTPS proxy at port 39580 and add the address in Muzic under “Sources”.
+Starts two containers: `muzicstream` (port **39580**) and `muzicstream-bgutil` (helper service for yt-dlp). Then point an HTTPS proxy at port 39580 and add the address in MuzicStream under “Sources”.
 
 ## Start without Docker
 
@@ -24,7 +24,7 @@ Needs [Rust](https://rustup.rs), yt-dlp with the bgutil plugin and a running bgu
 YTDLP=/path/to/yt-dlp BGUTIL_URL=http://127.0.0.1:4416 cargo run --release   # port 8080
 ```
 
-Even easier: the Muzic desktop app starts the source together with yt-dlp and bgutil in one click.
+Even easier: the MuzicStream desktop app starts the source together with yt-dlp and bgutil in one click.
 
 ## Settings
 

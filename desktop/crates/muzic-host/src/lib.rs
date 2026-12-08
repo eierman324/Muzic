@@ -1,4 +1,4 @@
-//! Host the repo's sources (`sources/`) right from the Muzic app (#23)
+//! Host the repo's sources (`sources/`) right from the MuzicStream app (#23)
 //! and make them reachable from the internet without port forwarding (#24).
 //!
 //! ```no_run

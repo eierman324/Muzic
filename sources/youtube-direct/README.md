@@ -16,13 +16,13 @@ YouTube binds stream URLs to the IP that requested them and often refuses data-c
 
 ## Start
 
-Easiest: “Host sources” in the Muzic desktop app. By hand, with [Rust](https://rustup.rs):
+Easiest: “Host sources” in the MuzicStream desktop app. By hand, with [Rust](https://rustup.rs):
 
 ```bash
 cargo run --release   # port 8081
 ```
 
-Then put an HTTPS proxy in front and add the address in Muzic under “Sources”.
+Then put an HTTPS proxy in front and add the address in MuzicStream under “Sources”.
 
 ## Settings
 

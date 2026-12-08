@@ -66,6 +66,12 @@ pub fn normalize_url(input: &str) -> Result<String, Error> {
     Ok(u.to_string())
 }
 
+/// Our own sources moved from muzic-*.eierman.cc to source.muzic.stream/* (Dec 2026).
+fn moved_url(url: &str) -> Option<String> {
+    let name = url.strip_prefix("https://muzic-")?.strip_suffix(".eierman.cc/")?;
+    ["wikimedia", "musopen", "audius"].contains(&name).then(|| format!("https://source.muzic.stream/{name}/"))
+}
+
 fn new_id() -> String {
     let n = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     format!("s{:x}", (n ^ (n >> 24)) & 0xff_ffff)
@@ -168,12 +174,22 @@ impl Muzic {
 
     pub fn new(store: Arc<Store>) -> Muzic {
         let http = reqwest::Client::builder()
-            .user_agent(concat!("Muzic-Desktop/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("MuzicStream-Desktop/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(8))
             .pool_idle_timeout(Duration::from_secs(30))
             .build()
             .expect("HTTP client");
-        let sources: Vec<SourceConfig> = store.get(KEY_SOURCES).unwrap_or_default();
+        let mut sources: Vec<SourceConfig> = store.get(KEY_SOURCES).unwrap_or_default();
+        let mut moved = false;
+        for s in &mut sources {
+            if let Some(u) = moved_url(&s.url) {
+                s.url = u;
+                moved = true;
+            }
+        }
+        if moved && let Err(e) = store.set(KEY_SOURCES, &sources) {
+            eprintln!("Saving sources failed: {e}");
+        }
         let mode: Mode = store.get(KEY_MODE).unwrap_or_default();
         let (changed, _) = watch::channel(0);
         Muzic {
@@ -291,7 +307,7 @@ impl Muzic {
 
     // ---------- Managing sources ----------
 
-    /// Loads the manifest at an address and checks whether a Muzic source answers there.
+    /// Loads the manifest at an address and checks whether a MuzicStream source answers there.
     pub async fn inspect(&self, url: &str) -> Result<(String, Manifest), Error> {
         let u = normalize_url(url)?;
         let resp = self
@@ -301,15 +317,15 @@ impl Muzic {
             .timeout(Duration::from_secs(10))
             .send()
             .await
-            .map_err(|_| Error::Invalid("No Muzic source answers at this address".into()))?;
+            .map_err(|_| Error::Invalid("No MuzicStream source answers at this address".into()))?;
         let m: Manifest = resp
             .json()
             .await
-            .map_err(|_| Error::Invalid("This is not a Muzic source (muzic.json is missing or invalid)".into()))?;
+            .map_err(|_| Error::Invalid("This is not a MuzicStream source (muzic.json is missing or invalid)".into()))?;
         match m.version() {
             Some(1) => {}
             Some(v) => return Err(Error::Invalid(format!("Source uses version {v}, only 1 is supported"))),
-            None => return Err(Error::Invalid("This is not a Muzic source (muzic.json is missing or invalid)".into())),
+            None => return Err(Error::Invalid("This is not a MuzicStream source (muzic.json is missing or invalid)".into())),
         }
         if !m.features.iter().any(|f| f == "search") {
             return Err(Error::Invalid("The source does not offer search".into()));
@@ -812,6 +828,9 @@ mod tests {
         assert_eq!(normalize_url("http://192.168.1.5:8090").unwrap(), "http://192.168.1.5:8090/");
         assert!(normalize_url("").is_err());
         assert!(normalize_url("abc.onion").is_err());
+        assert_eq!(moved_url("https://muzic-audius.eierman.cc/").as_deref(), Some("https://source.muzic.stream/audius/"));
+        assert_eq!(moved_url("https://muzic-other.eierman.cc/"), None);
+        assert_eq!(moved_url("https://music.example.org/"), None);
     }
 
     fn song(src: &str, id: &str, title: &str, artist: &str, dur: f64, isrc: Option<&str>) -> Song {

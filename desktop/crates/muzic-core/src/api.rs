@@ -1,4 +1,4 @@
-//! JSON objects of the Muzic Source API v1 (docs/SOURCE-API.md), as they
+//! JSON objects of the MuzicStream Source API v1 (docs/SOURCE-API.md), as they
 //! come over the wire. Deliberately lenient: unknown fields are ignored,
 //! missing optional fields are `None`, IDs may also be numbers.
 

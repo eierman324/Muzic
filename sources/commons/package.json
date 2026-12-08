@@ -12,7 +12,7 @@
   "cloudflare": {
     "bindings": {
       "SOURCE_CONTACT": {
-        "description": "Optional: link to your imprint or contact page, shown in Muzic. Leave empty if you have none."
+        "description": "Optional: link to your imprint or contact page, shown in MuzicStream. Leave empty if you have none."
       }
     }
   }

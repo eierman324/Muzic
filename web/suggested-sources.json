@@ -1,20 +1,20 @@
 [
   {
-    "url": "https://muzic-wikimedia.eierman.cc/",
+    "url": "https://source.muzic.stream/wikimedia/",
     "name": "Wikimedia Commons",
     "what": "Classical music, folk songs and historical recordings from Wikimedia Commons",
     "license": "public domain / CC0",
     "formats": "FLAC, Ogg, MP3"
   },
   {
-    "url": "https://muzic-musopen.eierman.cc/",
+    "url": "https://source.muzic.stream/musopen/",
     "name": "Musopen",
     "what": "Studio recordings of classical music by the non-profit organization Musopen",
     "license": "public domain / CC0",
     "formats": "FLAC, Ogg, MP3"
   },
   {
-    "url": "https://muzic-audius.eierman.cc/",
+    "url": "https://source.muzic.stream/audius/",
     "name": "Audius",
     "what": "Current music by independent artists via the open Audius API",
     "license": "not public domain, rights remain with the artists",

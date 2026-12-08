@@ -1,4 +1,4 @@
-//! Audio playback for Muzic via libmpv: audio only, no video,
+//! Audio playback for MuzicStream via libmpv: audio only, no video,
 //! small buffers, throttled events – so the app stays lightweight.
 
 mod ffi;
@@ -132,7 +132,7 @@ impl Player {
             ("demuxer-max-bytes", "16MiB"),
             ("demuxer-max-back-bytes", "4MiB"),
             ("volume-max", "100"),
-            ("audio-client-name", "Muzic"),
+            ("audio-client-name", "MuzicStream"),
         ] {
             mpv.option(k, v)?;
         }

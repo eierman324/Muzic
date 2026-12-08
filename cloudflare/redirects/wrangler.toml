@@ -1,0 +1,15 @@
+# TEMPORARY: forwards the old addresses under eierman.cc (see index.js). Deployed by hand:
+#   npx wrangler deploy        (in this folder)
+# Remove when the transition is over:
+#   npx wrangler delete        (frees the four domains; then delete their DNS records if any are left)
+name = "muzic-old-domains"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [
+  { pattern = "muzic.eierman.cc", custom_domain = true },
+  { pattern = "muzic-wikimedia.eierman.cc", custom_domain = true },
+  { pattern = "muzic-musopen.eierman.cc", custom_domain = true },
+  { pattern = "muzic-audius.eierman.cc", custom_domain = true },
+]
+services = [{ binding = "GATEWAY", service = "muzic-source-gateway" }]

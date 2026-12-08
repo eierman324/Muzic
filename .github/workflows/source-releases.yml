@@ -101,7 +101,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about
-      # THIRD-PARTY.txt: Muzic's LICENSE, the source's own notices (THIRD_PARTY_LICENSES.md, if any)
+      # THIRD-PARTY.txt: MuzicStream's LICENSE, the source's own notices (THIRD_PARTY_LICENSES.md, if any)
       # and the licenses of its Rust crates. The desktop app saves it next to the executable.
       - name: Third-party licenses
         run: |

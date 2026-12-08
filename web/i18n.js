@@ -73,7 +73,7 @@ function langMenu(menu) {
 const DE = {
   // Desktop app download
   "Desktop app": "Desktop-App",
-  "Muzic for your desktop": "Muzic für deinen Computer",
+  "MuzicStream for your desktop": "MuzicStream für deinen Computer",
   "The desktop app plays from the same sources as this website, natively and with little memory. It can also run sources on your own computer. Your library, playlists and settings stay on your device.":
     "Die Desktop-App spielt aus denselben Quellen wie diese Website, nativ und mit wenig Arbeitsspeicher. Sie kann auch Quellen auf deinem eigenen Computer betreiben. Deine Mediathek, Playlists und Einstellungen bleiben auf deinem Gerät.",
   "Beta: the installers are not signed yet, so Windows and macOS may warn before the first start. On macOS and Linux, playback uses mpv from your system (macOS: <code>brew install mpv</code>, Linux: package <code>libmpv2</code>).":
@@ -103,9 +103,9 @@ const DE = {
   About: "Über uns",
   "Legal notice": "Impressum",
   Privacy: "Datenschutz",
-  "Legal notice – Muzic": "Impressum – Muzic",
-  "Privacy policy – Muzic": "Datenschutz – Muzic",
-  "Copyright – Muzic": "Urheberrecht – Muzic",
+  "Legal notice – MuzicStream": "Impressum – MuzicStream",
+  "Privacy policy – MuzicStream": "Datenschutz – MuzicStream",
+  "Copyright – MuzicStream": "Urheberrecht – MuzicStream",
 
   // Queue, player, full-screen player, search dialog
   Queue: "Warteschlange",
@@ -148,11 +148,11 @@ const DE = {
   "Nothing played yet": "Noch nichts gehört",
   "Search for a song above or start a playlist.": "Such oben nach einem Song oder starte eine Playlist.",
   "Suggested sources": "Vorgeschlagene Quellen",
-  "Muzic runs these sources itself. Like any other source, you can remove them at any time.":
-    "Diese Quellen betreibt Muzic selbst. Du kannst sie wie jede andere Quelle jederzeit wieder entfernen.",
+  "MuzicStream runs these sources itself. Like any other source, you can remove them at any time.":
+    "Diese Quellen betreibt MuzicStream selbst. Du kannst sie wie jede andere Quelle jederzeit wieder entfernen.",
   Add: "Hinzufügen",
   "“{name}” added": "„{name}“ hinzugefügt",
-  "Welcome to Muzic": "Willkommen bei Muzic",
+  "Welcome to MuzicStream": "Willkommen bei MuzicStream",
   "Songs come from <b>sources</b>. To get started, you can add one of the suggested sources with one click. Or you add your own sources or sources from other people; those are run by someone else, who is responsible for their content.":
     "Die Songs kommen aus <b>Quellen</b>. Zum Start kannst du mit einem Klick eine der vorgeschlagenen Quellen hinzufügen. Oder du fügst eigene Quellen oder Quellen von anderen hinzu; die betreibt dann jemand anderes, der für ihre Inhalte verantwortlich ist.",
   "Add another source": "Andere Quelle hinzufügen",
@@ -202,7 +202,7 @@ const DE = {
   Disable: "Deaktivieren",
   Enable: "Aktivieren",
   "No sources yet": "Noch keine Quellen",
-  "Paste the address of a Muzic source above.": "Füge oben die Adresse einer Muzic-Quelle ein.",
+  "Paste the address of a MuzicStream source above.": "Füge oben die Adresse einer MuzicStream-Quelle ein.",
   "Add the addresses of sources here – your own or other people's. Each source is hosted by its operator, who is responsible for its content. Sources must be reachable over <b>HTTPS</b>.":
     "Füge hier die Adressen von Quellen hinzu – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, der für ihre Inhalte verantwortlich ist. Quellen müssen über <b>HTTPS</b> erreichbar sein.",
   "https://source.example.org": "https://quelle.example.org",
@@ -266,9 +266,9 @@ const DE = {
   ".onion sources are not supported": ".onion-Quellen werden nicht unterstützt",
   "timed out": "Zeitüberschreitung",
   unreachable: "nicht erreichbar",
-  "No Muzic source answers at this address (or CORS is missing)": "Unter dieser Adresse antwortet keine Muzic-Quelle (oder CORS fehlt)",
+  "No MuzicStream source answers at this address (or CORS is missing)": "Unter dieser Adresse antwortet keine MuzicStream-Quelle (oder CORS fehlt)",
   "Source uses version {v}, version 1 is supported": "Quelle nutzt Version {v}, unterstützt wird 1",
-  "This is not a Muzic source (muzic.json is missing or invalid)": "Das ist keine Muzic-Quelle (muzic.json fehlt oder ist ungültig)",
+  "This is not a MuzicStream source (muzic.json is missing or invalid)": "Das ist keine MuzicStream-Quelle (muzic.json fehlt oder ist ungültig)",
   "The source does not offer search": "Die Quelle bietet keine Suche an",
   "This source has already been added": "Diese Quelle ist schon hinzugefügt",
   "This source needs a password": "Diese Quelle braucht ein Passwort",

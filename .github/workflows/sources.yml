@@ -3,9 +3,9 @@ name: Sources
 on:
   push:
     branches: [main]
-    paths: ["sources/**", "desktop/crates/muzic-host/**", ".github/workflows/sources.yml"]
+    paths: ["sources/**", "cloudflare/gateway/**", "desktop/crates/muzic-host/**", ".github/workflows/sources.yml"]
   pull_request:
-    paths: ["sources/**", "desktop/crates/muzic-host/**", ".github/workflows/sources.yml"]
+    paths: ["sources/**", "cloudflare/gateway/**", "desktop/crates/muzic-host/**", ".github/workflows/sources.yml"]
   workflow_dispatch:
 
 permissions:
@@ -48,7 +48,7 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --locked --release --lib --target wasm32-unknown-unknown
 
-  # Our own instances at muzic-wikimedia/-musopen/-audius.eierman.cc
+  # Our own instances, reached at source.muzic.stream/wikimedia, /musopen and /audius through cloudflare/gateway
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [shared, test]
@@ -71,3 +71,18 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: sources/${{ matrix.source }}
           command: deploy --env eierman
+
+  # source.muzic.stream: needs the source workers (service bindings), so it goes last
+  gateway:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare/gateway
+          wranglerVersion: "4"
+          command: deploy

@@ -16,13 +16,13 @@ YouTube bindet Stream-URLs an die IP, die sie angefragt hat, und lehnt Rechenzen
 
 ## Start
 
-Am einfachsten: „Quellen hosten“ in der Muzic-Desktop-App. Von Hand, mit [Rust](https://rustup.rs):
+Am einfachsten: „Quellen hosten“ in der MuzicStream-Desktop-App. Von Hand, mit [Rust](https://rustup.rs):
 
 ```bash
 cargo run --release   # Port 8081
 ```
 
-Danach einen HTTPS-Proxy davorsetzen und die Adresse in Muzic unter „Quellen“ hinzufügen.
+Danach einen HTTPS-Proxy davorsetzen und die Adresse in MuzicStream unter „Quellen“ hinzufügen.
 
 ## Einstellungen
 

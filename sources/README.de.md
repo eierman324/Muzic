@@ -1,14 +1,14 @@
 [English](README.md) | **Deutsch**
 
-# Quellen für Muzic
+# Quellen für MuzicStream
 
 In diesem Ordner liegen **fertige Quellen zum Selbsthosten** – für alle, die eine Quelle betreiben möchten. Darunter steht, wie man eine eigene Quelle erstellt.
 
-Eine Quelle ist ein kleiner Webdienst, der die [Muzic Source API](../docs/SOURCE-API.de.md) spricht. Die Website fragt ihn nach Suchergebnissen, Alben usw. und spielt die Audiodateien direkt von ihm ab. Welche Musik eine Quelle anbietet und woher sie kommt, entscheidet allein ihr Betreiber – **und er ist dafür verantwortlich**.
+Eine Quelle ist ein kleiner Webdienst, der die [MuzicStream Source API](../docs/SOURCE-API.de.md) spricht. Die Website fragt ihn nach Suchergebnissen, Alben usw. und spielt die Audiodateien direkt von ihm ab. Welche Musik eine Quelle anbietet und woher sie kommt, entscheidet allein ihr Betreiber – **und er ist dafür verantwortlich**.
 
 ## Eine Quelle betreiben
 
-**Am einfachsten:** In der Muzic-Desktop-App unter „Quellen hosten“ startet jede Quelle hier mit einem Klick, ohne Docker, Rust oder Cloudflare-Konto. Ein Schalter macht sie über einen Cloudflare-Tunnel auch von unterwegs erreichbar, ein Passwort schützt sie. Bei „My music“ (eigene Musik) wählst du dort direkt deinen Musikordner.
+**Am einfachsten:** In der MuzicStream-Desktop-App unter „Quellen hosten“ startet jede Quelle hier mit einem Klick, ohne Docker, Rust oder Cloudflare-Konto. Ein Schalter macht sie über einen Cloudflare-Tunnel auch von unterwegs erreichbar, ein Passwort schützt sie. Bei „My music“ (eigene Musik) wählst du dort direkt deinen Musikordner.
 
 Von Hand:
 
@@ -16,16 +16,16 @@ Von Hand:
 
    | Quelle | Was drin ist | Läuft auf | |
    |---|---|---|---|
-   | [`commons/`](commons/README.de.md) | Wikimedia Commons, nur gemeinfrei und CC0 | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
-   | [`musopen/`](musopen/README.de.md) | Musopen, klassische Musik, gemeinfrei | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
-   | [`audius/`](audius/README.de.md) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
+   | [`commons/`](commons/README.de.md) | Wikimedia Commons, nur gemeinfrei und CC0 | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/commons) |
+   | [`musopen/`](musopen/README.de.md) | Musopen, klassische Musik, gemeinfrei | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
+   | [`audius/`](audius/README.de.md) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
    | [`library/`](library/README.de.md) | Deine eigenen Audiodateien aus einem Ordner (Tags werden gelesen) | nur lokal | |
    | [`youtube-music/`](youtube-music/README.de.md) | YouTube Music mit Startseite, Alben, Künstlern, Radio (yt-dlp + bgutil) | nur lokal (Docker) | |
    | [`youtube-direct/`](youtube-direct/README.de.md) | Wie youtube-music, aber Audio direkt aus der Player-API von YouTube, ohne yt-dlp (Vorgehen aus Riff) | nur lokal | |
 
 2. **Starten** (siehe README im jeweiligen Ordner)
 3. **HTTPS davor** (bei Cloudflare schon dabei) – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
-4. **In Muzic hinzufügen** – unter „Quellen“ die HTTPS-Adresse eintragen. Die Website prüft `/muzic.json` und zeigt an, ob alles passt.
+4. **In MuzicStream hinzufügen** – unter „Quellen“ die HTTPS-Adresse eintragen. Die Website prüft `/muzic.json` und zeigt an, ob alles passt.
 
 ## Aufbau einer Quelle
 

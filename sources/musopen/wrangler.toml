@@ -1,4 +1,4 @@
-# Muzic source "Musopen" as a Cloudflare Worker, built from musopen.rs.
+# MuzicStream source "Musopen" as a Cloudflare Worker, built from musopen.rs.
 # Deploy: npx wrangler deploy (needs Rust) or the "Deploy to Cloudflare" button in the README.
 name = "muzic-musopen"
 main = "build/index.js"
@@ -13,8 +13,8 @@ command = "cargo install -q \"worker-build@^0.9\" && worker-build --release"
 [vars]
 SOURCE_CONTACT = ""
 
-# The instance at muzic-musopen.eierman.cc (GitHub Action: wrangler deploy --env eierman)
+# The instance at source.muzic.stream/musopen (GitHub Action: wrangler deploy --env eierman).
+# It has no domain of its own: cloudflare/gateway owns source.muzic.stream and forwards /musopen/ here.
 [env.eierman]
 name = "muzic-musopen"
-routes = [{ pattern = "muzic-musopen.eierman.cc", custom_domain = true }]
-vars = { SOURCE_CONTACT = "https://muzic.eierman.cc/impressum.html" }
+vars = { SOURCE_CONTACT = "https://muzic.stream/impressum.html", PUBLIC_URL = "https://source.muzic.stream/musopen" }

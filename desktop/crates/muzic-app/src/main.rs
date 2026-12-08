@@ -19,7 +19,7 @@ fn main() {
     let core = match Muzic::open_default() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Muzic could not open its storage: {e}");
+            eprintln!("MuzicStream could not open its storage: {e}");
             std::process::exit(1);
         }
     };
@@ -30,7 +30,7 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             Theme::change(ThemeMode::Dark, None, cx);
-            // Near-black frame, slightly lighter content area, Muzic red as accent
+            // Near-black frame, slightly lighter content area, MuzicStream red as accent
             Theme::update(cx, |t| {
                 t.background = ui::PANEL.into();
                 t.sidebar = ui::BG.into();
@@ -64,13 +64,13 @@ fn main() {
             });
 
             cx.bind_keys([
-                KeyBinding::new("space", PlayPause, Some("Muzic && !Input")),
-                KeyBinding::new("ctrl-right", NextTrack, Some("Muzic")),
-                KeyBinding::new("ctrl-left", PrevTrack, Some("Muzic")),
-                KeyBinding::new("ctrl-k", FocusSearch, Some("Muzic")),
-                KeyBinding::new("alt-left", GoBack, Some("Muzic")),
-                KeyBinding::new("alt-right", GoForward, Some("Muzic")),
-                KeyBinding::new("escape", GoBack, Some("Muzic && !Input")),
+                KeyBinding::new("space", PlayPause, Some("MuzicStream && !Input")),
+                KeyBinding::new("ctrl-right", NextTrack, Some("MuzicStream")),
+                KeyBinding::new("ctrl-left", PrevTrack, Some("MuzicStream")),
+                KeyBinding::new("ctrl-k", FocusSearch, Some("MuzicStream")),
+                KeyBinding::new("alt-left", GoBack, Some("MuzicStream")),
+                KeyBinding::new("alt-right", GoForward, Some("MuzicStream")),
+                KeyBinding::new("escape", GoBack, Some("MuzicStream && !Input")),
             ]);
 
             // Custom title bar; gpui-component draws the window controls

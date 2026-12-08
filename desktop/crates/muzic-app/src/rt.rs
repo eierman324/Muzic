@@ -34,7 +34,7 @@ pub struct Http {
 impl Http {
     pub fn new() -> Arc<Http> {
         let client = reqwest::Client::builder()
-            .user_agent(concat!("Muzic-Desktop/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("MuzicStream-Desktop/", env!("CARGO_PKG_VERSION")))
             .pool_idle_timeout(std::time::Duration::from_secs(30))
             .build()
             .expect("HTTP client");

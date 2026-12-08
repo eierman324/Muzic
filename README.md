@@ -1,10 +1,10 @@
 **English** | [Deutsch](README.de.md)
 
-# Muzic
+# MuzicStream
 
 An ad-free music player in the browser that **brings no music of its own**. The songs come from **sources** that everyone adds themselves – their own or other people's. Each source is hosted by its operator, who is responsible for its content.
 
-To get started, Muzic suggests three public sources of its own ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons and Musopen (public domain/CC0) and Audius (rights stay with the artists). They are only added with a click and are ordinary sources after that. The list lives in [`web/suggested-sources.json`](web/suggested-sources.json).
+To get started, MuzicStream suggests three public sources of its own ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons and Musopen (public domain/CC0) and Audius (rights stay with the artists). They are only added with a click and are ordinary sources after that. The list lives in [`web/suggested-sources.json`](web/suggested-sources.json).
 
 - **Several sources at once:** search results are merged, duplicate songs are shown only once.
 - **Ranking by drag & drop:** you decide which source is preferred.
@@ -17,7 +17,7 @@ To get started, Muzic suggests three public sources of its own ([`commons`](sour
 
 | Folder | Contents |
 |---|---|
-| [`web/`](web/) | The website (static, no build step). Published via GitHub Pages at https://muzic.eierman.cc. |
+| [`web/`](web/) | The website (static, no build step). Published via GitHub Pages at https://muzic.stream. |
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **The standard:** what a source has to look like |
 | [`sources/`](sources/) | Ready-made sources for self-hosting and a guide to creating your own. Each source is a single Rust file, all built the same way. |
 | [`desktop/`](desktop/) | The desktop app (Rust); it can also start the sources from `sources/` with one click |
@@ -28,9 +28,9 @@ These sources run as Cloudflare Workers on the free plan, without a server of yo
 
 | Source | |
 |---|---|
-| [Wikimedia Commons](sources/commons/) (public domain/CC0) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
-| [Musopen](sources/musopen/) (classical music, public domain) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
-| [Audius](sources/audius/) (independent artists) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
+| [Wikimedia Commons](sources/commons/) (public domain/CC0) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/commons) |
+| [Musopen](sources/musopen/) (classical music, public domain) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
+| [Audius](sources/audius/) (independent artists) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
 
 [YouTube Music](sources/youtube-music/) and [your own audio files](sources/library/) need a machine of your own (Docker or the desktop app), see [`sources/`](sources/).
 

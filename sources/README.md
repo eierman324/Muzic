@@ -1,14 +1,14 @@
 **English** | [Deutsch](README.de.md)
 
-# Sources for Muzic
+# Sources for MuzicStream
 
 This folder holds **ready-made sources to self-host**, for anyone who wants to run a source. Further down it explains how to build your own.
 
-A source is a small web service that speaks the [Muzic Source API](../docs/SOURCE-API.md). The website asks it for search results, albums and so on, and plays the audio files straight from it. Which music a source offers and where it comes from is up to its operator alone, **and the operator is responsible for it**.
+A source is a small web service that speaks the [MuzicStream Source API](../docs/SOURCE-API.md). The website asks it for search results, albums and so on, and plays the audio files straight from it. Which music a source offers and where it comes from is up to its operator alone, **and the operator is responsible for it**.
 
 ## Running a source
 
-**Easiest:** in the Muzic desktop app, “Host sources” starts any source here with one click, no Docker, Rust or Cloudflare account needed. A switch makes it reachable on the go through a Cloudflare tunnel, a password protects it. For “My music” you pick your music folder right there.
+**Easiest:** in the MuzicStream desktop app, “Host sources” starts any source here with one click, no Docker, Rust or Cloudflare account needed. A switch makes it reachable on the go through a Cloudflare tunnel, a password protects it. For “My music” you pick your music folder right there.
 
 By hand:
 
@@ -16,16 +16,16 @@ By hand:
 
    | Source | What's in it | Runs on | |
    |---|---|---|---|
-   | [`commons/`](commons/) | Wikimedia Commons, public domain and CC0 only | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/commons) |
-   | [`musopen/`](musopen/) | Musopen, classical music, public domain | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen) |
-   | [`audius/`](audius/) | Audius, current music by independent artists (not public domain) | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/audius) |
+   | [`commons/`](commons/) | Wikimedia Commons, public domain and CC0 only | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/commons) |
+   | [`musopen/`](musopen/) | Musopen, classical music, public domain | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
+   | [`audius/`](audius/) | Audius, current music by independent artists (not public domain) | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
    | [`library/`](library/) | Your own audio files from a folder (tags are read) | local only | |
    | [`youtube-music/`](youtube-music/) | YouTube Music with home page, albums, artists, radio (yt-dlp + bgutil) | local only (Docker) | |
    | [`youtube-direct/`](youtube-direct/) | Same as youtube-music, but audio straight from YouTube's player API, no yt-dlp (approach from Riff) | local only | |
 
 2. **Start it** (see the README in its folder)
 3. **Put HTTPS in front** (included on Cloudflare). Required, otherwise the browser blocks the source. Options: a reverse proxy with Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
-4. **Add it in Muzic**: enter the HTTPS address under “Sources”. The website checks `/muzic.json` and shows whether everything is fine.
+4. **Add it in MuzicStream**: enter the HTTPS address under “Sources”. The website checks `/muzic.json` and shows whether everything is fine.
 
 ## How a source is built
 

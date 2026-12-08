@@ -2,7 +2,7 @@
 
 # Source “Musopen”
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen)
 
 About 1,000 studio recordings of classical music by the non-profit Musopen, many as FLAC. They live on Wikimedia Commons (category “Musopen”). Runs as a **Cloudflare Worker** or locally.
 
@@ -15,9 +15,9 @@ The code is almost the same as for [Wikimedia Commons](../commons/), just filter
 
 ### With one click
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/Muzic/tree/main/sources/musopen)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen)
 
-The button copies this folder into a GitHub repo of your own and publishes it as a Worker in your Cloudflare account. The free plan is enough (100,000 requests per day). On the first build Cloudflare installs Rust, which takes a few minutes. Then add the address (`https://muzic-musopen.<account>.workers.dev`) in Muzic under “Sources”.
+The button copies this folder into a GitHub repo of your own and publishes it as a Worker in your Cloudflare account. The free plan is enough (100,000 requests per day). On the first build Cloudflare installs Rust, which takes a few minutes. Then add the address (`https://muzic-musopen.<account>.workers.dev`) in MuzicStream under “Sources”.
 
 ### By hand
 
@@ -42,7 +42,7 @@ In the Cloudflare dashboard under *Settings → Variables* (or `[vars]` in `wran
 | `SOURCE_CONTACT` | Link to the operator's legal notice/contact |
 | `SOURCE_PASSWORD` | Password (as a *secret*), empty = open |
 
-`[env.eierman]` in `wrangler.toml` is the public instance at `muzic-musopen.eierman.cc`. The GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) publishes it on every push to `main` (secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
+`[env.eierman]` in `wrangler.toml` is the public instance at `source.muzic.stream/musopen`. The GitHub Action [`sources.yml`](../../.github/workflows/sources.yml) publishes it on every push to `main` (secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 
 ## Code
 

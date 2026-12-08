@@ -1,16 +1,16 @@
 libmpv (mpv media player library)
 https://mpv.io - https://github.com/mpv-player/mpv
 
-Muzic loads libmpv as a separate, replaceable library for playback.
+MuzicStream loads libmpv as a separate, replaceable library for playback.
 
 - Windows: the installer contains libmpv-2.dll from
   https://github.com/shinchiro/mpv-winbuild-cmake (release tag in desktop/scripts/fetch-vendor.ps1).
   This build includes FFmpeg, x264, x265 and other libraries and is licensed under the
   GNU General Public License, version 2 or later. The complete corresponding source code is the
   source of mpv and of each component at the versions listed in that project's build scripts for
-  the release tag; on request (muzic@eierman.cc) we send it to you, for at least three years after
-  the release of this version of Muzic.
-- Linux and macOS: Muzic uses the libmpv of the system (package libmpv2 / Homebrew mpv). An
+  the release tag; on request (contact@muzic.stream) we send it to you, for at least three years after
+  the release of this version of MuzicStream.
+- Linux and macOS: MuzicStream uses the libmpv of the system (package libmpv2 / Homebrew mpv). An
   AppImage may contain a copy of the Ubuntu package, whose source is available from Ubuntu
   (apt-get source mpv).
 

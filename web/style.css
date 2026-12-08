@@ -1,4 +1,4 @@
-/* Muzic – values from reference measurements (getComputedStyle, 375/1024/1440 px).
+/* MuzicStream – values from reference measurements (getComputedStyle, 375/1024/1440 px).
    Base size 18px, spacing as multiples of it (11.25 / 22.5 / 33.75 …). */
 :root{
   /* Surfaces */
