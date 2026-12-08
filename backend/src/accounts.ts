@@ -102,6 +102,16 @@ async function useCode(db: Db, email: string, code: unknown): Promise<boolean> {
   return true;
 }
 
+/** Removes an account with everything stored for it. */
+export async function deleteUser(db: Db, user: string, email: string | null) {
+  for (const t of ["records", "sessions", "identities"]) await db.run(`DELETE FROM ${t} WHERE user_id = ?`, user);
+  await db.run("DELETE FROM users WHERE id = ?", user);
+  if (email) await db.run("DELETE FROM login_codes WHERE email = ?", email);
+}
+
+/** Notes activity (login, sync); a pending notice about deleting the account no longer applies. */
+const active = (db: Db, user: string, now: number) => db.run("UPDATE users SET seen = ?, warned = NULL WHERE id = ?", now, user);
+
 /** Logs in with the code (creates the account the first time) and returns a session token. */
 accounts.post("/auth/email/verify", async (c) => {
   const b = await body(c);
@@ -115,6 +125,7 @@ accounts.post("/auth/email/verify", async (c) => {
     await db.run("INSERT INTO users (id, created) VALUES (?, ?)", user, now);
     await db.run("INSERT INTO identities (provider, subject, user_id) VALUES ('email', ?, ?)", email, user);
   }
+  await active(db, user, now);
   const t = token();
   const device = (typeof b.device === "string" ? b.device : "").trim().slice(0, 100) || "?";
   await db.run("INSERT INTO sessions (id, hash, user_id, device, created, seen) VALUES (?, ?, ?, ?, ?, ?)", hex(random(16)), await sha(t), user, device, now, now);
@@ -129,7 +140,10 @@ const auth: MiddlewareHandler<{ Bindings: Env; Variables: Vars }> = async (c, ne
   const now = Date.now();
   if (s && s.seen + SESSION_IDLE < now) await db.run("DELETE FROM sessions WHERE id = ?", s.id);
   if (!s || s.seen + SESSION_IDLE < now) return c.json({ error: "not logged in" }, 401);
-  if (s.seen + HOUR < now) await db.run("UPDATE sessions SET seen = ? WHERE id = ?", now, s.id);
+  if (s.seen + HOUR < now) {
+    await db.run("UPDATE sessions SET seen = ? WHERE id = ?", now, s.id);
+    await active(db, s.user_id, now);
+  }
   c.set("user", s.user_id);
   c.set("session", s.id);
   await next();
@@ -141,7 +155,7 @@ accounts.post("/auth/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-const emailOf = async (db: Db, user: string) =>
+export const emailOf = async (db: Db, user: string) =>
   (await db.first<{ subject: string }>("SELECT subject FROM identities WHERE provider = 'email' AND user_id = ?", user))?.subject ?? null;
 
 accounts.get("/me", async (c) => {
@@ -156,9 +170,7 @@ accounts.delete("/me", async (c) => {
   const user = c.var.user;
   const email = await emailOf(db, user);
   if (!email || !(await useCode(db, email, (await body(c)).code))) return c.json({ error: "invalid code" }, 400);
-  for (const t of ["records", "sessions", "identities"]) await db.run(`DELETE FROM ${t} WHERE user_id = ?`, user);
-  await db.run("DELETE FROM users WHERE id = ?", user);
-  await db.run("DELETE FROM login_codes WHERE email = ?", email);
+  await deleteUser(db, user, email);
   return c.json({ ok: true });
 });
 

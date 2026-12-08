@@ -16,6 +16,14 @@ BACKEND_CONTACT = ""
 binding = "DB"
 database_name = "muzic-backend"
 
+# No request logs (privacy policy, section 6)
+[observability]
+enabled = false
+
+# Daily cleanup: expired login codes and sessions, accounts unused for two years (src/cleanup.ts)
+[triggers]
+crons = ["17 3 * * *"]
+
 # MuzicStream Hub at hub.muzic.stream (GitHub Action backend.yml: wrangler deploy --env muzicstream).
 [env.muzicstream]
 name = "muzicstream-hub"
@@ -23,3 +31,4 @@ workers_dev = false
 routes = [{ pattern = "hub.muzic.stream", custom_domain = true }]
 vars = { BACKEND_NAME = "MuzicStream Hub", BACKEND_CONTACT = "https://muzic.stream/impressum.html" }
 d1_databases = [{ binding = "DB", database_name = "muzicstream-hub" }]
+triggers = { crons = ["17 3 * * *"] }
