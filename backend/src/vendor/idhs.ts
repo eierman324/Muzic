@@ -3,7 +3,8 @@
 //
 // MIT License, Copyright (c) 2024 Juan Rodriguez Donado. Full text: LICENSE in this folder.
 //
-// Changes: no logger, cache, service guard or HttpClient (plain fetch); the token lives in memory;
+// Changes: no logger, cache, service guard or HttpClient (plain fetch with the User-Agent of
+// src/utils/http-backend-fetch.ts); the token lives in memory;
 // search returns Spotify's raw answer instead of picking one best match.
 //
 // This is not Spotify's official API: it uses the token of the open.spotify.com web player.
@@ -15,9 +16,13 @@ const SEARCH_DESKTOP_HASH = "75bbf6bfcfdf85b8fc828417bfad92b7cd66bf7f556d85670f4
 const PLAYER_JS_REGEX = /"(https:\/\/[^" ]+\/(?:mobile-)?web-player\.[0-9a-f]+\.js)"/;
 const SECRETS_REGEX = /\{\s*secret\s*:\s*["']([^"']+)["']\s*,\s*version\s*:\s*(\d+)\s*\}/g;
 const TIMEOUT = 10_000;
+// From src/utils/http-backend-fetch.ts: Spotify answers the search with 403 without a browser User-Agent.
+const CHROME_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 async function get(url: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT) });
+  const headers = { "User-Agent": CHROME_UA, ...(init.headers as Record<string, string>) };
+  const res = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT) });
   if (!res.ok) throw new Error(`Spotify: HTTP ${res.status} for ${url.split("?")[0]}`);
   return res;
 }

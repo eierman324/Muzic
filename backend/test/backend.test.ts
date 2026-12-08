@@ -4,7 +4,7 @@ import { idOf as webIdOf } from "../../web/songid.js";
 import { pick } from "../src/deezer";
 import { app } from "../src/index";
 import { idOf, parseSpotify } from "../src/song";
-import { NotFound, parseEmbed } from "../src/spotify";
+import { mapSearch, NotFound, parseEmbed } from "../src/spotify";
 import { generateTotp } from "../src/vendor/idhs";
 
 const page = (kind: string) => `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(require(`./fixtures/embed-${kind}.json`))}</script>`;
@@ -100,4 +100,43 @@ test("API: manifest, input checks, resolve", async () => {
   expect(seen.length).toBe(3);
 
   expect((await app.request("/v1/meta?link=https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6")).status).toBe(502);
+});
+
+test("search answer (shape of a real answer, trimmed)", () => {
+  const cover = (w: number) => ({ url: `https://i.scdn.co/image/c${w}`, width: w, height: w });
+  const r = mapSearch({
+    tracks: {
+      items: [
+        {
+          track: {
+            uri: "spotify:track:4PTG3Z6ehGkBFwjybzWkR8",
+            name: "Never Gonna Give You Up",
+            album: { uri: "spotify:album:6eUW0wxWtzkFdaEFsTJto6", name: "Whenever You Need Somebody", coverArt: { sources: [cover(300), cover(64), cover(640)] } },
+            artists: { items: [{ uri: "spotify:artist:0gxyHStUsqpMadRV0Di1Qt", profile: { name: "Rick Astley" } }] },
+            contentRating: { label: "NONE" },
+            duration: { totalMilliseconds: 213573 },
+          },
+        },
+        { track: { __typename: "NotFound" } },
+      ],
+    },
+    playlists: {
+      items: [{ name: "Rick Astley | Greatest Hits", uri: "spotify:playlist:19RcUUR4b9oxhcREqD8Xoq", images: { items: [{ sources: [{ url: "https://i.scdn.co/image/p", width: null }] }] }, owner: { name: "martinalton12345" } }],
+    },
+  });
+  expect(r.songs).toEqual([
+    {
+      id: idOf("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8"),
+      link: "https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8",
+      title: "Never Gonna Give You Up",
+      artists: [{ name: "Rick Astley", link: "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt" }],
+      album: { name: "Whenever You Need Somebody", link: "https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6" },
+      dur: 214,
+      thumb: "https://i.scdn.co/image/c640",
+      explicit: false,
+      alts: [],
+    },
+  ]);
+  expect(r.playlists).toEqual([{ link: "https://open.spotify.com/playlist/19RcUUR4b9oxhcREqD8Xoq", title: "Rick Astley | Greatest Hits", owner: "martinalton12345", thumb: "https://i.scdn.co/image/p" }]);
+  expect(r.albums).toEqual([]);
 });

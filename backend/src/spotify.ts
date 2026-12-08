@@ -97,19 +97,20 @@ const named = (list: any): Named[] => items(list).map((a: any) => ({ name: a.pro
 
 /** Search results of the web player in our format. Items without a Spotify link are left out. */
 export function mapSearch(s: any): Results {
-  const data = (list: any) => items(list).map((i: any) => i?.item?.data ?? i?.data ?? i?.track ?? i).filter((d: any) => uriLink(d?.uri) && (d.name || d.profile?.name));
+  // Songs come as `{track}`, artists and albums possibly as `{data}`
+  const data = (list: any) => items(list).map((i: any) => i?.track ?? i?.data ?? i).filter((d: any) => uriLink(d?.uri) && (d.name || d.profile?.name));
   return {
-    songs: data(s.tracksV2 ?? s.tracks).map((t: any) =>
+    songs: data(s.tracks).map((t: any) =>
       song(uriLink(t.uri)!, {
         title: t.name,
         artists: named(t.artists),
-        album: t.albumOfTrack?.name ? { name: t.albumOfTrack.name, link: uriLink(t.albumOfTrack.uri) } : undefined,
+        album: t.album?.name ? { name: t.album.name, link: uriLink(t.album.uri) } : undefined,
         dur: secs(t.duration?.totalMilliseconds),
-        thumb: biggest(t.albumOfTrack?.coverArt?.sources),
+        thumb: biggest(t.album?.coverArt?.sources),
         explicit: t.contentRating?.label === "EXPLICIT",
       }),
     ),
-    albums: data(s.albumsV2 ?? s.albums).map((a: any) => ({
+    albums: data(s.albums).map((a: any) => ({
       link: uriLink(a.uri)!,
       title: a.name,
       artists: named(a.artists),
@@ -120,7 +121,7 @@ export function mapSearch(s: any): Results {
     playlists: data(s.playlists).map((p: any) => ({
       link: uriLink(p.uri)!,
       title: p.name,
-      owner: p.ownerV2?.data?.name,
+      owner: p.owner?.name,
       thumb: biggest(p.images?.items?.[0]?.sources),
     })),
   };
