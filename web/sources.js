@@ -454,7 +454,7 @@ async function lookupIn(src, items) {
   );
 }
 
-const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}|${t.isrc || t.ytId || ""}`;
+const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}|${t.isrc || ""}|${t.ytId || ""}`;
 
 /**
  * Adds to the songs their matches in all active sources that have not been
@@ -521,6 +521,8 @@ export async function resolve(item, { only, skip = [] } = {}) {
   if (!only) await B.addIsrc(item);
   // In "ranking" mode a quick check of higher-ranked sources is enough; otherwise all
   if (!only) await resolveAlts([item], { timeout: m === "rank" ? 2500 : 4000 });
+  // Found nowhere: ask again with the YouTube video idonthavespotify's way finds
+  if (!only && !item.alts?.some((a) => byId(a.src)?.enabled) && (await B.addYtId(item))) await resolveAlts([item], { timeout: 8000 });
   let alts = (item.alts || []).filter((a) => byId(a.src)?.enabled && !skip.includes(a.src));
   if (only) alts = alts.filter((a) => a.src === only);
   if (!alts.length) throw new Error(tr("Not available in any active source"));

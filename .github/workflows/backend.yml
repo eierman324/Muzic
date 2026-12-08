@@ -72,7 +72,10 @@ jobs:
           # Applies to the secrets as well; with "deploy --env" they would go to the default Worker
           environment: muzicstream
           command: deploy
-          # Login codes for MuzicStream Hub: repository secret RESEND_API_KEY
-          secrets: RESEND_API_KEY
+          # Repository secrets: RESEND_API_KEY (login codes), YOUTUBE_API_KEY (YouTube links)
+          secrets: |
+            RESEND_API_KEY
+            YOUTUBE_API_KEY
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}

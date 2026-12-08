@@ -7,6 +7,8 @@ export type Env = {
   /** Resend key and sender address for login codes (mail.ts) */
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
+  /** YouTube Data API key: YouTube links for songs the sources don't find (vendor/youtube.ts) */
+  YOUTUBE_API_KEY?: string;
   /** Cloudflare D1 binding */
   DB?: D1Database;
   /** SQLite database, set by server.ts (Bun, Docker) and the tests */
@@ -21,7 +23,7 @@ export function setting(c: C, key: Key): string | undefined {
   return envSetting(c.env as Env | undefined, key);
 }
 
-type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM";
+type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "YOUTUBE_API_KEY";
 export const envSetting = (env: Env | undefined, key: Key): string | undefined => env?.[key] || (globalThis as any).process?.env?.[key] || undefined;
 
 export const backendName = (c: C) => setting(c, "BACKEND_NAME") ?? "MuzicStream Backend";
