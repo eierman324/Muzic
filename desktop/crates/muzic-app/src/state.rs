@@ -26,6 +26,7 @@ pub enum Page {
     Playlist(i64),
     Sources,
     MySource,
+    Settings,
     About,
 }
 
@@ -405,11 +406,8 @@ impl MuzicApp {
                 self.back.remove(0);
             }
         }
-        if self.page == Page::Sources {
-            if self.backend_msg.is_none() {
-                self.check_backend(cx);
-            }
-            self.check_accounts(cx);
+        if self.page == Page::Settings {
+            self.check_backend(cx);
         }
         self.load_page(cx);
         cx.notify();
@@ -520,7 +518,7 @@ impl MuzicApp {
                 self.reload_library();
                 self.match_playlist(id, cx);
             }
-            Page::Sources | Page::MySource | Page::About => {}
+            Page::Sources | Page::MySource | Page::Settings | Page::About => {}
         }
     }
 
@@ -546,20 +544,6 @@ impl MuzicApp {
     }
 
     // ---------- Account and sync (Sources page) ----------
-
-    /// Checks whether the backend offers accounts (for the Sources page).
-    pub fn check_accounts(&mut self, cx: &mut Context<Self>) {
-        let core = self.core.clone();
-        cx.spawn(async move |this, cx| {
-            let ok = run(async move { core.sync_available().await }).await;
-            this.update(cx, |this, cx| {
-                this.acct_available = Some(ok);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
 
     /// Runs an account action in the background and shows its result.
     fn acct_task<F, Fut>(&mut self, cx: &mut Context<Self>, f: F, done: impl FnOnce(&mut Self, Result<(), String>) + 'static)
@@ -1193,21 +1177,24 @@ impl MuzicApp {
             return;
         }
         self.check_backend(cx);
-        self.check_accounts(cx);
     }
 
     pub fn check_backend(&mut self, cx: &mut Context<Self>) {
         if self.core.backend().url().is_empty() {
             self.backend_msg = Some(t!("Off – search and song data come from the sources").into());
+            self.acct_available = None;
             cx.notify();
             return;
         }
         self.backend_msg = Some(t!("Checking …").into());
+        self.acct_available = None;
         let core = self.core.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let r = run(async move { core.backend().info().await }).await;
             this.update(cx, |this, cx| {
+                // None while unknown or unreachable; the account section says so.
+                this.acct_available = r.as_ref().ok().map(|i| i.features.iter().any(|f| f == "sync"));
                 this.backend_msg = Some(match r {
                     Ok(i) => format!("{} · {}", i.name, t!("online")),
                     Err(e) => format!("{}: {e}", t!("Not reachable")),

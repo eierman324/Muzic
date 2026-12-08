@@ -389,4 +389,8 @@ const DE = {
   "Delete your account and all data stored with it at the backend? Your library stays in this browser.": "Dein Konto und alle dazu im Backend gespeicherten Daten löschen? Deine Bibliothek bleibt in diesem Browser.",
   "We sent a code to {email}. Enter it to delete the account:": "Wir haben einen Code an {email} geschickt. Gib ihn ein, um das Konto zu löschen:",
   "Account deleted": "Konto gelöscht",
+  Settings: "Einstellungen",
+  "Accounts need a backend (below).": "Konten brauchen ein Backend (unten).",
+  "Log in once the backend is reachable.": "Anmelden geht, sobald das Backend erreichbar ist.",
+  "The web player is always up to date; there is nothing to install.": "Der Web-Player ist immer aktuell, es gibt nichts zu installieren.",
 };

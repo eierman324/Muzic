@@ -6,7 +6,7 @@
 import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
 import { exportLibrary, importLibrary, upgrade } from "./library.js";
-import { t as tr, lang, translateDom } from "./i18n.js";
+import { t as tr, lang, setLang, translateDom } from "./i18n.js";
 import * as B from "./backend.js";
 import * as Sync from "./sync.js";
 
@@ -775,12 +775,16 @@ async function renderAccount() {
     return;
   }
   if (!B.url()) {
-    el.innerHTML = `<p class="lead small">${tr("Accounts need a backend (above).")}</p>`;
+    el.innerHTML = `<p class="lead small">${tr("Accounts need a backend (below).")}</p>`;
     return;
   }
   el.innerHTML = `<p class="lead small">${tr("Checking …")}</p>`;
-  const ok = await Sync.available().catch(() => false);
+  const ok = await Sync.available().catch(() => null);
   if ($("acct") !== el) return;
+  if (ok === null) {
+    el.innerHTML = `<p class="lead small">${tr("Log in once the backend is reachable.")}</p>`;
+    return;
+  }
   if (!ok) {
     el.innerHTML = `<p class="lead small">${tr("This backend has no accounts.")}</p>`;
     return;
@@ -947,43 +951,9 @@ function pageSources() {
         .join("")}
     </div>
     <p class="lead small">${tr("While a song is playing, you can switch to another source manually via the source tag in the player.")}</p>
-    <h4 class="colhead">Backend <small>${tr("search and song data from Spotify")}</small></h4>
-    <form class="addsrc" id="backendForm" autocomplete="off">
-      <input id="backendUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("empty = off")}" value="${esc(B.url())}">
-      <button class="cta" type="submit">${tr("Save")}</button>
-    </form>
-    <div class="srcmsg" id="backendMsg"></div>
-    <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
-    <h4 class="colhead">${tr("Account")} <small>${tr("favorites, playlists and history on all your devices")}</small></h4>
-    <div id="acct"></div>
   </section>`;
-  renderAccount();
   renderSourceList();
   S.all().forEach((s) => s.enabled && S.check(s).then(renderSourceList));
-  const bmsg = (t, bad = false) => {
-    $("backendMsg").textContent = t;
-    $("backendMsg").className = "srcmsg" + (bad ? " bad" : t ? " ok" : "");
-  };
-  const checkBackend = () =>
-    B.url()
-      ? B.info()
-          .then((m) => bmsg(`${m.name} · ${tr("online")}`))
-          .catch(() => bmsg(tr("No MuzicStream backend answers at this address. Search uses your sources."), true))
-      : bmsg(tr("Off: search uses your sources."));
-  checkBackend();
-  $("backendForm").onsubmit = (e) => {
-    e.preventDefault();
-    try {
-      B.setUrl($("backendUrl").value);
-    } catch {
-      return bmsg(tr("Only HTTPS addresses are allowed"), true);
-    }
-    $("backendUrl").value = B.url();
-    pageCache.clear();
-    bmsg(tr("Checking …"));
-    checkBackend();
-    renderAccount();
-  };
   const sugg = () =>
     showSuggestions($("srcSugg"), (src) => {
       renderSourceList();
@@ -1092,6 +1062,52 @@ S.onChange(syncSourcePill);
 
 // ---------- Router ----------
 let routeToken = 0;
+function pageSettings() {
+  view.innerHTML = `<section class="block srcpage">
+    <div class="sh" style="margin-top:0"><h2>${tr("Settings")}</h2></div>
+    <h4 class="colhead">${tr("Account")} <small>${tr("favorites, playlists and history on all your devices")}</small></h4>
+    <div id="acct"></div>
+    <h4 class="colhead">Backend <small>${tr("search and song data from Spotify")}</small></h4>
+    <form class="addsrc" id="backendForm" autocomplete="off">
+      <input id="backendUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("empty = off")}" value="${esc(B.url())}">
+      <button class="cta" type="submit">${tr("Save")}</button>
+    </form>
+    <div class="srcmsg" id="backendMsg"></div>
+    <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
+    <h4 class="colhead">${tr("Language")}</h4>
+    <div class="btnrow"><button class="cta ${lang === "en" ? "" : "ghost"}" data-setlang="en">English</button><button class="cta ${lang === "de" ? "" : "ghost"}" data-setlang="de">Deutsch</button></div>
+    <h4 class="colhead">${tr("Library")}</h4>
+    <div class="libfile"><span>${tr("Favorites, playlists, saved pages and history as a file, e.g. for another browser or the desktop app.")}</span><button class="cta ghost" data-act="libexport">${icon("dl")}${tr("Export")}</button><button class="cta ghost" data-act="libimport">${icon("up")}${tr("Import")}</button></div>
+    <p class="lead small">${tr("The web player is always up to date; there is nothing to install.")}</p>
+  </section>`;
+  view.querySelectorAll("[data-setlang]").forEach((b) => (b.onclick = () => b.dataset.setlang !== lang && setLang(b.dataset.setlang)));
+  renderAccount();
+  const bmsg = (t, bad = false) => {
+    $("backendMsg").textContent = t;
+    $("backendMsg").className = "srcmsg" + (bad ? " bad" : t ? " ok" : "");
+  };
+  const checkBackend = () =>
+    B.url()
+      ? B.info()
+          .then((m) => bmsg(`${m.name} · ${tr("online")}`))
+          .catch(() => bmsg(tr("No MuzicStream backend answers at this address. Search uses your sources."), true))
+      : bmsg(tr("Off: search uses your sources."));
+  checkBackend();
+  $("backendForm").onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      B.setUrl($("backendUrl").value);
+    } catch {
+      return bmsg(tr("Only HTTPS addresses are allowed"), true);
+    }
+    $("backendUrl").value = B.url();
+    pageCache.clear();
+    bmsg(tr("Checking …"));
+    checkBackend();
+    renderAccount();
+  };
+}
+
 async function route() {
   const hash = location.hash.slice(1) || "/";
   const [, page = "", ...rest] = hash.split("/");
@@ -1119,6 +1135,10 @@ async function route() {
   if (page === "sources") {
     document.title = `${tr("Sources")} – MuzicStream`;
     return pageSources();
+  }
+  if (page === "settings") {
+    document.title = `${tr("Settings")} – MuzicStream`;
+    return pageSettings();
   }
   if (page === "download") {
     document.title = `${tr("Desktop app")} – MuzicStream`;

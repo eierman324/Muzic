@@ -121,10 +121,6 @@ impl Muzic {
     }
 
     /// Whether the current backend offers accounts and sync.
-    pub async fn sync_available(&self) -> bool {
-        self.backend().info().await.map(|i| i.features.iter().any(|f| f == "sync")).unwrap_or(false)
-    }
-
     /// Sends a login code to `email`.
     pub async fn send_code(&self, email: &str) -> Result<(), Error> {
         self.api(reqwest::Method::POST, "v1/auth/email/start", Some(json!({ "email": email })), None).await.map(|_| ())

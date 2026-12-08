@@ -349,32 +349,32 @@ impl MuzicApp {
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
             .child(tile("nav-lists", Lucide::ListMusic, "Playlists", 0x047857, 0x0e7490, Page::Playlists, matches!(page, Page::Playlists | Page::Playlist(_)), cx))
             .child(div().flex_1())
+            .child(item("nav-settings", Lucide::Settings, "Settings", Page::Settings, *page == Page::Settings, cx))
             .child(item("nav-about", Lucide::Info, "About MuzicStream", Page::About, *page == Page::About, cx))
     }
 
-    fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
-        // Bundled components and their licenses; full texts in THIRD-PARTY.txt (installer, built in CI).
-        // Sources and the helpers they download bring their own THIRD-PARTY.txt.
-        const PARTS: &[(&str, &str, &str)] = &[
-            ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
-            ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
-            ("Lucide", "ISC", "Icons"),
-            ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
-            ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
-            ("SQLite", "Public Domain", "Storage"),
-            ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
-            ("image", "MIT / Apache-2.0", "Cover colors"),
-            ("lofty", "MIT / Apache-2.0", "Reading music tags"),
-            ("souvlaki", "MIT", "Media keys and Now Playing"),
-            ("tray-icon", "MIT / Apache-2.0", "Tray icon"),
-        ];
-        let muted = cx.theme().muted_foreground;
-        let border = cx.theme().border;
+    fn render_settings(&self, cx: &mut Context<Self>) -> AnyElement {
+        let account = self.render_account(cx);
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
         v_flex()
             .gap_4()
             .max_w(px(760.))
-            .child(page_title(t!("About MuzicStream")))
-            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/MuzicStream", env!("CARGO_PKG_VERSION"))))
+            .child(page_title(t!("Settings")))
+            .child(account)
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(section_title(t!("Backend")).pt_4())
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.")))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&self.backend_url)))
+                            .child(Button::new("save-backend").label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_backend(cx)))),
+                    )
+                    .when_some(self.backend_msg.clone(), |el, m| el.child(div().text_sm().text_color(theme.muted_foreground).child(m))),
+            )
             .child(section_title(t!("Language")).pt_4())
             .child(
                 h_flex()
@@ -406,6 +406,32 @@ impl MuzicApp {
                     .child(Button::new("lib-export").ghost().icon(Lucide::Download).label(t!("Export")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.export_library(w, cx))))
                     .child(Button::new("lib-import").ghost().icon(Lucide::Upload).label(t!("Import")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.import_library(w, cx)))),
             )
+            .into_any_element()
+    }
+
+    fn render_about(&self, cx: &mut Context<Self>) -> AnyElement {
+        // Bundled components and their licenses; full texts in THIRD-PARTY.txt (installer, built in CI).
+        // Sources and the helpers they download bring their own THIRD-PARTY.txt.
+        const PARTS: &[(&str, &str, &str)] = &[
+            ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
+            ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
+            ("Lucide", "ISC", "Icons"),
+            ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
+            ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
+            ("SQLite", "Public Domain", "Storage"),
+            ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
+            ("image", "MIT / Apache-2.0", "Cover colors"),
+            ("lofty", "MIT / Apache-2.0", "Reading music tags"),
+            ("souvlaki", "MIT", "Media keys and Now Playing"),
+            ("tray-icon", "MIT / Apache-2.0", "Tray icon"),
+        ];
+        let muted = cx.theme().muted_foreground;
+        let border = cx.theme().border;
+        v_flex()
+            .gap_4()
+            .max_w(px(760.))
+            .child(page_title(t!("About MuzicStream")))
+            .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/MuzicStream", env!("CARGO_PKG_VERSION"))))
             .child(section_title(t!("Open source software used")).pt_4())
             .when_some(third_party_file(), |el, path| {
                 let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
@@ -442,6 +468,7 @@ impl MuzicApp {
             Page::Playlist(id) => self.render_playlist(*id, cx),
             Page::Sources => self.render_sources(cx),
             Page::MySource => self.render_my_source(window, cx),
+            Page::Settings => self.render_settings(cx),
             Page::About => self.render_about(cx),
         }
     }
@@ -1154,20 +1181,6 @@ impl MuzicApp {
                             .child(Button::new("add-src").primary().icon(Lucide::Plus).label(t!("Add")).loading(self.adding).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.add_source(w, cx)))),
                     ),
             )
-            .child(
-                v_flex()
-                    .gap_2()
-                    .child(div().font_semibold().child(t!("Backend")))
-                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.")))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(div().flex_1().child(Input::new(&self.backend_url)))
-                            .child(Button::new("save-backend").label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_backend(cx)))),
-                    )
-                    .when_some(self.backend_msg.clone(), |el, m| el.child(div().text_sm().text_color(theme.muted_foreground).child(m))),
-            )
-            .child(self.render_account(cx))
             .child(v_flex().gap_2().child(div().font_semibold().child(t!("How is the source chosen?"))).child(modes))
             .child(if sources.is_empty() { self.render_empty(t!("No sources yet"), t!("Add a source above or pick one of the suggestions."), cx) } else { list.into_any_element() })
             .when(has_sugg, |el| el.child(v_flex().gap_2().child(div().font_semibold().child(t!("Suggestions"))).child(sugg)))
@@ -1177,7 +1190,7 @@ impl MuzicApp {
     fn render_account(&self, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let text = |s: String| div().text_sm().text_color(muted).child(s);
-        let mut col = v_flex().gap_2().child(div().font_semibold().child(t!("Account")));
+        let mut col = v_flex().gap_2().child(section_title(t!("Account")));
         if let Some(a) = self.core.account() {
             col = col
                 .child(text(t!("Signed in as {}. Your library is synced with this backend.", a.email)))
@@ -1203,9 +1216,11 @@ impl MuzicApp {
                 );
             }
         } else if self.core.backend().url().is_empty() {
-            col = col.child(text(t!("Accounts need a backend (above).").into()));
+            col = col.child(text(t!("Accounts need a backend (below).").into()));
         } else if self.acct_available == Some(false) {
             col = col.child(text(t!("This backend has no accounts.").into()));
+        } else if self.acct_available.is_none() && self.acct_sent.is_none() {
+            col = col.child(text(t!("Log in once the backend is reachable.").into()));
         } else if let Some((email, false)) = &self.acct_sent {
             col = col.child(text(t!("We sent a code to {}.", email))).child(
                 h_flex()
