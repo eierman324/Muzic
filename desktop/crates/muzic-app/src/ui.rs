@@ -1117,6 +1117,19 @@ impl MuzicApp {
                             .child(Button::new("add-src").primary().icon(Lucide::Plus).label(t!("Add")).loading(self.adding).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.add_source(w, cx)))),
                     ),
             )
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(div().font_semibold().child(t!("Backend")))
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.")))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&self.backend_url)))
+                            .child(Button::new("save-backend").label(t!("Save")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_backend(cx)))),
+                    )
+                    .when_some(self.backend_msg.clone(), |el, m| el.child(div().text_sm().text_color(theme.muted_foreground).child(m))),
+            )
             .child(v_flex().gap_2().child(div().font_semibold().child(t!("How is the source chosen?"))).child(modes))
             .child(if sources.is_empty() { self.render_empty(t!("No sources yet"), t!("Add a source above or pick one of the suggestions."), cx) } else { list.into_any_element() })
             .when(has_sugg, |el| el.child(v_flex().gap_2().child(div().font_semibold().child(t!("Suggestions"))).child(sugg)))

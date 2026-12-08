@@ -108,6 +108,9 @@ pub struct MuzicApp {
     pub add_url: Entity<InputState>,
     pub add_pw: Entity<InputState>,
     pub adding: bool,
+    /// Backend address on the Sources page and the result of the last check
+    pub backend_url: Entity<InputState>,
+    pub backend_msg: Option<String>,
 
     pub player: Option<Arc<Player>>,
     pub player_error: Option<String>,
@@ -144,6 +147,7 @@ impl MuzicApp {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search songs, albums, artists")));
         let add_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Source address, e.g. music.example.org")));
         let add_pw = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password (if needed)")).masked(true));
+        let backend_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Backend address (empty = off)")).default_value(core.backend().url()));
         let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
         let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Spotify playlist link or copied songs")));
         let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
@@ -163,6 +167,11 @@ impl MuzicApp {
         subs.push(cx.subscribe_in(&add_url, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.add_source(window, cx);
+            }
+        }));
+        subs.push(cx.subscribe_in(&backend_url, window, |this, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.save_backend(cx);
             }
         }));
         subs.push(cx.subscribe_in(&new_playlist, window, |this, _, ev: &InputEvent, window, cx| {
@@ -296,6 +305,8 @@ impl MuzicApp {
             add_url,
             add_pw,
             adding: false,
+            backend_url,
+            backend_msg: None,
             player,
             player_error,
             pl: PlayerUi { volume: volume_val, ..Default::default() },
@@ -344,6 +355,9 @@ impl MuzicApp {
             if self.back.len() > 50 {
                 self.back.remove(0);
             }
+        }
+        if self.page == Page::Sources && self.backend_msg.is_none() {
+            self.check_backend(cx);
         }
         self.load_page(cx);
         cx.notify();
@@ -747,6 +761,7 @@ impl MuzicApp {
                             window.push_notification(t!("Playback failed: {}", e), cx);
                         }
                         let _ = this.core.store().push_history(&song);
+                        this.prefetch_next(cx);
                     }
                     Err(e) => {
                         this.pl.loading = false;
@@ -980,6 +995,68 @@ impl MuzicApp {
         .detach();
     }
 
+    /// Saves the backend address and checks it (an empty address turns the backend off).
+    pub fn save_backend(&mut self, cx: &mut Context<Self>) {
+        let input = self.backend_url.read(cx).value().trim().to_string();
+        if let Err(e) = self.core.backend().set_url(&input) {
+            self.backend_msg = Some(e.to_string());
+            cx.notify();
+            return;
+        }
+        self.check_backend(cx);
+    }
+
+    pub fn check_backend(&mut self, cx: &mut Context<Self>) {
+        if self.core.backend().url().is_empty() {
+            self.backend_msg = Some(t!("Off – search and song data come from the sources").into());
+            cx.notify();
+            return;
+        }
+        self.backend_msg = Some(t!("Checking …").into());
+        let core = self.core.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let r = run(async move { core.backend().info().await }).await;
+            this.update(cx, |this, cx| {
+                this.backend_msg = Some(match r {
+                    Ok(i) => format!("{} · {}", i.name, t!("online")),
+                    Err(e) => format!("{}: {e}", t!("Not reachable")),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Looks up the next 3 songs of the queue in advance, so the next song starts without waiting.
+    fn prefetch_next(&mut self, cx: &mut Context<Self>) {
+        let Some(i) = self.pl.index else { return };
+        let next: Vec<Song> = self.pl.queue.iter().skip(i + 1).take(3).filter(|s| s.alts.is_empty()).cloned().collect();
+        if next.is_empty() {
+            return;
+        }
+        let core = self.core.clone();
+        cx.spawn(async move |this, cx| {
+            let done = run(async move {
+                let mut songs = next;
+                core.prepare(&mut songs).await;
+                songs
+            })
+            .await;
+            this.update(cx, |this, _| {
+                for s in done {
+                    if let Some(q) = this.pl.queue.iter_mut().find(|q| q.link == s.link && q.alts.is_empty()) {
+                        q.alts = s.alts;
+                        q.isrc = q.isrc.take().or(s.isrc);
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn check_source(&mut self, id: String, cx: &mut Context<Self>) {
         let core = self.core.clone();
         cx.background_spawn(run(async move {
@@ -1005,7 +1082,7 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {

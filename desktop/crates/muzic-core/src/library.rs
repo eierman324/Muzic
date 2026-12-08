@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::backend::{SPOTIFY, SPOTIFY_URL};
 use crate::model::{Alt, Ref, Song, SourceConfig};
 use crate::store::{Store, now};
 use crate::{Error, songid, spotify};
@@ -67,10 +68,9 @@ struct Map<'a> {
 
 impl<'a> Map<'a> {
     fn new(sources: &'a [SourceConfig]) -> Self {
-        Map {
-            by_id: sources.iter().map(|s| (s.id.as_str(), s.url.as_str())).collect(),
-            by_url: sources.iter().map(|s| (s.url.as_str(), s.id.as_str())).collect(),
-        }
+        // Spotify refs come from the backend, not from a source, so they are added here
+        let pairs = || sources.iter().map(|s| (s.id.as_str(), s.url.as_str())).chain([(SPOTIFY, SPOTIFY_URL)]);
+        Map { by_id: pairs().collect(), by_url: pairs().map(|(i, u)| (u, i)).collect() }
     }
 
     /// `to_url`: local → file, else file → local. Unknown sources: the alt is dropped, a ref removed.
@@ -265,6 +265,16 @@ mod tests {
         // A second import adds nothing
         assert_eq!(import(&b, &b_src, &file).unwrap(), ImportStats::default());
         assert!(import(&b, &b_src, "{\"x\":1}").is_err());
+    }
+
+    #[test]
+    fn spotify_refs_survive() {
+        let map = Map::new(&[]);
+        let mut s = song("s1", "1");
+        s.artists[0].r#ref = Some(Ref { kind: RefKind::Artist, src: SPOTIFY.into(), id: "0gxyHStUsqpMadRV0Di1Qt".into() });
+        let out = song_out(&map, &s);
+        assert_eq!(out["artists"][0]["ref"], "artist~https://open.spotify.com/~0gxyHStUsqpMadRV0Di1Qt");
+        assert_eq!(map.song(&map.song(&s, true), false).artists[0].r#ref, s.artists[0].r#ref);
     }
 
     #[test]
