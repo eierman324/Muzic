@@ -66,6 +66,9 @@ function startAllowed(ip: string): boolean {
 accounts.post("/auth/email/start", async (c) => {
   const email = normEmail((await body(c)).email);
   if (!validEmail(email)) return c.json({ error: "invalid email" }, 400);
+  // Without a mail key the code only goes to the log: fine for trying it out locally, not for real users
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(c.req.url).hostname);
+  if (!setting(c, "RESEND_API_KEY") && !local) return c.json({ error: "this backend cannot send mail yet" }, 503);
   const ip = c.req.header("cf-connecting-ip") ?? c.req.header("x-real-ip") ?? "-";
   if (!startAllowed(ip)) return c.json({ error: "too many requests" }, 429);
   const db = c.var.db;
@@ -85,7 +88,12 @@ accounts.post("/auth/email/start", async (c) => {
     fresh ? 1 : 0,
     fresh ? 1 : 0,
   );
-  await sendCode({ key: setting(c, "RESEND_API_KEY"), from: setting(c, "MAIL_FROM"), name: backendName(c) }, email, code);
+  try {
+    await sendCode({ key: setting(c, "RESEND_API_KEY"), from: setting(c, "MAIL_FROM"), name: backendName(c) }, email, code);
+  } catch (e) {
+    console.error(`Login mail failed: ${e}`);
+    return c.json({ error: "the mail could not be sent" }, 502);
+  }
   return c.json({ ok: true });
 });
 

@@ -173,3 +173,13 @@ test("activity clears a pending notice", async () => {
 });
 
 const DAY_MS = 24 * 3600_000;
+
+test("no mail key: refused outside localhost, so nobody waits for a mail that never comes", async () => {
+  const r = await app.request("https://hub.example.org/v1/auth/email/start", { method: "POST", headers: { "content-type": "application/json", "x-real-ip": "10.9.9.9" }, body: JSON.stringify({ email: "a@example.org" }) }, { db: env.db });
+  expect(r.status).toBe(503);
+});
+
+test("Resend refuses: the client gets an error instead of ok", async () => {
+  globalThis.fetch = (async () => new Response("domain not verified", { status: 403 })) as any;
+  expect((await call("POST", "/v1/auth/email/start", { email: "a@example.org" })).status).toBe(502);
+});
