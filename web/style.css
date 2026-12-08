@@ -286,6 +286,9 @@ header{position:relative;z-index:20}
 .libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cover-w),1fr));gap:22.5px var(--row-gap)}
 .libgrid .card{width:auto}
 .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:11.25px}
+.libfile{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:28px;color:var(--muted);font-size:.9em}
+.libfile span{flex:1 1 260px}
+.libfile .cta{margin-top:0}
 .btnrow .cta{margin-top:0}
 
 /* ================= States ================= */

@@ -20,12 +20,15 @@ use serde_json::Value;
 
 use crate::Error;
 use crate::model::{Link, Song};
+use crate::songid;
 
 /// Most songs the embed page shows.
 pub const EMBED_LIMIT: usize = 100;
 
-/// Source part of the keys of imported songs (`spotify~<trackId>`).
-pub const KEY_PREFIX: &str = "spotify";
+/// Link of a Spotify track; imported songs get their ID from it.
+pub fn track_link(id: &str) -> String {
+    format!("https://open.spotify.com/track/{id}")
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Imported {
@@ -114,8 +117,10 @@ fn text(v: &Value) -> Option<String> {
 pub fn parse_track(html: &str) -> Option<Song> {
     let e = entity(html)?;
     let id = e["uri"].as_str()?.strip_prefix("spotify:track:")?.to_string();
+    let link = track_link(&id);
     Some(Song {
-        key: format!("{KEY_PREFIX}~{id}"),
+        key: songid::id_of(&link),
+        link,
         title: text(&e["name"]).or_else(|| text(&e["title"]))?,
         artists: e["artists"].as_array().into_iter().flatten().filter_map(|a| Some(Link { name: text(&a["name"])?, r#ref: None })).collect(),
         album: None,
@@ -138,8 +143,10 @@ pub fn parse_embed(html: &str, id: &str) -> Result<Imported, Error> {
         .filter(|t| t["entityType"].as_str().is_none_or(|k| k == "track"))
         .filter_map(|t| {
             let track_id = t["uri"].as_str()?.strip_prefix("spotify:track:")?.to_string();
+            let link = track_link(&track_id);
             Some(Song {
-                key: format!("{KEY_PREFIX}~{track_id}"),
+                key: songid::id_of(&link),
+                link,
                 title: text(&t["title"])?,
                 // “Artist A,\u{a0}Artist B”
                 artists: t["subtitle"]
@@ -207,7 +214,7 @@ mod tests {
         assert_eq!((p.name.as_str(), p.thumb.as_deref(), p.maybe_truncated), ("Mix", Some("https://i.scdn.co/image/x"), false));
         assert_eq!(p.songs.len(), 1);
         let s = &p.songs[0];
-        assert_eq!((s.key.as_str(), s.subtitle(), s.dur, s.explicit), ("spotify~aaa", "Justice, Tame Impala".to_string(), Some(224.877), true));
+        assert_eq!((s.link.as_str(), s.subtitle(), s.dur, s.explicit), ("https://open.spotify.com/track/aaa", "Justice, Tame Impala".to_string(), Some(224.877), true));
         assert!(parse_embed("<html></html>", "ID").is_err());
     }
 
@@ -220,6 +227,7 @@ mod tests {
         let html = r#"<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":{
             "uri":"spotify:track:aaa","name":"Beauty And A Beat","artists":[{"name":"Justin Bieber"},{"name":"Nicki Minaj"}],"duration":227986}}}}}}</script>"#;
         let s = parse_track(html).unwrap();
-        assert_eq!((s.key.as_str(), s.title.as_str(), s.subtitle(), s.dur), ("spotify~aaa", "Beauty And A Beat", "Justin Bieber, Nicki Minaj".to_string(), Some(227.986)));
+        assert_eq!(s.key, songid::id_of(&s.link));
+        assert_eq!((s.link.as_str(), s.title.as_str(), s.subtitle(), s.dur), ("https://open.spotify.com/track/aaa", "Beauty And A Beat", "Justin Bieber, Nicki Minaj".to_string(), Some(227.986)));
     }
 }

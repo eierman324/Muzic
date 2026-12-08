@@ -1,0 +1,55 @@
+// node web/library.test.mjs
+import assert from "node:assert/strict";
+import { exportLibrary, importLibrary, upgrade } from "./library.js";
+import { songLink, idOf } from "./songid.js";
+
+const song = (srcId, url, id) => {
+  const link = songLink(url, id);
+  return {
+    type: "song",
+    key: idOf(link),
+    link,
+    title: `Song ${id}`,
+    artists: [{ name: "A", ref: `artist~${srcId}~a~1` }],
+    subtitle: "A",
+    dur: 100,
+    alts: [{ src: srcId, id }],
+  };
+};
+
+// Same source, different local numbers on the two devices
+const aSrc = [{ id: "s1", url: "https://x.org/" }, { id: "s2", url: "https://gone.org/" }];
+const bSrc = [{ id: "q9", url: "https://x.org/" }];
+const a = {
+  songs: [song("s1", "https://x.org/", "1"), song("s2", "https://gone.org/", "3")],
+  saved: [{ type: "album", ref: "album~s1~al1", title: "Album", subtitle: "A", thumb: "c" }],
+  history: [{ item: song("s1", "https://x.org/", "2"), at: 50_000 }],
+};
+const file = exportLibrary(a, aSrc, 100_000);
+assert.ok(file.includes('"artist~https://x.org/~a~1"'), file);
+
+const b = { songs: [], saved: [], history: [{ item: song("q9", "https://x.org/", "9"), at: 80_000 }] };
+const stats = importLibrary(file, b, bSrc, { fmtDur: (d) => (d ? "1:40" : undefined) });
+assert.deepEqual(stats, { favorites: 2, saved: 1, history: 1, playlists: 0 });
+assert.equal(b.songs[0].alts[0].src, "q9");
+assert.equal(b.songs[0].artists[0].ref, "artist~q9~a~1");
+assert.equal(b.songs[0].duration, "1:40");
+// The source of the second song is unknown on device B: no location, still a favorite
+assert.equal(b.songs[1].alts.length, 0);
+assert.deepEqual(b.saved[0], { type: "album", ref: "album~q9~al1", title: "Album", subtitle: "A", label: "album", thumb: "c", src: "q9" });
+// Newest first
+assert.deepEqual(b.history.map((h) => h.at), [80_000, 50_000]);
+
+// A second import adds nothing
+assert.deepEqual(importLibrary(file, b, bSrc), { favorites: 0, saved: 0, history: 0, playlists: 0 });
+assert.throws(() => importLibrary('{"x":1}', b, bSrc));
+assert.throws(() => importLibrary("not json", b, bSrc));
+
+// Old keys
+const old = { key: "s1~7", title: "T", alts: [{ src: "s1", id: "7" }] };
+assert.equal(upgrade(old, aSrc).link, "https://x.org/track/7");
+assert.equal(upgrade(old, aSrc).key, idOf("https://x.org/track/7"));
+assert.equal(upgrade({ ...old, key: "s5~7" }, aSrc).key, "s5~7");
+const fresh = song("s1", "https://x.org/", "1");
+assert.equal(upgrade(fresh, aSrc), fresh);
+console.log("library: ok");

@@ -165,6 +165,11 @@ const DE: &[(&str, &str)] = &[
     ("After this the queue is empty.", "Danach ist die Warteschlange leer."),
     // Notifications
     ("Saving failed: {}", "Speichern fehlgeschlagen: {}"),
+    ("Favorites, playlists and history as a file, e.g. to move them to another device or to the web player.", "Favoriten, Playlists und Verlauf als Datei, zum Beispiel für ein anderes Gerät oder den Web-Player."),
+    ("Export", "Exportieren"),
+    ("Library saved to {}", "Bibliothek gespeichert unter {}"),
+    ("Imported: {} favorites, {} playlists, {} playlist songs, {} plays", "Importiert: {} Favoriten, {} Playlists, {} Playlist-Songs, {} Wiedergaben"),
+    ("Import failed: {}", "Import fehlgeschlagen: {}"),
     ("No player available", "Kein Player verfügbar"),
     ("Playback failed: {}", "Wiedergabe fehlgeschlagen: {}"),
     ("{}: {} – trying next source", "{}: {} – versuche nächste Quelle"),

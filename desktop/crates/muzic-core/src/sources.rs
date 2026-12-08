@@ -190,6 +190,10 @@ impl Muzic {
         if moved && let Err(e) = store.set(KEY_SOURCES, &sources) {
             eprintln!("Saving sources failed: {e}");
         }
+        // Songs saved before the song format get their song ID (docs/SONG-FORMAT.md)
+        if let Err(e) = store.migrate_keys(|s| crate::library::upgrade(s, &sources)) {
+            eprintln!("Updating saved songs failed: {e}");
+        }
         let mode: Mode = store.get(KEY_MODE).unwrap_or_default();
         let (changed, _) = watch::channel(0);
         Muzic {
@@ -836,6 +840,7 @@ mod tests {
     fn song(src: &str, id: &str, title: &str, artist: &str, dur: f64, isrc: Option<&str>) -> Song {
         Song {
             key: format!("{src}~{id}"),
+            link: String::new(),
             title: title.into(),
             artists: vec![Link { name: artist.into(), r#ref: None }],
             album: None,

@@ -5,6 +5,7 @@
 
 import * as S from "./sources.js";
 import { sameTrack } from "./match.js";
+import { exportLibrary, importLibrary, upgrade } from "./library.js";
 import { t as tr, lang, translateDom } from "./i18n.js";
 
 const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
@@ -32,21 +33,25 @@ const store = {
 
 // Old entries (from before the source system) have no "alts" → drop them
 const valid = (t) => t && Array.isArray(t.alts);
+// Songs saved before the song format (key `sourceId~trackId`) get their song ID (docs/SONG-FORMAT.md)
+const up = (t) => upgrade(t, S.all());
 const lib = {
-  songs: store.get("favSongs", []).filter(valid),
+  songs: store.get("favSongs", []).filter(valid).map(up),
   saved: store.get("saved", []).filter((s) => s?.ref),
-  history: store.get("history", []).filter((h) => valid(h?.item)),
+  history: store.get("history", []).filter((h) => valid(h?.item)).map((h) => ({ ...h, item: up(h.item) })),
 };
 const saveLib = () => {
   store.set("favSongs", lib.songs);
   store.set("saved", lib.saved);
   store.set("history", lib.history);
 };
+saveLib();
 
 // Store only the fields the UI needs
 const slim = (i) => ({
   type: i.type,
   key: i.key,
+  link: i.link,
   ref: i.ref,
   title: i.title,
   subtitle: i.subtitle,
@@ -544,7 +549,8 @@ function pageLibrary(tab = "songs") {
       ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
       : `<section class="panel flat"><div class="empty"><b>${tr("Nothing saved yet")}</b>${tr("Album, playlist and artist pages have a “Save” button.")}</div></section>`;
   } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">${tr("Clear history")}</button></div>` : "");
-  view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/library/${k}">${esc(t)}</button>`).join("")}</div>${body}</section>`;
+  const file = `<div class="libfile"><span>${tr("Favorites, saved pages and history as a file, e.g. for another browser or the desktop app.")}</span><button class="cta ghost" data-act="libexport">${icon("dl")}${tr("Export")}</button><button class="cta ghost" data-act="libimport">${icon("up")}${tr("Import")}</button></div>`;
+  view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/library/${k}">${esc(t)}</button>`).join("")}</div>${body}${file}</section>`;
   markAvailability();
 }
 
@@ -892,6 +898,34 @@ document.addEventListener("click", (e) => {
       }
       case "retry":
         return route();
+      case "libexport": {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([exportLibrary(lib, S.all())], { type: "application/json" }));
+        a.download = "muzicstream-library.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        return;
+      }
+      case "libimport": {
+        const input = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+        input.onchange = async () => {
+          const f = input.files?.[0];
+          if (!f) return;
+          try {
+            const labels = { album: "Album", playlist: "Playlist", artist: tr("Artist") };
+            const s = importLibrary(await f.text(), lib, S.all(), { fmtDur: S.fmtDur, label: (k) => labels[k] || k });
+            saveLib();
+            let msg = tr("Imported: {f} favorites, {s} saved pages, {h} plays", { f: s.favorites, s: s.saved, h: s.history });
+            if (s.playlists) msg += " " + tr("({n} playlists skipped: the web player has no playlists yet)", { n: s.playlists });
+            toast(msg);
+            route();
+          } catch {
+            toast(tr("This is not a MuzicStream library file"));
+          }
+        };
+        input.click();
+        return;
+      }
       case "clearhistory":
         if (confirm(tr("Really clear history?"))) {
           lib.history = [];
@@ -1731,7 +1765,7 @@ syncModes();
 syncSourcePill();
 const savedQ = store.get("queue", null);
 if (savedQ?.queue?.length && savedQ.queue.every(valid)) {
-  P.queue = savedQ.queue;
+  P.queue = savedQ.queue.map(up);
   P.index = Math.min(Math.max(savedQ.index, 0), P.queue.length - 1);
   P.restoreAt = savedQ.time || 0;
   renderNow();

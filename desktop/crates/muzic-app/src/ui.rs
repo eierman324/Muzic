@@ -397,6 +397,14 @@ impl MuzicApp {
                         .child(Button::new("update-get").primary().icon(Lucide::Download).label(t!("Download")).on_click(move |_, _, cx| cx.open_url(&url))),
                 )
             })
+            .child(section_title(t!("Library")).pt_4())
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(div().flex_1().text_color(muted).child(t!("Favorites, playlists and history as a file, e.g. to move them to another device or to the web player.")))
+                    .child(Button::new("lib-export").ghost().icon(Lucide::Download).label(t!("Export")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.export_library(w, cx))))
+                    .child(Button::new("lib-import").ghost().icon(Lucide::Upload).label(t!("Import")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.import_library(w, cx)))),
+            )
             .child(section_title(t!("Open source software used")).pt_4())
             .when_some(third_party_file(), |el, path| {
                 let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").trim_start_matches('/'));

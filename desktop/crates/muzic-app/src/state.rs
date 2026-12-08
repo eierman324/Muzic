@@ -467,6 +467,52 @@ impl MuzicApp {
         }
     }
 
+    // ---------- Library file (docs/SONG-FORMAT.md) ----------
+
+    pub fn export_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_new_path(&std::env::home_dir().unwrap_or_default(), Some("muzicstream-library.json"));
+        let core = self.core.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = rx.await else { return };
+            let res = muzic_core::library::export(core.store(), &core.all())
+                .and_then(|json| std::fs::write(&path, json).map_err(|e| muzic_core::Error::Store(e.to_string())));
+            this.update_in(cx, |_, window, cx| {
+                let msg = match res {
+                    Ok(()) => t!("Library saved to {}", path.display()),
+                    Err(e) => t!("Saving failed: {}", e),
+                };
+                window.push_notification(msg, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn import_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("Import").into()) });
+        let core = self.core.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let res = std::fs::read_to_string(&path)
+                .map_err(|e| muzic_core::Error::Store(e.to_string()))
+                .and_then(|json| muzic_core::library::import(core.store(), &core.all(), &json));
+            this.update_in(cx, |this, window, cx| {
+                let msg = match res {
+                    Ok(s) => {
+                        this.reload_library();
+                        t!("Imported: {} favorites, {} playlists, {} playlist songs, {} plays", s.favorites, s.playlists, s.songs, s.history)
+                    }
+                    Err(e) => t!("Import failed: {}", e),
+                };
+                window.push_notification(msg, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     // ---------- Playlists ----------
 
     pub fn create_playlist(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -57,6 +57,35 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+fn migrate(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(SCHEMA)?;
+    let has_uid = conn.prepare("SELECT 1 FROM pragma_table_info('playlists') WHERE name = 'uid'")?.exists([])?;
+    if !has_uid {
+        conn.execute_batch("ALTER TABLE playlists ADD COLUMN uid TEXT")?;
+    }
+    let missing: Vec<i64> =
+        conn.prepare("SELECT id FROM playlists WHERE uid IS NULL")?.query_map([], |r| r.get(0))?.filter_map(|r| r.ok()).collect();
+    for id in missing {
+        conn.execute("UPDATE playlists SET uid = ?1 WHERE id = ?2", params![new_uid(), id])?;
+    }
+    Ok(())
+}
+
+/// Random UUID (version 4) for playlists.
+pub fn new_uid() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    // RandomState is seeded randomly per instance; two hashes give 128 bits
+    let part = || {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.finish()
+    };
+    let (a, b) = (part(), part());
+    let a = (a & !0xf000) | 0x4000;
+    let b = (b & !(0b11 << 62)) | (0b10 << 62);
+    format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", a >> 32, (a >> 16) & 0xffff, a & 0xffff, b >> 48, b & 0xffff_ffff_ffff)
+}
+
 impl Store {
     /// The app's data folder, e.g. `%APPDATA%\eierman\Muzic\data` on Windows.
     /// `MUZIC_DATA` sets a different folder (e.g. for testing).
@@ -72,13 +101,13 @@ impl Store {
             std::fs::create_dir_all(dir).map_err(|e| Error::Store(e.to_string()))?;
         }
         let conn = Connection::open(path)?;
-        conn.execute_batch(SCHEMA)?;
+        migrate(&conn)?;
         Ok(Store { conn: Mutex::new(conn) })
     }
 
     pub fn open_in_memory() -> Result<Store, Error> {
         let conn = Connection::open_in_memory()?;
-        conn.execute_batch(SCHEMA)?;
+        migrate(&conn)?;
         Ok(Store { conn: Mutex::new(conn) })
     }
 
@@ -110,11 +139,15 @@ impl Store {
     // ---------- Favorites ----------
 
     pub fn add_favorite(&self, song: &Song) -> Result<(), Error> {
+        self.add_favorite_at(song, now())
+    }
+
+    pub fn add_favorite_at(&self, song: &Song, at: i64) -> Result<(), Error> {
         let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
         self.conn().execute(
             "INSERT INTO favorites(key, song, added_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(key) DO UPDATE SET song = excluded.song",
-            params![song.key, json, now()],
+            params![song.key, json, at],
         )?;
         Ok(())
     }
@@ -135,20 +168,30 @@ impl Store {
 
     /// Newest first.
     pub fn favorites(&self) -> Result<Vec<Song>, Error> {
+        Ok(self.favorites_at()?.into_iter().map(|(s, _)| s).collect())
+    }
+
+    /// Newest first, with the time each was added.
+    pub fn favorites_at(&self) -> Result<Vec<(Song, i64)>, Error> {
         let conn = self.conn();
-        let mut st = conn.prepare("SELECT song FROM favorites ORDER BY added_at DESC, rowid DESC")?;
-        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
-        Ok(rows.filter_map(|r| r.ok()).filter_map(|s| serde_json::from_str(&s).ok()).collect())
+        let mut st = conn.prepare("SELECT song, added_at FROM favorites ORDER BY added_at DESC, rowid DESC")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|(s, t)| serde_json::from_str(&s).ok().map(|song| (song, t))).collect())
     }
 
     // ---------- History ----------
 
     pub fn push_history(&self, song: &Song) -> Result<(), Error> {
+        self.push_history_at(song, now())
+    }
+
+    /// Adds a play at time `at` (import). `history` sorts by this time.
+    pub fn push_history_at(&self, song: &Song, at: i64) -> Result<(), Error> {
         let json = serde_json::to_string(song).map_err(|e| Error::Store(e.to_string()))?;
         let conn = self.conn();
-        conn.execute("INSERT INTO history(key, song, played_at) VALUES (?1, ?2, ?3)", params![song.key, json, now()])?;
+        conn.execute("INSERT INTO history(key, song, played_at) VALUES (?1, ?2, ?3)", params![song.key, json, at])?;
         conn.execute(
-            "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT ?1)",
+            "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT ?1)",
             [HISTORY_MAX],
         )?;
         Ok(())
@@ -159,8 +202,8 @@ impl Store {
         let conn = self.conn();
         let mut st = conn.prepare(
             "SELECT h.song, h.played_at FROM history h
-             JOIN (SELECT key, MAX(id) AS id FROM history GROUP BY key) last ON last.id = h.id
-             ORDER BY h.id DESC LIMIT ?1",
+             WHERE h.id = (SELECT id FROM history l WHERE l.key = h.key ORDER BY played_at DESC, id DESC LIMIT 1)
+             ORDER BY h.played_at DESC, h.id DESC LIMIT ?1",
         )?;
         let rows = st.query_map([limit as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         Ok(rows
@@ -178,23 +221,39 @@ impl Store {
 
     /// `origin`: link of the imported playlist, if any.
     pub fn create_playlist(&self, name: &str, origin: Option<&str>, thumb: Option<&str>) -> Result<i64, Error> {
+        self.create_playlist_with(&new_uid(), name, origin, thumb, now())
+    }
+
+    pub fn create_playlist_with(&self, uid: &str, name: &str, origin: Option<&str>, thumb: Option<&str>, created_at: i64) -> Result<i64, Error> {
         let conn = self.conn();
         conn.execute(
-            "INSERT INTO playlists(name, origin, thumb, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![name, origin, thumb, now()],
+            "INSERT INTO playlists(uid, name, origin, thumb, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![uid, name, origin, thumb, created_at],
         )?;
         Ok(conn.last_insert_rowid())
+    }
+
+    pub fn playlist_by_uid(&self, uid: &str) -> Option<i64> {
+        self.conn().query_row("SELECT id FROM playlists WHERE uid = ?1", [uid], |r| r.get(0)).optional().ok().flatten()
     }
 
     /// Newest first.
     pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
         let conn = self.conn();
         let mut st = conn.prepare(
-            "SELECT p.id, p.name, p.origin, p.thumb, (SELECT COUNT(*) FROM playlist_songs s WHERE s.playlist = p.id)
+            "SELECT p.id, p.name, p.origin, p.thumb, (SELECT COUNT(*) FROM playlist_songs s WHERE s.playlist = p.id), p.uid, p.created_at
              FROM playlists p ORDER BY p.created_at DESC, p.id DESC",
         )?;
         let rows = st.query_map([], |r| {
-            Ok(Playlist { id: r.get(0)?, name: r.get(1)?, origin: r.get(2)?, thumb: r.get(3)?, count: r.get::<_, i64>(4)? as usize })
+            Ok(Playlist {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                origin: r.get(2)?,
+                thumb: r.get(3)?,
+                count: r.get::<_, i64>(4)? as usize,
+                uid: r.get(5)?,
+                created_at: r.get(6)?,
+            })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
@@ -241,6 +300,33 @@ impl Store {
         Ok(())
     }
 
+    /// Gives songs stored with an old key (`sourceId~trackId`) their song ID. `new` returns the
+    /// updated song, or `None` to leave it as it is. Where the new ID already exists in the same
+    /// list, the old entry is dropped. Returns how many entries were changed.
+    pub fn migrate_keys(&self, new: impl Fn(&Song) -> Option<Song>) -> Result<usize, Error> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut changed = 0;
+        for (table, row_id) in [("favorites", "rowid"), ("history", "id"), ("playlist_songs", "rowid")] {
+            let rows: Vec<(i64, String)> = tx
+                .prepare(&format!("SELECT {row_id}, song FROM {table} WHERE key LIKE '%~%'"))?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .filter_map(|r| r.ok())
+                .collect();
+            for (rid, json) in rows {
+                let Some(song) = serde_json::from_str::<Song>(&json).ok().and_then(|s| new(&s)) else { continue };
+                let json = serde_json::to_string(&song).map_err(|e| Error::Store(e.to_string()))?;
+                let n = tx.execute(&format!("UPDATE OR IGNORE {table} SET key = ?1, song = ?2 WHERE {row_id} = ?3"), params![song.key, json, rid])?;
+                if n == 0 {
+                    tx.execute(&format!("DELETE FROM {table} WHERE {row_id} = ?1"), [rid])?;
+                }
+                changed += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
     pub fn delete_playlist(&self, id: i64) -> Result<(), Error> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -259,6 +345,7 @@ mod tests {
     fn song(key: &str) -> Song {
         Song {
             key: key.into(),
+            link: String::new(),
             title: format!("Title {key}"),
             artists: vec![Link { name: "X".into(), r#ref: None }],
             album: None,

@@ -185,6 +185,13 @@ const DE = {
   "Nothing saved yet": "Noch nichts gespeichert",
   "Album, playlist and artist pages have a “Save” button.": "Auf Album-, Playlist- und Künstlerseiten gibt es den Button „Speichern“.",
   "Clear history": "Verlauf löschen",
+  "Favorites, saved pages and history as a file, e.g. for another browser or the desktop app.":
+    "Favoriten, gespeicherte Seiten und Verlauf als Datei, zum Beispiel für einen anderen Browser oder die Desktop-App.",
+  Export: "Exportieren",
+  Import: "Importieren",
+  "Imported: {f} favorites, {s} saved pages, {h} plays": "Importiert: {f} Favoriten, {s} gespeicherte Seiten, {h} Wiedergaben",
+  "({n} playlists skipped: the web player has no playlists yet)": "({n} Playlists übersprungen: Der Web-Player hat noch keine Playlists)",
+  "This is not a MuzicStream library file": "Das ist keine MuzicStream-Bibliotheksdatei",
   "Really clear history?": "Verlauf wirklich löschen?",
 
   // Sources page

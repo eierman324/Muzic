@@ -5,6 +5,7 @@
 // with several "alts" = matches in sources).
 
 import { sameTrack, bucketKey } from "./match.js";
+import { songLink, idOf } from "./songid.js";
 import { t as tr } from "./i18n.js";
 
 // ---------- Storage ----------
@@ -222,7 +223,7 @@ export async function check(src) {
 }
 
 // ---------- Conversion source → UI ----------
-const fmtDur = (s) => {
+export const fmtDur = (s) => {
   if (s == null || !isFinite(s)) return undefined;
   s = Math.round(s);
   const h = Math.floor(s / 3600);
@@ -239,9 +240,11 @@ const names = (artists) => (artists || []).map((a) => a.name).filter(Boolean);
 
 export function inTrack(src, t) {
   if (!t?.id || !t.title) return null;
+  const link = songLink(src.url, String(t.id), t.origin, t.ytId);
   return {
     type: "song",
-    key: `${src.id}~${t.id}`,
+    key: idOf(link),
+    link,
     title: t.title,
     artists: (t.artists || []).map((a) => ({ name: a.name, ref: a.id ? ref("artist", src, a.id) : undefined })),
     album: t.album ? { name: t.album.title, ref: t.album.id ? ref("album", src, t.album.id) : undefined } : undefined,
