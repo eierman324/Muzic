@@ -1,0 +1,72 @@
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", "web/songid.js", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["backend/**", "web/songid.js", ".github/workflows/backend.yml"]
+  # MuzicStream Hub (hub.muzic.stream) is deployed by hand for now: Actions > Backend > Run workflow
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy MuzicStream Hub to hub.muzic.stream"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun test
+
+  # ghcr.io/<owner>/muzic-backend, for self-hosting with Docker
+  image:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/muzic-backend:latest
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    concurrency:
+      group: backend-deploy
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          packageManager: bun
+          command: deploy --env muzicstream

@@ -1,0 +1,33 @@
+{
+  "name": "muzic-backend",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/server.ts",
+    "dev:cf": "wrangler dev",
+    "test": "bun test",
+    "check": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "@types/bun": "^1",
+    "typescript": "^5",
+    "wrangler": "^4"
+  },
+  "cloudflare": {
+    "bindings": {
+      "BACKEND_NAME": {
+        "description": "Optional: name of your backend, shown in MuzicStream."
+      },
+      "BACKEND_CONTACT": {
+        "description": "Optional: link to your imprint or contact page, shown in MuzicStream. Leave empty if you have none."
+      }
+    }
+  }
+}

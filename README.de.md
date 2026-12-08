@@ -21,6 +21,7 @@ Zum Start schlägt MuzicStream drei eigene, öffentliche Quellen vor ([`commons`
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.de.md) | **Der Standard:** wie eine Quelle aussehen muss |
 | [`sources/`](sources/) | Fertige Quellen zum Selbsthosten und Anleitung zum Erstellen eigener Quellen. Jede Quelle ist eine einzige Rust-Datei, alle gleich aufgebaut. |
 | [`desktop/`](desktop/) | Die Desktop-App (Rust), startet die Quellen aus `sources/` auch mit einem Klick |
+| [`backend/`](backend/README.de.md) | Das Backend (TypeScript): Songsuche und Metadaten von Spotify, später Konten und Sync. API: [`docs/BACKEND-API.de.md`](docs/BACKEND-API.de.md). Die Player nutzen es noch nicht. |
 
 ## Eigene Quelle mit einem Klick
 

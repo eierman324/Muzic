@@ -1,0 +1,103 @@
+// bun test – fixtures are real embed pages (trimmed to 3 songs) and Deezer answers.
+import { afterEach, expect, mock, test } from "bun:test";
+import { idOf as webIdOf } from "../../web/songid.js";
+import { pick } from "../src/deezer";
+import { app } from "../src/index";
+import { idOf, parseSpotify } from "../src/song";
+import { NotFound, parseEmbed } from "../src/spotify";
+import { generateTotp } from "../src/vendor/idhs";
+
+const page = (kind: string) => `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(require(`./fixtures/embed-${kind}.json`))}</script>`;
+const realFetch = globalThis.fetch;
+afterEach(() => (globalThis.fetch = realFetch));
+
+test("song ID is the same as in the players", () => {
+  const link = "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC";
+  expect(idOf(link)).toBe("b3Blbi5zcG90aWZ5LmNvbS90cmFjay80dUxVNmhNQ2pNSTc1TTFBMnRLVVFD");
+  for (const l of [link, "https://a.b/c", "https://a.b/cd", "https://x.org/track/%C3%A4"]) expect(idOf(l)).toBe(webIdOf(l));
+});
+
+test("only Spotify links are accepted", () => {
+  expect(parseSpotify("https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=x")).toEqual({ kind: "track", id: "4uLU6hMCjMI75M1A2tKUQC" });
+  expect(parseSpotify("spotify:album:6eUW0wxWtzkFdaEFsTJto6")).toEqual({ kind: "album", id: "6eUW0wxWtzkFdaEFsTJto6" });
+  for (const bad of ["https://evil.org/track/4uLU6hMCjMI75M1A2tKUQC", "https://open.spotify.com/track/../x", "https://open.spotify.com/episode/4uLU6hMCjMI75M1A2tKUQC"])
+    expect(parseSpotify(bad)).toBeNull();
+});
+
+test("embed pages", () => {
+  const t = parseEmbed("track", "4uLU6hMCjMI75M1A2tKUQC", page("track"));
+  expect(t).toMatchObject({
+    type: "song",
+    year: 1987,
+    song: {
+      id: "b3Blbi5zcG90aWZ5LmNvbS90cmFjay80dUxVNmhNQ2pNSTc1TTFBMnRLVVFD",
+      title: "Never Gonna Give You Up",
+      artists: [{ name: "Rick Astley", link: "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt" }],
+      dur: 214,
+      explicit: false,
+    },
+  });
+  expect(t.type === "song" && t.song.thumb).toContain("ab67616d0000b273"); // the 640 px cover
+
+  const a = parseEmbed("album", "6eUW0wxWtzkFdaEFsTJto6", page("album"));
+  if (a.type !== "album") throw a;
+  expect(a.title).toBe("Whenever You Need Somebody");
+  expect(a.songs[0]).toMatchObject({ link: "https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8", artists: [{ name: "Rick Astley" }], dur: 214, album: { name: a.title } });
+  expect(a.songs[0].thumb).toBe(a.thumb!);
+
+  const ar = parseEmbed("artist", "0gxyHStUsqpMadRV0Di1Qt", page("artist"));
+  expect(ar.type === "artist" && ar.songs.length).toBe(3);
+  const p = parseEmbed("playlist", "37i9dQZF1DXcBWIGoYBM5M", page("playlist"));
+  expect(p).toMatchObject({ type: "playlist", title: "Today’s Top Hits", owner: "Spotify", truncated: false });
+
+  expect(() => parseEmbed("album", "4uLU6hMCjMI75M1A2tKUQC", page("track"))).toThrow(NotFound);
+  expect(() => parseEmbed("track", "x", "<html></html>")).toThrow("without data");
+});
+
+test("Deezer hit: same title, closest duration", () => {
+  const h = (id: number, title: string, duration: number, artist = "Rick Astley") => ({ id, title, duration, artist: { name: artist } });
+  const hits = [h(1, "Never Gonna Give You Up", 211), h(2, "Never Gonna Give You Up (Cake Mix)", 347), h(3, "Never Gonna Give You Up", 213), h(4, "Never Gonna Give You Up", 213, "Someone")];
+  expect(pick(hits, "Never Gonna Give You Up", "Rick Astley", 214)?.id).toBe(3);
+  expect(pick(hits, "Never Gonna Give You Up", "Rick Astley")?.id).toBe(1);
+  expect(pick(hits, "Never Gonna Give You Up", "Rick Astley", 300)).toBeUndefined();
+  expect(pick([h(5, "Café del Mar - Remastered", 200)], "Cafe Del Mar (Remastered)", "rick astley", 201)?.id).toBe(5);
+});
+
+test("TOTP", async () => {
+  // Same code within one 30 s window, a new one after it
+  expect(await generateTotp(1_700_000_010, "abc")).toMatch(/^\d{6}$/);
+  expect(await generateTotp(1_700_000_010, "abc")).toBe(await generateTotp(1_700_000_039, "abc"));
+  expect(await generateTotp(1_700_000_010, "abc")).not.toBe(await generateTotp(1_700_000_040, "abc"));
+});
+
+test("API: manifest, input checks, resolve", async () => {
+  expect(await (await app.request("/")).json()).toMatchObject({ muzicBackend: 1, features: ["search", "meta", "resolve"] });
+  expect((await app.request("/v1/search")).status).toBe(400);
+  expect((await app.request("/v1/meta?link=https://evil.org/")).status).toBe(400);
+  expect((await app.request("/v1/resolve?link=https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6")).status).toBe(400);
+
+  const seen: string[] = [];
+  globalThis.fetch = mock(async (url: string | URL | Request) => {
+    const u = String(url);
+    seen.push(u);
+    if (u.startsWith("https://open.spotify.com/embed/track/")) return new Response(page("track"));
+    if (u.startsWith("https://api.deezer.com/search"))
+      return Response.json({ data: [{ id: 3786023472, title: "Never Gonna Give You Up", duration: 213, artist: { name: "Rick Astley" }, album: { title: "Whenever You Need Somebody" } }] });
+    if (u === "https://api.deezer.com/track/3786023472") return Response.json({ isrc: "GBARL9300135", release_date: "1987-11-12" });
+    return new Response("", { status: 500 });
+  }) as unknown as typeof fetch;
+
+  const r = await app.request("/v1/resolve?link=https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC");
+  expect(r.status).toBe(200);
+  expect(await r.json()).toEqual({
+    id: "b3Blbi5zcG90aWZ5LmNvbS90cmFjay80dUxVNmhNQ2pNSTc1TTFBMnRLVVFD",
+    link: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
+    isrc: "GBARL9300135",
+    deezer: "https://www.deezer.com/track/3786023472",
+  });
+  // The second call comes from the cache
+  await app.request("/v1/resolve?link=spotify:track:4uLU6hMCjMI75M1A2tKUQC");
+  expect(seen.length).toBe(3);
+
+  expect((await app.request("/v1/meta?link=https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6")).status).toBe(502);
+});
