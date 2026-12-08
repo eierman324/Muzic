@@ -82,7 +82,7 @@ function songIn(s, m, fmtDur) {
   };
 }
 
-/** The library as file text. `lib` = { songs, saved, history } of app.js. */
+/** The library as file text. `lib` = { songs, saved, playlists, history } of app.js. */
 export function exportLibrary(lib, sources, now = Date.now()) {
   const m = maps(sources);
   const at = sec(now);
@@ -95,6 +95,14 @@ export function exportLibrary(lib, sources, now = Date.now()) {
       const ref = refOut(s.ref, m.urlOf);
       return ref ? [{ ref, title: s.title, subtitle: s.subtitle, thumb: s.thumb, at }] : [];
     }),
+    playlists: (lib.playlists || []).map((p) => ({
+      uid: p.uid,
+      name: p.name,
+      origin: p.origin,
+      thumb: p.thumb,
+      createdAt: sec(p.createdAt),
+      songs: p.songs.map((t) => songOut(t, m)),
+    })),
     history: lib.history.map((h) => ({ song: songOut(h.item, m), at: sec(h.at) })),
   };
   return JSON.stringify(file, null, 2);
@@ -112,7 +120,7 @@ export function importLibrary(text, lib, sources, { fmtDur = () => undefined, la
   if (file.muzicLibrary !== VERSION) throw new Error("version");
   const m = maps(sources);
   const list = (x) => (Array.isArray(x) ? x : []);
-  const stats = { favorites: 0, saved: 0, history: 0, playlists: list(file.playlists).length };
+  const stats = { favorites: 0, saved: 0, history: 0, playlists: 0, songs: 0 };
 
   const favKeys = new Set(lib.songs.map((s) => s.key));
   for (const f of list(file.favorites)) {
@@ -132,6 +140,26 @@ export function importLibrary(text, lib, sources, { fmtDur = () => undefined, la
     lib.saved.push({ type: kind, ref, title: String(s.title ?? ""), subtitle: String(s.subtitle ?? ""), label: label(kind), thumb: s.thumb, src });
     savedRefs.add(ref);
     stats.saved++;
+  }
+  // A known playlist (same uid) gets the missing songs, an unknown one is added
+  lib.playlists ||= [];
+  for (const p of list(file.playlists)) {
+    if (!p || typeof p.uid !== "string" || !p.uid) continue;
+    const songs = list(p.songs).map((x) => songIn(x, m, fmtDur)).filter(Boolean);
+    let pl = lib.playlists.find((x) => x.uid === p.uid);
+    if (!pl) {
+      const created = Number(p.createdAt) * 1000;
+      pl = { uid: p.uid, name: String(p.name || "Playlist"), origin: typeof p.origin === "string" ? p.origin : undefined, thumb: typeof p.thumb === "string" ? p.thumb : undefined, createdAt: isFinite(created) ? created : Date.now(), songs: [] };
+      lib.playlists.push(pl);
+      stats.playlists++;
+    }
+    const keys = new Set(pl.songs.map((t) => t.key));
+    for (const t of songs)
+      if (!keys.has(t.key)) {
+        pl.songs.push(t);
+        keys.add(t.key);
+        stats.songs++;
+      }
   }
   const seen = new Set(lib.history.map((h) => `${h.item.key}@${sec(h.at)}`));
   for (const h of list(file.history)) {

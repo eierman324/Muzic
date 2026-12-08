@@ -86,6 +86,23 @@ app.get("/v1/meta", async (c) => {
   return c.json(m);
 });
 
+/** Several songs at once (`?ids=` up to 50 Spotify track IDs), e.g. songs copied in the Spotify app. */
+app.get("/v1/tracks", async (c) => {
+  const ids = (c.req.query("ids") ?? "").split(",").filter((id) => /^[A-Za-z0-9]{22}$/.test(id)).slice(0, 50);
+  if (!ids.length) return c.json({ error: "ids is missing" }, 400);
+  const songs: unknown[] = new Array(ids.length);
+  const missing: string[] = [];
+  for (let i = 0; i < ids.length; i += 5)
+    await Promise.all(
+      ids.slice(i, i + 5).map(async (id, k) => {
+        const m = await metaOf("track", id).catch(() => null);
+        if (m?.type === "song") songs[i + k] = m.song;
+        else missing.push(id);
+      }),
+    );
+  return c.json({ songs: songs.filter(Boolean), missing });
+});
+
 app.get("/v1/resolve", async (c) => {
   const { p, error } = spotifyParam(c, "track");
   if (error) return error;

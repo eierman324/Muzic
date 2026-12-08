@@ -40,11 +40,14 @@ const lib = {
   songs: store.get("favSongs", []).filter(valid).map(up),
   saved: store.get("saved", []).filter((s) => s?.ref),
   history: store.get("history", []).filter((h) => valid(h?.item)).map((h) => ({ ...h, item: up(h.item) })),
+  // Own playlists: { uid, name, origin, thumb, createdAt, songs } (format of the library file)
+  playlists: store.get("playlists", []).filter((p) => p?.uid && Array.isArray(p.songs)).map((p) => ({ ...p, songs: p.songs.filter(valid).map(up) })),
 };
 const saveLib = () => {
   store.set("favSongs", lib.songs);
   store.set("saved", lib.saved);
   store.set("history", lib.history);
+  store.set("playlists", lib.playlists);
 };
 saveLib();
 
@@ -94,6 +97,70 @@ function toggleSaved(item) {
   }
   saveLib();
 }
+
+// ---------- Playlists ----------
+const findPl = (uid) => lib.playlists.find((p) => p.uid === uid);
+/** Adds songs that are not in the playlist yet; returns how many. */
+function addSongs(p, items) {
+  const keys = new Set(p.songs.map((t) => t.key));
+  let n = 0;
+  for (const t of items)
+    if (t?.type === "song" && !keys.has(t.key)) {
+      p.songs.push(slim(t));
+      keys.add(t.key);
+      n++;
+    }
+  return n;
+}
+function newPlaylist(name, items = [], extra = {}) {
+  const p = { uid: crypto.randomUUID(), name, createdAt: Date.now(), songs: [], ...extra };
+  addSongs(p, items);
+  lib.playlists.unshift(p);
+  saveLib();
+  return p;
+}
+const plThumb = (p) => p.thumb || p.songs.find((t) => t.thumb)?.thumb;
+
+// Menu "Add to playlist" next to the button that opened it
+let plPending = [];
+function openPlMenu(anchor, items) {
+  plPending = items.filter((t) => t?.type === "song");
+  if (!plPending.length) return;
+  let m = $("plmenu");
+  if (!m) {
+    m = Object.assign(document.createElement("div"), { id: "plmenu", className: "plmenu" });
+    m.setAttribute("role", "menu");
+    document.body.append(m);
+  }
+  m.innerHTML =
+    `<b>${tr("Add to playlist")}</b><button role="menuitem" data-act="plpick" data-u="">${icon("add")}${tr("New playlist …")}</button>` +
+    lib.playlists.map((p) => `<button role="menuitem" data-act="plpick" data-u="${esc(p.uid)}">${esc(p.name)}<small>${p.songs.length}</small></button>`).join("");
+  m.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const h = m.offsetHeight;
+  const w = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+  m.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + "px";
+  m.querySelector("button").focus();
+}
+function closePlMenu() {
+  const m = $("plmenu");
+  if (m) m.hidden = true;
+}
+function pickPlaylist(uid) {
+  closePlMenu();
+  let p = uid ? findPl(uid) : null;
+  if (!p) {
+    const name = prompt(tr("Name of the new playlist"), "")?.trim();
+    if (!name) return;
+    p = newPlaylist(name);
+  }
+  const n = addSongs(p, plPending);
+  saveLib();
+  toast(n ? tr("Added {n} songs to “{name}”", { n, name: p.name }) : tr("Already in “{name}”", { name: p.name }));
+}
+document.addEventListener("keydown", (e) => e.key === "Escape" && closePlMenu());
+window.addEventListener("scroll", closePlMenu, { passive: true });
 
 // ---------- Helpers ----------
 const esc = (s) =>
@@ -189,14 +256,14 @@ function ranked(section, n = 10) {
 }
 
 // A song row in list style
-function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false, queueIdx } = {}) {
+function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false, queueIdx, plIdx } = {}) {
   const r = reg(item);
   const playing = item.type === "song" && same(current(), item);
   const fav = item.type === "song" ? `<button class="ic ${findFav(item) ? "on" : ""}" data-act="fav" title="${tr("Like")}">${icon(findFav(item) ? "heart" : "heart-o")}</button>` : "";
   const acts =
     queueIdx != null
       ? `<span class="acts"><button class="ic" data-act="qremove" data-q="${queueIdx}" title="${tr("Remove")}">${icon("x")}</button></span>`
-      : `<span class="acts">${item.type === "song" ? `<button class="ic hide-m" data-act="queue" title="${tr("Add to queue")}">${icon("add")}</button>` : ""}${fav}</span>`;
+      : `<span class="acts">${item.type === "song" ? `<button class="ic hide-m" data-act="queue" title="${tr("Add to queue")}">${icon("add")}</button><button class="ic" data-act="pladd" title="${tr("Add to playlist")}" aria-haspopup="menu">${icon("queue")}</button>` : ""}${fav}${plIdx != null ? `<button class="ic" data-act="plremove" data-i="${plIdx}" title="${tr("Remove from playlist")}">${icon("x")}</button>` : ""}</span>`;
   return `<div class="row ${playing ? "playing" : ""} ${extra ? "extra" : ""}" data-r="${r}" ${list != null ? `data-l="${list}" data-p="${pos}"` : ""} ${queueIdx != null ? `data-qi="${queueIdx}"` : ""} tabindex="0">
     ${lead != null ? `<span class="time">${esc(lead)}</span>` : ""}
     ${thumbs ? img(item.thumb, "mini", item.title) : ""}
@@ -208,13 +275,13 @@ function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false,
 }
 
 // Panel with a list (two columns, with "show more")
-function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day } = {}) {
+function listPanel(items, { cols = 2, limit = 12, leads, thumbs, tag = true, day, plIdx } = {}) {
   if (!items.length) return "";
   const songs = items.filter((i) => i.type === "song");
   const L = regList(songs);
   const collapsible = items.length > limit;
   const rows = items
-    .map((it, i) => row(it, { lead: leads ? leads(it, i) : pad2(i + 1), list: it.type === "song" ? L : undefined, pos: songs.indexOf(it), thumbs, tag, extra: i >= limit }))
+    .map((it, i) => row(it, { lead: leads ? leads(it, i) : pad2(i + 1), list: it.type === "song" ? L : undefined, pos: songs.indexOf(it), thumbs, tag, extra: i >= limit, plIdx: plIdx?.(it, i) }))
     .join("");
   return `<section class="panel ${collapsible ? "collapsed" : "flat"}">
     ${day ? `<div class="daylabel">${esc(day)}</div>` : ""}
@@ -520,7 +587,7 @@ async function pageBrowse(ref) {
         ${h.artists?.length ? `<div class="by">${h.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ")}</div>` : ""}
         ${h.subtitle ? `<div class="meta">${esc(h.subtitle)} · ${tr("Source: {name}", { name: esc(data.src.name) })}</div>` : `<div class="meta">${tr("Source: {name}", { name: esc(data.src.name) })}</div>`}
         <div class="btns">
-          ${tracks.length ? `<button class="cta" data-act="playall" data-l="${L}">${icon("play")}${isArtist ? tr("Play top songs") : tr("Play")}</button><button class="cta ghost" data-act="shuffleall" data-l="${L}">${icon("shuffle")}${tr("Shuffle")}</button>` : ""}
+          ${tracks.length ? `<button class="cta" data-act="playall" data-l="${L}">${icon("play")}${isArtist ? tr("Play top songs") : tr("Play")}</button><button class="cta ghost" data-act="shuffleall" data-l="${L}">${icon("shuffle")}${tr("Shuffle")}</button><button class="cta ghost" data-act="pladd" data-l="${L}" aria-haspopup="menu">${icon("queue")}${tr("Add to playlist")}</button>` : ""}
           ${h.title ? `<button class="cta ghost ${isSaved(ref) ? "on" : ""}" data-act="save" data-r="${reg(subj)}">${icon(isSaved(ref) ? "heart" : "heart-o")}${isSaved(ref) ? tr("Saved") : tr("Save")}</button>` : ""}
         </div>
       </div>
@@ -536,6 +603,7 @@ async function pageBrowse(ref) {
 function pageLibrary(tab = "songs") {
   const tabs = [
     ["songs", `Songs (${lib.songs.length})`],
+    ["playlists", `Playlists (${lib.playlists.length})`],
     ["saved", tr("Albums & playlists ({n})", { n: lib.saved.filter((s) => s.type !== "artist").length })],
     ["artists", tr("Artists ({n})", { n: lib.saved.filter((s) => s.type === "artist").length })],
     ["history", tr("History")],
@@ -546,16 +614,118 @@ function pageLibrary(tab = "songs") {
       ? `<div class="btnrow"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}${tr("Play all")}</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}${tr("Shuffle")}</button></div>` +
         listPanel(lib.songs, { cols: 1, thumbs: true, limit: 500 })
       : `<section class="panel flat"><div class="empty"><b>${tr("No favorite songs yet")}</b>${tr("Click the heart on a song and it lands here. It is only saved in this browser.")}</div></section>`;
+  else if (tab === "playlists")
+    body =
+      `<div class="btnrow"><button class="cta" data-act="plnew">${icon("add")}${tr("New playlist")}</button></div>
+      <form class="addsrc plimport" id="plImport"><input id="plImportText" placeholder="${tr("Spotify playlist link or copied songs")}" aria-label="${tr("Import from Spotify")}" autocomplete="off"><button class="cta ghost">${icon("dl")}${tr("Import")}</button></form>` +
+      (lib.playlists.length
+        ? `<div class="libgrid">${lib.playlists
+            .map(
+              (p) => `<div class="card sm" data-go="#/playlist/${esc(p.uid)}" tabindex="0">
+          <div class="cv">${img(plThumb(p), "", p.name)}</div>
+          <b class="ell">${esc(p.name)}</b><span class="ell">${tr("{n} songs", { n: p.songs.length })}</span></div>`,
+            )
+            .join("")}</div>`
+        : `<section class="panel flat"><div class="empty"><b>${tr("No playlists yet")}</b>${tr("Create one, or add songs with the list button next to a song.")}</div></section>`);
   else if (tab === "saved" || tab === "artists") {
     const items = lib.saved.filter((s) => (tab === "artists" ? s.type === "artist" : s.type !== "artist"));
     body = items.length
       ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
       : `<section class="panel flat"><div class="empty"><b>${tr("Nothing saved yet")}</b>${tr("Album, playlist and artist pages have a “Save” button.")}</div></section>`;
   } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">${tr("Clear history")}</button></div>` : "");
-  const file = `<div class="libfile"><span>${tr("Favorites, saved pages and history as a file, e.g. for another browser or the desktop app.")}</span><button class="cta ghost" data-act="libexport">${icon("dl")}${tr("Export")}</button><button class="cta ghost" data-act="libimport">${icon("up")}${tr("Import")}</button></div>`;
+  const file = `<div class="libfile"><span>${tr("Favorites, playlists, saved pages and history as a file, e.g. for another browser or the desktop app.")}</span><button class="cta ghost" data-act="libexport">${icon("dl")}${tr("Export")}</button><button class="cta ghost" data-act="libimport">${icon("up")}${tr("Import")}</button></div>`;
   view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/library/${k}">${esc(t)}</button>`).join("")}</div>${body}${file}</section>`;
   markAvailability();
 }
+
+function pagePlaylist(uid) {
+  const p = findPl(uid);
+  if (!p) {
+    view.innerHTML = `<section class="panel flat"><div class="empty"><b>${tr("Playlist not found")}</b><a href="#/library/playlists">${tr("To your playlists")}</a></div></section>`;
+    return;
+  }
+  document.title = `${p.name} – MuzicStream`;
+  const sort = plSort[uid] || "custom";
+  const by = { title: (t) => t.title, artist: (t) => artistName(t), dur: (t) => t.dur || 0 }[sort];
+  const order = p.songs.map((t, i) => [t, i]);
+  if (by) order.sort(([a], [b]) => { const x = by(a), y = by(b); return typeof x === "number" ? x - y : String(x).localeCompare(String(y)); });
+  const songs = order.map(([t]) => t);
+  const L = regList(songs);
+  const total = p.songs.reduce((s, t) => s + (t.dur || 0), 0);
+  const thumb = plThumb(p);
+  const sorts = { custom: tr("Own order"), title: tr("Title"), artist: tr("Artist"), dur: tr("Length") };
+  view.innerHTML = `<section class="detail">
+      ${thumb ? `<img class="bgimg" src="${esc(thumb)}" alt="" referrerpolicy="no-referrer">` : ""}
+      ${img(thumb, "big", p.name)}
+      <div class="info">
+        <span class="hb">Playlist</span>
+        <h1>${esc(p.name)}</h1>
+        <div class="meta">${tr("{n} songs", { n: p.songs.length })}${total ? " · " + fmt(total) : ""}${p.origin ? ` · <a href="${esc(p.origin)}" target="_blank" rel="noopener">${tr("Original")}</a>` : ""}</div>
+        <div class="btns">
+          ${songs.length ? `<button class="cta" data-act="playall" data-l="${L}">${icon("play")}${tr("Play")}</button><button class="cta ghost" data-act="shuffleall" data-l="${L}">${icon("shuffle")}${tr("Shuffle")}</button>` : ""}
+          <button class="cta ghost" data-act="plrename" data-u="${esc(uid)}">${tr("Rename")}</button>
+          <button class="cta ghost" data-act="pldelete" data-u="${esc(uid)}">${icon("x")}${tr("Delete")}</button>
+        </div>
+      </div>
+    </section>
+    ${
+      p.songs.length
+        ? `<div class="pltools"><input id="plFilter" type="search" placeholder="${tr("Search in playlist")}" aria-label="${tr("Search in playlist")}" autocomplete="off">
+          <select id="plSortSel" data-u="${esc(uid)}" aria-label="${tr("Sort")}">${Object.entries(sorts).map(([k, v]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>` +
+          listPanel(songs, { cols: 1, thumbs: true, limit: 1000, plIdx: (_, i) => order[i][1] })
+        : `<section class="panel flat"><div class="empty"><b>${tr("This playlist is empty")}</b>${tr("Add songs with the list button next to a song.")}</div></section>`
+    }`;
+  markAvailability();
+}
+// Sort order per playlist, for this visit
+const plSort = {};
+
+/** Spotify playlist/album link or copied songs → new playlist (needs the backend). */
+async function importSpotify(text) {
+  const list = B.listLink(text);
+  const ids = list ? [] : B.trackIds(text);
+  if (!list && !ids.length) return toast(tr("No Spotify link found"));
+  if (!B.url()) return toast(tr("Importing from Spotify needs a backend (Sources page)"));
+  toast(tr("Importing …"));
+  try {
+    if (list) {
+      const m = await B.page(list[0], list[1]);
+      if (!m?.songs?.length) return toast(tr("Spotify knows no songs for this link"));
+      const p = newPlaylist(m.title || m.name || "Spotify", m.songs, { origin: m.link, thumb: m.thumb });
+      let msg = tr("Imported “{name}” with {n} songs", { name: p.name, n: p.songs.length });
+      if (m.truncated) msg += ". " + tr("Spotify only shows the first songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.");
+      toast(msg);
+      location.hash = "#/playlist/" + p.uid;
+    } else {
+      const r = await B.tracks(ids);
+      if (!r.songs.length) return toast(tr("Spotify knows none of these songs"));
+      const p = newPlaylist(tr("Spotify import"), r.songs);
+      toast(tr("Imported “{name}” with {n} songs", { name: p.name, n: p.songs.length }) + (r.missing ? ". " + tr("{n} songs couldn't be read.", { n: r.missing }) : ""));
+      location.hash = "#/playlist/" + p.uid;
+    }
+  } catch (e) {
+    toast(tr("Import failed: {e}", { e: e.message }));
+  }
+}
+
+document.addEventListener("submit", (e) => {
+  if (e.target.id !== "plImport") return;
+  e.preventDefault();
+  const v = $("plImportText").value.trim();
+  if (v) importSpotify(v);
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "plFilter") return;
+  const q = e.target.value.trim().toLowerCase();
+  const panel = view.querySelector(".panel");
+  panel?.classList.toggle("collapsed", false);
+  view.querySelectorAll(".panel .row").forEach((r) => (r.hidden = !!q && !r.textContent.toLowerCase().includes(q)));
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "plSortSel") return;
+  plSort[e.target.dataset.u] = e.target.value;
+  route();
+});
 
 // ---------- "Sources" page ----------
 function srcCard(s, i) {
@@ -842,6 +1012,7 @@ async function route() {
     document.title = `${tr("Library")} – MuzicStream`;
     return pageLibrary(arg || "songs");
   }
+  if (page === "playlist") return pagePlaylist(arg);
   if (page === "sources") {
     document.title = `${tr("Sources")} – MuzicStream`;
     return pageSources();
@@ -882,6 +1053,7 @@ function openItem(item, el) {
 }
 
 document.addEventListener("click", (e) => {
+  if (!e.target.closest("#plmenu, [data-act=pladd]")) closePlMenu();
   const go = e.target.closest("[data-go]");
   if (go) return (location.hash = go.dataset.go);
   const actEl = e.target.closest("[data-act]");
@@ -900,6 +1072,42 @@ document.addEventListener("click", (e) => {
         return;
       case "queue":
         return item && addToQueue(item);
+      case "pladd":
+        if ($("plmenu") && !$("plmenu").hidden) return closePlMenu();
+        return openPlMenu(actEl, actEl.dataset.l != null ? LISTS[+actEl.dataset.l] : [item]);
+      case "plpick":
+        return pickPlaylist(actEl.dataset.u);
+      case "plnew": {
+        const name = prompt(tr("Name of the new playlist"), "")?.trim();
+        if (name) location.hash = "#/playlist/" + newPlaylist(name).uid;
+        return;
+      }
+      case "plremove": {
+        const p = findPl(location.hash.split("/")[2]);
+        if (!p) return;
+        p.songs.splice(+actEl.dataset.i, 1);
+        saveLib();
+        return route();
+      }
+      case "plrename": {
+        const p = findPl(actEl.dataset.u);
+        const name = p && prompt(tr("New name"), p.name)?.trim();
+        if (name) {
+          p.name = name;
+          saveLib();
+          route();
+        }
+        return;
+      }
+      case "pldelete": {
+        const p = findPl(actEl.dataset.u);
+        if (p && confirm(tr("Delete the playlist “{name}”?", { name: p.name }))) {
+          lib.playlists = lib.playlists.filter((x) => x !== p);
+          saveLib();
+          location.hash = "#/library/playlists";
+        }
+        return;
+      }
       case "qremove":
         return removeFromQueue(+actEl.dataset.q);
       case "expand":
@@ -948,9 +1156,7 @@ document.addEventListener("click", (e) => {
             const labels = { album: "Album", playlist: "Playlist", artist: tr("Artist") };
             const s = importLibrary(await f.text(), lib, S.all(), { fmtDur: S.fmtDur, label: (k) => labels[k] || k });
             saveLib();
-            let msg = tr("Imported: {f} favorites, {s} saved pages, {h} plays", { f: s.favorites, s: s.saved, h: s.history });
-            if (s.playlists) msg += " " + tr("({n} playlists skipped: the web player has no playlists yet)", { n: s.playlists });
-            toast(msg);
+            toast(tr("Imported: {f} favorites, {p} playlists ({n} songs), {s} saved pages, {h} plays", { f: s.favorites, p: s.playlists, n: s.songs, s: s.saved, h: s.history }));
             route();
           } catch {
             toast(tr("This is not a MuzicStream library file"));
@@ -980,7 +1186,7 @@ document.addEventListener("click", (e) => {
   if (item) openItem(item, itemEl);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.matches?.("[data-r]")) e.target.click();
+  if (e.key === "Enter" && e.target.matches?.("[data-r], [data-go]")) e.target.click();
 });
 
 // ---------- Search (modal with live results) ----------

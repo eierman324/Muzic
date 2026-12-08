@@ -30,7 +30,7 @@ assert.ok(file.includes('"artist~https://x.org/~a~1"'), file);
 
 const b = { songs: [], saved: [], history: [{ item: song("q9", "https://x.org/", "9"), at: 80_000 }] };
 const stats = importLibrary(file, b, bSrc, { fmtDur: (d) => (d ? "1:40" : undefined) });
-assert.deepEqual(stats, { favorites: 2, saved: 1, history: 1, playlists: 0 });
+assert.deepEqual(stats, { favorites: 2, saved: 1, history: 1, playlists: 0, songs: 0 });
 assert.equal(b.songs[0].alts[0].src, "q9");
 assert.equal(b.songs[0].artists[0].ref, "artist~q9~a~1");
 assert.equal(b.songs[0].duration, "1:40");
@@ -41,7 +41,7 @@ assert.deepEqual(b.saved[0], { type: "album", ref: "album~q9~al1", title: "Album
 assert.deepEqual(b.history.map((h) => h.at), [80_000, 50_000]);
 
 // A second import adds nothing
-assert.deepEqual(importLibrary(file, b, bSrc), { favorites: 0, saved: 0, history: 0, playlists: 0 });
+assert.deepEqual(importLibrary(file, b, bSrc), { favorites: 0, saved: 0, history: 0, playlists: 0, songs: 0 });
 assert.throws(() => importLibrary('{"x":1}', b, bSrc));
 assert.throws(() => importLibrary("not json", b, bSrc));
 
@@ -52,6 +52,16 @@ assert.ok(spFile.includes('"album~https://open.spotify.com/~6eUW0wxWtzkFdaEFsTJt
 const sp2 = { songs: [], saved: [], history: [] };
 importLibrary(spFile, sp2, bSrc);
 assert.equal(sp2.saved[0].ref, "album~spotify~6eUW0wxWtzkFdaEFsTJto6");
+
+// Playlists: an unknown uid is added, a known one gets the missing songs
+const pl = { uid: "u1", name: "Mix", createdAt: 7_000, songs: [song("s1", "https://x.org/", "1"), song("s1", "https://x.org/", "2")] };
+const plFile = exportLibrary({ songs: [], saved: [], history: [], playlists: [pl] }, aSrc, 100_000);
+const c = { songs: [], saved: [], history: [], playlists: [{ uid: "u1", name: "Mein Mix", createdAt: 1, songs: [song("q9", "https://x.org/", "2")] }] };
+assert.deepEqual(importLibrary(plFile, c, bSrc), { favorites: 0, saved: 0, history: 0, playlists: 0, songs: 1 });
+assert.deepEqual(c.playlists[0].songs.map((t) => t.title), ["Song 2", "Song 1"]);
+const d = { songs: [], saved: [], history: [] };
+assert.equal(importLibrary(plFile, d, bSrc).playlists, 1);
+assert.deepEqual([d.playlists[0].name, d.playlists[0].createdAt, d.playlists[0].songs[0].alts[0].src], ["Mix", 7_000, "q9"]);
 
 // Old keys
 const old = { key: "s1~7", title: "T", alts: [{ src: "s1", id: "7" }] };

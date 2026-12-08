@@ -631,3 +631,16 @@ body.legalpage{padding-bottom:0}
 .dlos .cta small{margin-left:auto;opacity:.7;font-size:13px;font-weight:500}
 .dlnote{color:var(--muted);font-size:14.5px;max-width:860px;margin-top:14px}
 .dlnote code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px}
+
+/* Playlists: import form, tools above the list, "Add to playlist" menu */
+.plimport{margin:14px 0 22px}
+.pltools{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 12px}
+.pltools input,.pltools select{height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--card-bg);color:var(--text);font:inherit;font-size:15px;outline:0}
+.pltools input{flex:1 1 220px;min-width:0}
+.pltools input:focus,.pltools select:focus{box-shadow:0 0 0 2px var(--accent)}
+.plmenu{position:fixed;z-index:60;min-width:220px;max-width:300px;max-height:60vh;overflow:auto;padding:6px;border-radius:var(--r-md);background:var(--widget);box-shadow:0 12px 32px rgba(0,0,0,.45);font-size:15px}
+.plmenu b{display:block;padding:6px 10px;color:var(--muted);font-size:13px;font-weight:600}
+.plmenu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:var(--r-sm);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.plmenu button:hover,.plmenu button:focus-visible{background:var(--card-bg);outline:0}
+.plmenu button small{margin-left:auto;color:var(--muted)}
+.plmenu svg{width:16px;height:16px}
