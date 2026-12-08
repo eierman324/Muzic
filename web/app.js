@@ -344,6 +344,7 @@ async function markAvailability(root = view) {
   for (const t of items) {
     const fav = findFav(t);
     if (fav && t.alts.length > fav.alts.length) fav.alts = t.alts.slice(0, 8);
+    if (fav && t.ytId) fav.ytId ||= t.ytId;
   }
   saveLib();
 }

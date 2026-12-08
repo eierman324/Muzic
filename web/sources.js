@@ -460,7 +460,7 @@ const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}
  * Adds to the songs their matches in all active sources that have not been
  * searched yet. Returns the songs (with extended alts).
  */
-export async function resolveAlts(items, { timeout = 8000 } = {}) {
+export async function resolveAlts(items, { timeout = 8000, youtube = true } = {}) {
   const jobs = active().map(async (src) => {
     const todo = items.filter((t) => !t.alts?.some((a) => a.src === src.id) && !lookupCache.has(cacheKey(src.id, t)));
     if (todo.length) {
@@ -477,6 +477,17 @@ export async function resolveAlts(items, { timeout = 8000 } = {}) {
     }
   });
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, timeout))]);
+  // Found nowhere: ask again with the YouTube video the Hub finds the way idonthavespotify does
+  if (youtube) {
+    const missing = items.filter((t) => availability(t) === false);
+    const found = [];
+    for (let i = 0; i < missing.length; i += 5) {
+      const chunk = missing.slice(i, i + 5);
+      const ok = await Promise.all(chunk.map((t) => B.addYtId(t)));
+      found.push(...chunk.filter((_, k) => ok[k]));
+    }
+    if (found.length) await resolveAlts(found, { timeout: Math.max(timeout, 8000), youtube: false });
+  }
   for (const t of items) t.alts.sort((a, b) => rankOf(a.src) - rankOf(b.src));
   return items;
 }
@@ -521,8 +532,6 @@ export async function resolve(item, { only, skip = [] } = {}) {
   if (!only) await B.addIsrc(item);
   // In "ranking" mode a quick check of higher-ranked sources is enough; otherwise all
   if (!only) await resolveAlts([item], { timeout: m === "rank" ? 2500 : 4000 });
-  // Found nowhere: ask again with the YouTube video idonthavespotify's way finds
-  if (!only && !item.alts?.some((a) => byId(a.src)?.enabled) && (await B.addYtId(item))) await resolveAlts([item], { timeout: 8000 });
   let alts = (item.alts || []).filter((a) => byId(a.src)?.enabled && !skip.includes(a.src));
   if (only) alts = alts.filter((a) => a.src === only);
   if (!alts.length) throw new Error(tr("Not available in any active source"));

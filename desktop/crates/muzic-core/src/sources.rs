@@ -701,7 +701,25 @@ impl Muzic {
     /// Adds the songs' locations in all active sources not searched yet.
     /// If a source takes longer than `timeout`, its result is still
     /// remembered for later.
+    /// Songs found nowhere are asked again with the YouTube video the backend finds for them.
     pub async fn resolve_alts(&self, items: &mut [Song], timeout: Duration) {
+        self.resolve_alts_once(items, timeout).await;
+        let mut found = Vec::new();
+        for (i, t) in items.iter_mut().enumerate() {
+            if self.availability(t) == Some(false) && self.backend().add_yt_id(t).await {
+                found.push(i);
+            }
+        }
+        if !found.is_empty() {
+            let mut again: Vec<Song> = found.iter().map(|&i| items[i].clone()).collect();
+            self.resolve_alts_once(&mut again, timeout.max(Duration::from_secs(8))).await;
+            for (i, t) in found.into_iter().zip(again) {
+                items[i] = t;
+            }
+        }
+    }
+
+    async fn resolve_alts_once(&self, items: &mut [Song], timeout: Duration) {
         let mut jobs = Vec::new();
         for src in self.active() {
             let todo: Vec<Song> = {
@@ -803,11 +821,6 @@ impl Muzic {
             self.backend().add_isrc(song).await;
             let t = if mode == Mode::Rank { 2500 } else { 4000 };
             self.resolve_alts(std::slice::from_mut(song), Duration::from_millis(t)).await;
-            // Found nowhere: ask again with the YouTube video idonthavespotify's way finds
-            let active = self.active();
-            if !song.alts.iter().any(|a| active.iter().any(|s| s.id == a.src)) && self.backend().add_yt_id(song).await {
-                self.resolve_alts(std::slice::from_mut(song), Duration::from_secs(8)).await;
-            }
         }
         let active = self.active();
         let mut alts: Vec<Alt> = song
