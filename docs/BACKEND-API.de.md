@@ -45,6 +45,10 @@ Metadaten zu einem Spotify-Link (`open.spotify.com/…` oder `spotify:…`) eine
 - Songs von Alben, Künstlern und Playlists haben die Künstler nur als einen Text (`[{ "name": "A, B" }]`), ohne Links. Album-Songs haben das Album-Cover als `thumb`, Künstler- und Playlist-Songs haben keins.
 - `truncated: true`: Die Playlist hat mehr als die 100 gelisteten Songs.
 
+## `GET /v1/tracks?ids=…`
+
+Bis zu 50 Spotify-Track-IDs, durch Kommas getrennt (z. B. in der Spotify-App kopierte Songs). Antwort: `{"songs": [Song, …], "missing": ["<id>", …]}`, Songs in der Reihenfolge von `ids`; `missing` nennt IDs, die Spotify nicht kennt oder bei denen es einen Fehler gab.
+
 ## `GET /v1/resolve?link=…`
 
 Externe Kennungen zu einem Spotify-Song, damit der Player ihn mit `lookup` in seinen Quellen findet (Titel, Künstler, Dauer und ISRC).

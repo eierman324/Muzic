@@ -412,6 +412,8 @@ pub struct Playlist {
     pub thumb: Option<String>,
     pub count: usize,
     pub created_at: i64,
+    /// Covers of the first (up to 4) different songs, for a mosaic when `thumb` is missing.
+    pub covers: Vec<String>,
 }
 
 /// Result of `resolve`: what the player should play.

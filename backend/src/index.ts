@@ -9,7 +9,8 @@ import { accounts } from "./accounts";
 import { cached } from "./cache";
 import { find } from "./deezer";
 import { type Kind, parseSpotify } from "./song";
-import { backendName, type C, database, type Env, setting } from "./env";
+import { cleanup } from "./cleanup";
+import { backendName, type C, database, databaseOf, type Env, mailConfig, setting } from "./env";
 import { meta, NotFound, search } from "./spotify";
 
 const HOUR = 3600;
@@ -86,6 +87,23 @@ app.get("/v1/meta", async (c) => {
   return c.json(m);
 });
 
+/** Several songs at once (`?ids=` up to 50 Spotify track IDs), e.g. songs copied in the Spotify app. */
+app.get("/v1/tracks", async (c) => {
+  const ids = (c.req.query("ids") ?? "").split(",").filter((id) => /^[A-Za-z0-9]{22}$/.test(id)).slice(0, 50);
+  if (!ids.length) return c.json({ error: "ids is missing" }, 400);
+  const songs: unknown[] = new Array(ids.length);
+  const missing: string[] = [];
+  for (let i = 0; i < ids.length; i += 5)
+    await Promise.all(
+      ids.slice(i, i + 5).map(async (id, k) => {
+        const m = await metaOf("track", id).catch(() => null);
+        if (m?.type === "song") songs[i + k] = m.song;
+        else missing.push(id);
+      }),
+    );
+  return c.json({ songs: songs.filter(Boolean), missing });
+});
+
 app.get("/v1/resolve", async (c) => {
   const { p, error } = spotifyParam(c, "track");
   if (error) return error;
@@ -102,4 +120,11 @@ app.get("/v1/resolve", async (c) => {
 
 app.route("/v1", accounts);
 
-export default app;
+// Cloudflare Workers: requests, and the daily cleanup from the cron trigger in wrangler.toml
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: unknown, env: Env) {
+    const db = databaseOf(env);
+    if (db) console.log("Cleanup:", await cleanup(await db, mailConfig(env)));
+  },
+};

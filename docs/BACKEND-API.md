@@ -45,6 +45,10 @@ Metadata for a Spotify link (`open.spotify.com/…` or `spotify:…`) of a track
 - Songs of albums, artists and playlists have the artists only as one text (`[{ "name": "A, B" }]`), without links. Album songs have the album cover as `thumb`, artist and playlist songs have none.
 - `truncated: true`: the playlist has more than the 100 songs listed.
 
+## `GET /v1/tracks?ids=…`
+
+Up to 50 Spotify track IDs, separated by commas (e.g. songs copied in the Spotify app). Answer: `{"songs": [Song, …], "missing": ["<id>", …]}`, songs in the order of `ids`; `missing` lists IDs Spotify does not know or that failed.
+
 ## `GET /v1/resolve?link=…`
 
 External IDs for a Spotify track, so the player can find the song in its sources with `lookup` (title, artists, duration and ISRC).

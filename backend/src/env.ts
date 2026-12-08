@@ -17,15 +17,24 @@ export type Env = {
 export type C = Context<any>;
 
 /** Setting from Cloudflare `vars`/secrets or the environment (Bun, Docker). */
-export function setting(c: C, key: "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM"): string | undefined {
-  return (c.env as Env | undefined)?.[key] || (globalThis as any).process?.env?.[key] || undefined;
+export function setting(c: C, key: Key): string | undefined {
+  return envSetting(c.env as Env | undefined, key);
 }
+
+type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM";
+export const envSetting = (env: Env | undefined, key: Key): string | undefined => env?.[key] || (globalThis as any).process?.env?.[key] || undefined;
 
 export const backendName = (c: C) => setting(c, "BACKEND_NAME") ?? "MuzicStream Backend";
 
+/** Mail settings (mail.ts) outside a request, e.g. for the daily cleanup. */
+export const mailConfig = (env: Env | undefined) => ({ key: envSetting(env, "RESEND_API_KEY"), from: envSetting(env, "MAIL_FROM"), name: envSetting(env, "BACKEND_NAME") ?? "MuzicStream Backend" });
+
 /** Database of this backend; null without one (then there are no accounts). */
 export function database(c: C): Promise<Db> | null {
-  const env = c.env as Env | undefined;
+  return databaseOf(c.env as Env | undefined);
+}
+
+export function databaseOf(env: Env | undefined): Promise<Db> | null {
   if (env?.DB) return migrate(d1(env.DB), "d1");
   if (env?.db) return migrate(env.db);
   return null;

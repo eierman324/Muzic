@@ -30,12 +30,22 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS records_seq ON records (user_id, seq)`,
 ];
 
+// Columns added later; "duplicate column" on a database that has them already is expected.
+const COLUMNS = [
+  // Last login or sync (ms) and when the notice before deleting an inactive account went out
+  `ALTER TABLE users ADD COLUMN seen INTEGER`,
+  `ALTER TABLE users ADD COLUMN warned INTEGER`,
+];
+
 const ready = new Set<unknown>();
 
 /** Creates the tables once per database object and process. */
 export async function migrate(db: Db, key: unknown = db): Promise<Db> {
   if (!ready.has(key)) {
     for (const s of SCHEMA) await db.run(s);
+    for (const s of COLUMNS) await db.run(s).catch((e) => {
+      if (!/duplicate column/i.test(String(e?.message ?? e))) throw e;
+    });
     ready.add(key);
   }
   return db;
