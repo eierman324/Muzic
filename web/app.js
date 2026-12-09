@@ -1832,7 +1832,7 @@ function followEvents(url) {
     else if (e.type === "play") audio.play().catch(() => {});
     else if (e.type === "next") next();
     else if (e.type === "seek" && isFinite(e.position)) audio.currentTime = e.position;
-    else if (e.type === "taken") {
+    else if (e.type === "taken" && !P.taken) {
       P.taken = true;
       audio.pause();
       toast(tr("{src} now plays in another player", { src: P.cur?.srcName || "" }));

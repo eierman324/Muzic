@@ -361,6 +361,10 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             return Err(not_set_up());
         }
         let q = signed_query(cx, id, STREAM_TTL);
+        // One ticket per stream: a stream another player cut off stays refused (see `player::revoked`)
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let ticket = format!("{}-{}", now(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let q = format!("{q}{}t={ticket}", if q.is_empty() { "?" } else { "&" });
         let url = format!("{}/audio/{id}{q}", cx.base_url());
         let events = format!("{}/events/{id}{q}", cx.base_url());
         Ok(json!({ "url": url, "codec": "pcm", "bitrate": 1536, "mime": "audio/wav", "expires": now() + STREAM_TTL, "exclusive": true, "events": events }))
@@ -432,7 +436,12 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             let part = h.get(start as usize..=end as usize).unwrap_or_default().to_vec();
             return Ok(resp.header("Content-Range", &format!("bytes {start}-{end}/*")).bytes(part));
         }
-        play(resp, id, start, wanted).await
+        let ticket = cx.req.param("t").unwrap_or_default();
+        if player_revoked(&ticket) {
+            // Cut off by another player: its media stack asks again on its own, which must not take the source back
+            return Err(Error::new(409, "taken: another player plays this source now"));
+        }
+        play(resp, id, start, wanted, ticket).await
     }
 
     /// Serves (a range of) a recorded file.
@@ -447,6 +456,16 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
     }
 
     /// Is a song of this source playing for someone right now?
+    fn player_revoked(ticket: &str) -> bool {
+        #[cfg(windows)]
+        return player::revoked(ticket);
+        #[cfg(not(windows))]
+        {
+            let _ = ticket;
+            false
+        }
+    }
+
     fn busy() -> bool {
         #[cfg(windows)]
         return player::busy();
@@ -530,7 +549,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
     }
 
     #[cfg(not(windows))]
-    async fn play(_resp: Resp, _id: &str, _start: u64, _wanted: Option<(u64, Option<u64>)>) -> Result<Resp> {
+    async fn play(_resp: Resp, _id: &str, _start: u64, _wanted: Option<(u64, Option<u64>)>, _ticket: String) -> Result<Resp> {
         Err(Error::new(501, "this source runs on Windows only"))
     }
 
@@ -539,11 +558,11 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
     const PREBUFFER: usize = (RATE * 4 * 3) as usize;
 
     #[cfg(windows)]
-    async fn play(resp: Resp, id: &str, start: u64, wanted: Option<(u64, Option<u64>)>) -> Result<Resp> {
+    async fn play(resp: Resp, id: &str, start: u64, wanted: Option<(u64, Option<u64>)>, ticket: String) -> Result<Resp> {
         // Frame the playback starts at; bytes before `start` in that frame are dropped
         let frame = start.saturating_sub(WAV_HEADER) / 4;
         let position_ms = frame * 1000 / RATE;
-        let session = player::play(id, position_ms).await?;
+        let session = player::play(id, position_ms, ticket).await?;
         let total = WAV_HEADER + session.duration_ms * RATE / 1000 * 4;
         if start >= total {
             session.stop();
@@ -784,11 +803,18 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         unsafe impl Send for Session {}
 
         /// Starts `id` at `position_ms` in the hidden player; capturing starts before, so nothing is missed.
-        pub async fn play(id: &str, position_ms: u64) -> Result<Session> {
+        pub async fn play(id: &str, position_ms: u64, ticket: String) -> Result<Session> {
             let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
             let before = ACTIVE.lock().unwrap().take();
             // Another song ends the one playing: tell its player, so it pauses instead of failing or skipping
             if let Some(old) = before.filter(|a| a.id != id) {
+                if !old.ticket.is_empty() {
+                    let mut r = REVOKED.lock().unwrap();
+                    r.push_back(old.ticket);
+                    if r.len() > 32 {
+                        r.pop_front();
+                    }
+                }
                 announce(&old.id, vec![Remote::Taken]);
             }
             let pid = ensure_browser()?;
@@ -813,7 +839,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 .await
                 .ok_or_else(|| Error::upstream("Spotify did not start the song (Premium needed?)"))?;
             if GENERATION.load(Ordering::SeqCst) == generation {
-                *ACTIVE.lock().unwrap() = Some(Active { id: id.to_string(), last: playing.clone() });
+                *ACTIVE.lock().unwrap() = Some(Active { id: id.to_string(), last: playing.clone(), ticket });
             }
             Ok(Session { duration_ms: playing.duration_ms, generation, device, capture: Some(capture.0) })
         }
@@ -840,6 +866,15 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         struct Active {
             id: String,
             last: State,
+            /// The stream's ticket (`t` in its URL).
+            ticket: String,
+        }
+
+        /// Tickets of streams another player cut off.
+        static REVOKED: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
+
+        pub fn revoked(ticket: &str) -> bool {
+            !ticket.is_empty() && REVOKED.lock().unwrap().iter().any(|t| t == ticket)
         }
         static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 

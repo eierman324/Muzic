@@ -1466,7 +1466,7 @@ impl MuzicApp {
                     if this.pl.token != token {
                         return false;
                     }
-                    if taken {
+                    if taken && !this.pl.taken {
                         if !this.pl.paused {
                             this.on_os_command(C::Pause, window, cx);
                         }
@@ -1576,6 +1576,25 @@ impl MuzicApp {
     }
 
     fn on_player_event(&mut self, ev: PlayerEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // An exclusive stream cut off early may have been taken by another player, whose message can come a moment later
+        let early = matches!(ev, PlayerEvent::Failed(_)) || (matches!(ev, PlayerEvent::Ended) && self.pl.dur - self.pl.pos > 5.0);
+        if self.pl.exclusive && !self.pl.taken && early {
+            let token = self.pl.token;
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if this.pl.token == token {
+                        this.handle_player_event(ev, window, cx);
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        self.handle_player_event(ev, window, cx);
+    }
+
+    fn handle_player_event(&mut self, ev: PlayerEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
             PlayerEvent::Loading => self.pl.loading = true,
             PlayerEvent::Loaded => {
