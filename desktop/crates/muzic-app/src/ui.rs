@@ -947,6 +947,34 @@ impl MuzicApp {
             )
     }
 
+    /// Cover, title and song count of "Saved" (the same on its three tabs) or "Recently played".
+    fn library_header(&self, history: bool) -> Div {
+        let songs = if history { &self.history } else { &self.favorites };
+        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let (from, to, icon, title) = if history { (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")) } else { (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")) };
+        h_flex()
+            .gap_8()
+            .items_end()
+            .child(
+                div()
+                    .size(px(200.))
+                    .flex_shrink_0()
+                    .rounded(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(linear_gradient(135., linear_color_stop(hex(from), 0.), linear_color_stop(hex(to), 1.)))
+                    .child(Icon::new(icon).size(px(72.)).text_color(gpui_kit::white())),
+            )
+            .child(
+                v_flex()
+                    .gap_3()
+                    .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Library")))
+                    .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).child(title))
+                    .child(div().text_color(MUTED).child(meta)),
+            )
+    }
+
     /// Songs / Albums / Artists switch of the "Saved" tile (#74).
     fn saved_tabs(&self, tab: LibraryTab, cx: &mut Context<Self>) -> Div {
         h_flex()
@@ -1015,7 +1043,7 @@ impl MuzicApp {
         };
         v_flex()
             .gap_8()
-            .child(page_title(if tab == LibraryTab::Playlists { t!("Playlists") } else { t!("Saved") }))
+            .child(if tab == LibraryTab::Playlists { page_title(t!("Playlists")).into_any_element() } else { self.library_header(false).into_any_element() })
             .child(tabs)
             .child(if n == 0 { self.render_empty(t!("Empty"), empty, cx) } else { grid.into_any_element() })
             .into_any_element()
@@ -1028,33 +1056,9 @@ impl MuzicApp {
         let (songs, empty) = if tab == LibraryTab::History { (&self.history, t!("Nothing played yet.")) } else { (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")) };
         let items: Vec<Item> = songs.iter().cloned().map(Item::Song).collect();
         let all: Rc<Vec<Song>> = Rc::new(songs.clone());
-        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-        let (from, to, icon, title) = if tab == LibraryTab::History { (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")) } else { (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")) };
         v_flex()
             .gap_8()
-            .child(
-                h_flex()
-                    .gap_8()
-                    .items_end()
-                    .child(
-                        div()
-                            .size(px(200.))
-                            .flex_shrink_0()
-                            .rounded(px(14.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(linear_gradient(135., linear_color_stop(hex(from), 0.), linear_color_stop(hex(to), 1.)))
-                            .child(Icon::new(icon).size(px(72.)).text_color(gpui_kit::white())),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_3()
-                            .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Library")))
-                            .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).child(title))
-                            .child(div().text_color(MUTED).child(meta)),
-                    ),
-            )
+            .child(self.library_header(tab == LibraryTab::History))
             .child(
                 h_flex()
                     .gap_3()
