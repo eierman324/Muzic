@@ -41,6 +41,8 @@ struct Inner {
     changed: watch::Sender<u64>,
     backend: Backend,
     sync: crate::sync::SyncState,
+    /// Fixed address at a source index → where that source runs now
+    live: Mutex<HashMap<String, String>>,
 }
 
 fn enc(s: &str) -> String {
@@ -67,6 +69,12 @@ pub fn normalize_url(input: &str) -> Result<String, Error> {
     u.set_query(None);
     u.set_fragment(None);
     Ok(u.to_string())
+}
+
+/// A fixed address at a source index (`…/user/<user>/<source>/`, docs/BACKEND-API.md), which redirects
+/// to where a source hosted on a device runs now.
+fn is_indexed(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| matches!(u.path().split('/').collect::<Vec<_>>()[..], ["", "user", a, b, ""] if !a.is_empty() && !b.is_empty()))
 }
 
 /// Our own sources moved from muzic-*.eierman.cc to source.muzic.stream/* (Dec 2026).
@@ -214,6 +222,7 @@ impl Muzic {
                 lookup: Mutex::new(HashMap::new()),
                 changed,
                 sync: Default::default(),
+                live: Default::default(),
             }),
         }
     }
@@ -290,6 +299,28 @@ impl Muzic {
 
     // ---------- HTTP ----------
 
+    /// Where `src` runs now. Redirects to another host drop the password header, so for a fixed
+    /// address at a source index the redirect target of `muzic.json` is looked up and kept.
+    async fn base_of(&self, src: &SourceConfig, fresh: bool) -> Result<String, Error> {
+        if !is_indexed(&src.url) {
+            return Ok(src.url.clone());
+        }
+        if !fresh && let Some(u) = self.inner.live.lock().unwrap().get(&src.url) {
+            return Ok(u.clone());
+        }
+        let resp = self.inner.http.get(format!("{}muzic.json", src.url)).timeout(Duration::from_secs(10)).send().await.map_err(|e| {
+            Error::source(src, 0, if e.is_timeout() { "timed out" } else { "unreachable" })
+        })?;
+        let status = resp.status().as_u16();
+        if !resp.status().is_success() {
+            let msg = resp.json::<ErrorBody>().await.ok().and_then(|b| b.error).unwrap_or_else(|| format!("HTTP {status}"));
+            return Err(Error::source(src, status, &msg));
+        }
+        let base = resp.url().join(".").map_err(|_| Error::source(src, status, "invalid address"))?.to_string();
+        self.inner.live.lock().unwrap().insert(src.url.clone(), base.clone());
+        Ok(base)
+    }
+
     async fn call<T: DeserializeOwned>(
         &self,
         src: &SourceConfig,
@@ -298,7 +329,26 @@ impl Muzic {
         body: Option<serde_json::Value>,
         timeout: Duration,
     ) -> Result<T, Error> {
-        let url = url::Url::parse(&src.url)
+        let base = self.base_of(src, false).await?;
+        let res = self.call_at(src, &base, path, method.clone(), body.clone(), timeout).await;
+        // The source moved (new tunnel after a restart): look it up again
+        if base != src.url && matches!(res, Err(Error::Source { status: 0 | 502 | 530, .. })) {
+            let base = self.base_of(src, true).await?;
+            return self.call_at(src, &base, path, method, body, timeout).await;
+        }
+        res
+    }
+
+    async fn call_at<T: DeserializeOwned>(
+        &self,
+        src: &SourceConfig,
+        base: &str,
+        path: &str,
+        method: Method,
+        body: Option<serde_json::Value>,
+        timeout: Duration,
+    ) -> Result<T, Error> {
+        let url = url::Url::parse(base)
             .and_then(|b| b.join(path.trim_start_matches('/')))
             .map_err(|_| Error::source(src, 0, "invalid address"))?;
         let mut req = self.inner.http.request(method, url).timeout(timeout);
@@ -944,6 +994,9 @@ mod tests {
 
     #[test]
     fn urls() {
+        assert!(is_indexed("https://source.muzic.stream/user/u1/abc123/"));
+        assert!(!is_indexed("https://source.muzic.stream/audius/"));
+        assert!(!is_indexed("https://source.muzic.stream/user/u1/"));
         assert_eq!(normalize_url("music.example.org").unwrap(), "https://music.example.org/");
         assert_eq!(normalize_url("https://example.org/muzic?x=1#y").unwrap(), "https://example.org/muzic/");
         assert_eq!(normalize_url("http://192.168.1.5:8090").unwrap(), "http://192.168.1.5:8090/");

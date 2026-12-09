@@ -28,6 +28,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)`,
   `CREATE TABLE IF NOT EXISTS records (user_id TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL, PRIMARY KEY (user_id, collection, id))`,
   `CREATE INDEX IF NOT EXISTS records_seq ON records (user_id, seq)`,
+  // Where sources hosted on the users' devices run now (tunnel address), for their fixed addresses
+  `CREATE TABLE IF NOT EXISTS source_index (user_id TEXT NOT NULL, id TEXT NOT NULL, url TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, id))`,
 ];
 
 // Columns added later; "duplicate column" on a database that has them already is expected.

@@ -13,6 +13,8 @@ export type Env = {
   MUSIXMATCH_TOKEN?: string;
   /** Lyrics not to serve (reported by rights holders): `artist - title` entries separated by `;` or new lines */
   LYRICS_BLOCK?: string;
+  /** Origin of the fixed source addresses (`/user/…`), e.g. https://source.muzic.stream; default: this backend */
+  SOURCE_INDEX_URL?: string;
   /** Cloudflare D1 binding */
   DB?: D1Database;
   /** SQLite database, set by server.ts (Bun, Docker) and the tests */
@@ -27,7 +29,7 @@ export function setting(c: C, key: Key): string | undefined {
   return envSetting(c.env as Env | undefined, key);
 }
 
-type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "YOUTUBE_API_KEY" | "MUSIXMATCH_TOKEN" | "LYRICS_BLOCK";
+type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "YOUTUBE_API_KEY" | "MUSIXMATCH_TOKEN" | "LYRICS_BLOCK" | "SOURCE_INDEX_URL";
 export const envSetting = (env: Env | undefined, key: Key): string | undefined => env?.[key] || (globalThis as any).process?.env?.[key] || undefined;
 
 export const backendName = (c: C) => setting(c, "BACKEND_NAME") ?? "MuzicStream Backend";

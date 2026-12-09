@@ -123,7 +123,7 @@ Alles Folgende braucht `Authorization: Bearer <token>` (sonst 401). Das Backend 
 - `GET /v1/me` → `{"id", "email", "created"}`
 - `DELETE /v1/me` `{"code": "…"}`: löscht das Konto mit allen Daten. Braucht einen frischen Code: vorher `POST /v1/auth/email/start` mit der Adresse des Kontos.
 - `GET /v1/sessions` → `[{"id", "device", "created", "seen", "current"}]`, `DELETE /v1/sessions/{id}` meldet ein Gerät ab.
-- `GET /v1/export` → `{"user": {…}, "records": [ … ]}`: alle Daten des Kontos.
+- `GET /v1/export` → `{"user": {…}, "records": [ … ], "sources": [ … ]}`: alle Daten des Kontos.
 
 Zeiten sind Unix-Zeit in **Millisekunden**.
 
@@ -151,3 +151,11 @@ Ein gelöschter Datensatz ist `{"collection", "id", "updated", "deleted": true}`
 **`GET /v1/sync?since=<seq>`** → `{"seq": 42, "more": false, "changes": [Datensatz, …]}`: alle nach `seq` geänderten Datensätze, älteste zuerst, höchstens 500. Bei `more: true` mit dem zurückgegebenen `seq` erneut fragen. Der Player merkt sich das letzte `seq`; `since=0` holt alles.
 
 So synchronisiert ein Player: Bei der Anmeldung schickt er seine ganze Bibliothek (gelöscht wird nichts, wie beim Import einer Bibliotheksdatei) und holt dann alles. Danach schickt er jede Änderung sofort und holt mit `since` beim Start und alle paar Minuten.
+
+## Feste Adressen für gehostete Quellen
+
+Nur mit Konten. Ein Player, der eine Quelle auf dem Gerät des Nutzers betreibt und über einen Tunnel teilt, dessen Adresse sich bei jedem Start ändert (Cloudflare Quick Tunnel), meldet die aktuelle Adresse; die Quelle behält dann die feste Adresse `<index>/user/<Konto-ID>/<Quellen-ID>/`. Das Backend ist nur ein Verzeichnis: Audio- und API-Verkehr gehen direkt an den Tunnel. `<index>` ist die Einstellung `SOURCE_INDEX_URL` (`https://source.muzic.stream` beim MuzicStream Hub), sonst die eigene Adresse des Backends.
+
+- **`PUT /v1/source-index/{id}`** `{"url": "https://….trycloudflare.com"}` → `{"url": "<feste Adresse>"}`. Die `id` wählt der Player, 6–32 Buchstaben und Ziffern, je Gerät und Quelle verschieden. Nur Quick-Tunnel-Adressen werden angenommen. Der Player wiederholt die Meldung alle 5 Minuten, solange die Quelle läuft; eine Meldung, die älter als 15 Minuten ist, gilt als offline.
+- **`DELETE /v1/source-index/{id}`**: die Quelle ist offline.
+- **`<feste Adresse><Pfad>`** (jede Methode) → `307` zu `<Tunnel-Adresse><Pfad>` mit derselben Query, oder `503 {"error": "the source is offline"}`. Ein 307 behält Methode und Body; Preflights beantwortet das Verzeichnis selbst. Browser und HTTP-Bibliotheken lassen den `Authorization`-Header weg, wenn ein Redirect auf einen anderen Host führt. Für Quellen mit Passwort schlagen Player die Tunnel-Adresse deshalb zuerst nach: Sie laden `muzic.json` unter der festen Adresse (ohne Passwort) und nutzen die Adresse, zu der der Redirect geführt hat.

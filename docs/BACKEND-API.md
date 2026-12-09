@@ -133,7 +133,7 @@ Everything below needs `Authorization: Bearer <token>` (401 without a valid one)
 - `GET /v1/me` → `{"id", "email", "created"}`
 - `DELETE /v1/me` `{"code": "…"}`: deletes the account with all its data. Needs a fresh code: first `POST /v1/auth/email/start` with the account's address.
 - `GET /v1/sessions` → `[{"id", "device", "created", "seen", "current"}]`, `DELETE /v1/sessions/{id}` logs a device out.
-- `GET /v1/export` → `{"user": {…}, "records": [ … ]}`: all data of the account.
+- `GET /v1/export` → `{"user": {…}, "records": [ … ], "sources": [ … ]}`: all data of the account.
 
 Times are Unix time in **milliseconds**.
 
@@ -161,3 +161,11 @@ A deleted record is `{"collection", "id", "updated", "deleted": true}` without `
 **`GET /v1/sync?since=<seq>`** → `{"seq": 42, "more": false, "changes": [record, …]}`: every record changed after `seq`, oldest first, at most 500. With `more: true`, ask again with the returned `seq`. A player remembers the last `seq`; `since=0` gets everything.
 
 How a player syncs: at login it sends its whole library (nothing is deleted, as with the import of a library file) and then fetches everything. After that it sends each change as it happens and fetches with `since` at start and every few minutes.
+
+## Fixed addresses for hosted sources
+
+Only with accounts. A player that hosts a source on the user's device and shares it through a tunnel whose address changes on every start (Cloudflare quick tunnel) reports the current address; the source then keeps a fixed address `<index>/user/<user id>/<source id>/`. The backend is only an index: audio and API traffic go straight to the tunnel. `<index>` is the setting `SOURCE_INDEX_URL` (`https://source.muzic.stream` for MuzicStream Hub), otherwise the backend's own address.
+
+- **`PUT /v1/source-index/{id}`** `{"url": "https://….trycloudflare.com"}` → `{"url": "<fixed address>"}`. `id` is chosen by the player, 6–32 letters and digits, different per device and source. Only quick-tunnel addresses are accepted. A player repeats it every 5 minutes while the source runs; a report older than 15 minutes counts as offline.
+- **`DELETE /v1/source-index/{id}`**: the source went offline.
+- **`<fixed address><path>`** (any method) → `307` to `<tunnel address><path>` with the same query, or `503 {"error": "the source is offline"}`. A 307 keeps method and body; preflights are answered by the index itself. Browsers and HTTP libraries drop the `Authorization` header when a redirect leads to another host, so players look up the tunnel address first for sources with a password: they load `muzic.json` at the fixed address (no password needed) and use the address the redirect led to.

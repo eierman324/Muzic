@@ -330,6 +330,7 @@ const DE: &[(&str, &str)] = &[
     ("Speed", "Tempo"),
     ("The source will be reachable from the internet. With a password only people who know it can listen. Leave it empty for no password.", "Die Quelle wird aus dem Internet erreichbar. Mit Passwort können nur Leute hören, die es kennen. Leer lassen für kein Passwort."),
     ("Without a password, anyone who knows the address can use this source.", "Ohne Passwort kann jeder, der die Adresse kennt, diese Quelle nutzen."),
+    ("This address changes every time the tunnel starts. Sign in to get one that stays.", "Diese Adresse ändert sich bei jedem Start des Tunnels. Melde dich an, um eine feste zu bekommen."),
     ("Wrong lyrics? Show other ones", "Falscher Songtext? Andere zeigen"),
     ("Lyrics", "Songtext"),
     ("Lyrics: {}", "Songtext: {}"),

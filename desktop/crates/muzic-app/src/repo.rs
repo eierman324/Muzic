@@ -48,6 +48,9 @@ pub struct RepoSettings {
     /// Sources made public (tunnel), started again with the source
     #[serde(default)]
     pub public: Vec<String>,
+    /// ID of each source at the backend's source index (fixed address), different per device
+    #[serde(default)]
+    pub index_ids: HashMap<String, String>,
     /// Old: YouTube Music password (now in `passwords`).
     #[serde(default, skip_serializing)]
     ytm_password: Option<String>,
@@ -81,6 +84,8 @@ pub struct RepoEntry {
     pub busy: bool,
     pub tunnel_busy: bool,
     pub error: Option<String>,
+    /// Fixed address at the source index while signed in (`MuzicApp::repo_report`)
+    pub fixed: Option<String>,
 }
 
 pub struct RepoUi {
@@ -158,26 +163,35 @@ impl MuzicApp {
             self.repo_start(def, window, cx);
         }
         cx.spawn(async move |this, cx| {
-            loop {
+            for tick in 1u64.. {
                 cx.background_executor().timer(Duration::from_secs(5)).await;
                 let alive = this.update(cx, |this, cx| {
                     let mut changed = false;
-                    for e in this.repo.entries.values_mut() {
+                    // Every 5 minutes, and when a tunnel ended: tell the source index
+                    let mut report: Vec<&'static str> =
+                        if tick % 60 == 0 { this.repo.entries.iter().filter(|(_, e)| e.tunnel.is_some()).map(|(id, _)| *id).collect() } else { vec![] };
+                    for (id, e) in this.repo.entries.iter_mut() {
                         if let Some(src) = &mut e.source
                             && !src.is_running()
                         {
                             let tail = src.log_tail().into_iter().rev().take(3).rev().collect::<Vec<_>>().join(" · ");
                             e.error = Some(t!("{} stopped. {}", src.def().name, tail));
                             e.source = None;
-                            e.tunnel = None;
                             changed = true;
+                            if e.tunnel.take().is_some() {
+                                report.push(*id);
+                            }
                         }
                         if let Some(t) = &mut e.tunnel
                             && !t.is_running()
                         {
                             e.tunnel = None;
                             changed = true;
+                            report.push(*id);
                         }
+                    }
+                    for id in report {
+                        this.repo_report(id, cx);
                     }
                     if changed {
                         cx.notify();
@@ -256,6 +270,7 @@ impl MuzicApp {
             crate::rt::rt().spawn(async move { drop((src, tunnel)) });
             e.error = None;
         }
+        self.repo_report(def.id.as_str(), cx);
         if let Some(id) = self.repo.settings.source_ids.get(def.id.as_str()) {
             self.core.update(id, |s| s.enabled = false);
         }
@@ -300,8 +315,38 @@ impl MuzicApp {
                 let e = this.repo.entries.entry(def.id.as_str()).or_default();
                 e.tunnel_busy = false;
                 match res {
-                    Ok(t) => e.tunnel = Some(t),
+                    Ok(t) => {
+                        e.tunnel = Some(t);
+                        this.repo_report(def.id.as_str(), cx);
+                    }
                     Err(err) => window.push_notification(err.to_string(), cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Tells the backend's source index where a public source runs now (its tunnel address changes on
+    /// every start) or that it went offline. While signed in, the source keeps a fixed address there.
+    fn repo_report(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        let Some(e) = self.repo.entries.get(id) else { return };
+        let url = e.tunnel.as_ref().map(|t| t.public_url().to_string());
+        if self.core.account().is_none() || (url.is_none() && e.fixed.is_none()) {
+            return;
+        }
+        let key = self.repo.settings.index_ids.entry(id.into()).or_insert_with(|| muzic_host::repo::new_secret()[..16].to_string()).clone();
+        self.save_repo_settings();
+        let core = self.core.clone();
+        cx.spawn(async move |this, cx| {
+            let res = run(async move { core.report_source(&key, url.as_deref()).await.map(|f| f.filter(|_| url.is_some())) }).await;
+            this.update(cx, |this, cx| {
+                let e = this.repo.entries.entry(id).or_default();
+                match res {
+                    // A tunnel that ended in the meantime gets reported by its own call
+                    Ok(fixed) => e.fixed = fixed.filter(|_| e.tunnel.is_some()),
+                    Err(err) => eprintln!("Source index: {err}"),
                 }
                 cx.notify();
             })
@@ -319,6 +364,7 @@ impl MuzicApp {
             if let Some(mut t) = self.repo.entries.get_mut(id).and_then(|e| e.tunnel.take()) {
                 t.stop();
             }
+            self.repo_report(def.id.as_str(), cx);
             cx.notify();
             return;
         }
@@ -461,7 +507,8 @@ impl MuzicApp {
         let running = e.is_some_and(|e| e.source.is_some());
         let busy = e.is_some_and(|e| e.busy);
         let tunnel_busy = e.is_some_and(|e| e.tunnel_busy);
-        let url = e.and_then(|e| e.tunnel.as_ref()).map(|t| t.public_url().to_string());
+        let url = e.and_then(|e| e.tunnel.as_ref()).map(|t| e.and_then(|e| e.fixed.clone()).unwrap_or_else(|| t.public_url().to_string()));
+        let fixed = e.is_some_and(|e| e.fixed.is_some());
         let public = url.is_some() || tunnel_busy;
         let missing = self.repo.missing(def);
         let status: (Hsla, String) = if busy {
@@ -550,6 +597,9 @@ impl MuzicApp {
                         .child(Button::new(("repo-copy", ix)).ghost().small().icon(Lucide::Copy).tooltip(t!("Copy address")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.copy(u2.clone(), w, cx))))
                         .child(Button::new(("repo-qr", ix)).ghost().small().icon(Lucide::QrCode).tooltip(t!("QR code for the phone")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.repo_open_qr(def, u3.clone(), w, cx)))),
                 );
+                if !fixed {
+                    card = card.child(div().text_xs().text_color(theme.muted_foreground).child(t!("This address changes every time the tunnel starts. Sign in to get one that stays.")));
+                }
                 if self.repo.settings.passwords.get(def.id.as_str()).is_none_or(|p| p.is_empty()) {
                     card = card.child(div().text_xs().text_color(theme.warning).child(t!("Without a password, anyone who knows the address can use this source.")));
                 }

@@ -84,7 +84,31 @@ function normalizeUrl(input) {
   return u.toString();
 }
 
-async function call(src, path, { method = "GET", body, timeout = 15000, signal, cache } = {}) {
+// A fixed address at a source index (…/user/<user>/<source>/, docs/BACKEND-API.md) redirects to where a
+// source hosted on a device runs now. Redirects to another host drop the password header, so the
+// redirect target of muzic.json is looked up once and used directly.
+const INDEXED = /^https?:\/\/[^/]+\/user\/[^/]+\/[^/]+\/$/;
+const live = new Map();
+function baseOf(src, fresh) {
+  if (!INDEXED.test(src.url)) return src.url;
+  if (fresh || !live.has(src.url)) {
+    const p = fetch(new URL("muzic.json", src.url), { cache: "no-store", signal: AbortSignal.timeout(10000) })
+      .then(async (r) => {
+        if (!r.ok) throw new SourceError(src, r.status, (await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+        return new URL(".", r.url).href;
+      })
+      .catch((e) => {
+        live.delete(src.url);
+        throw e instanceof SourceError ? e : new SourceError(src, 0, tr("unreachable"));
+      });
+    live.set(src.url, p);
+  }
+  return live.get(src.url);
+}
+
+async function call(src, path, opts = {}, fresh = false) {
+  const { method = "GET", body, timeout = 15000, signal, cache } = opts;
+  const base = await baseOf(src, fresh);
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   signal?.addEventListener("abort", () => ctrl.abort());
@@ -92,11 +116,13 @@ async function call(src, path, { method = "GET", body, timeout = 15000, signal, 
   if (src.password) headers.Authorization = "Bearer " + src.password;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
-    const r = await fetch(new URL(path.replace(/^\//, ""), src.url), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal, cache });
+    const r = await fetch(new URL(path.replace(/^\//, ""), base), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal, cache });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new SourceError(src, r.status, data.error || `HTTP ${r.status}`);
     return data;
   } catch (e) {
+    // The source moved (new tunnel after a restart): look it up again
+    if (!fresh && base !== src.url && !signal?.aborted && (!(e instanceof SourceError) || [502, 530].includes(e.status))) return call(src, path, opts, true);
     if (e instanceof SourceError) throw e;
     throw new SourceError(src, 0, e.name === "AbortError" ? tr("timed out") : tr("unreachable"));
   } finally {
