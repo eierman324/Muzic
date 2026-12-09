@@ -371,7 +371,8 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
 
     /// Every song with a Spotify link: the wanted fields back, with the Spotify ID as its ID.
     pub async fn lookup(_cx: &Ctx<'_>, want: &Value) -> Result<Option<Value>> {
-        if !cfg!(windows) || !set_up() {
+        // Answers before setup too: `stream` then says what is missing, and nothing "not found" gets cached
+        if !cfg!(windows) {
             return Ok(None);
         }
         let Some(id) = want["link"].as_str().and_then(track_id) else { return Ok(None) };
