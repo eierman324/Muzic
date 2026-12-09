@@ -379,7 +379,12 @@ async function browseSpotify(type, id) {
       sections: [{ title: "", layout: "list", items: m.songs.map((t, i) => ({ ...t, index: String(i + 1) })) }],
     };
   if (type === "playlist") return { kind: "playlist", src, header: { title: m.title, subtitle: [m.owner, n].filter(Boolean).join(" • "), thumb: m.thumb }, sections: [{ title: "", layout: "list", items: m.songs }] };
-  return { kind: "artist", src, header: { title: m.name, thumb: m.thumb }, sections: [{ title: tr("Popular songs"), layout: "list", items: m.songs }] };
+  const sections = [
+    { title: tr("Popular songs"), layout: "list", items: m.songs },
+    { title: tr("Discography"), layout: "carousel", items: m.albums },
+    { title: tr("Fans also like"), layout: "carousel", items: m.related },
+  ].filter((s) => s.items.length);
+  return { kind: "artist", src, header: { title: m.name, thumb: m.thumb }, sections };
 }
 
 export async function browse(refStr) {

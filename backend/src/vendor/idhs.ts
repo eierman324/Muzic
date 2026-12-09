@@ -5,7 +5,7 @@
 //
 // Changes: no logger, cache, service guard or HttpClient (plain fetch with the User-Agent of
 // src/utils/http-backend-fetch.ts); the token lives in memory;
-// search returns Spotify's raw answer instead of picking one best match.
+// search returns Spotify's raw answer instead of picking one best match; `pathfinder` runs any persisted query.
 //
 // This is not Spotify's official API: it uses the token of the open.spotify.com web player.
 // Spotify can change or block it at any time.
@@ -13,6 +13,10 @@
 const BASE_URL = "https://open.spotify.com";
 const API_URL = "https://api-partner.spotify.com/pathfinder/v1";
 const SEARCH_DESKTOP_HASH = "75bbf6bfcfdf85b8fc828417bfad92b7cd66bf7f556d85670f4da8292373ebec";
+// Not from idonthavespotify: hashes of the persisted queries in the web-player JS bundle
+// (`"getAlbum","query","<hash>"`); they change when Spotify changes the query.
+export const GET_ALBUM_HASH = "0b6ce3511e1b02e4a40fa95440f992acbe85080eb308af9194322d708fc1914f";
+export const ARTIST_OVERVIEW_HASH = "eafb1620d783ece118e72fbfede2b0064483e029d3c1aafafa1c2de0e25a89e7";
 const PLAYER_JS_REGEX = /"(https:\/\/[^" ]+\/(?:mobile-)?web-player\.[0-9a-f]+\.js)"/;
 const SECRETS_REGEX = /\{\s*secret\s*:\s*["']([^"']+)["']\s*,\s*version\s*:\s*(\d+)\s*\}/g;
 const TIMEOUT = 10_000;
@@ -88,17 +92,22 @@ export async function generateTotp(serverTime: number, secret: string): Promise<
   return String(code % 10 ** 6).padStart(6, "0");
 }
 
-/** Raw answer of the web player's `searchDesktop` query (`data.searchV2`). */
-export async function searchDesktop(query: string, limit: number): Promise<any> {
+/** Raw `data` of a persisted query of the web player (pathfinder GraphQL). */
+export async function pathfinder(operationName: string, hash: string, variables: object): Promise<any> {
   const url = new URL(`${API_URL}/query`);
-  url.searchParams.set("operationName", "searchDesktop");
-  url.searchParams.set("variables", JSON.stringify({ searchTerm: query, offset: 0, limit, numberOfTopResults: 5 }));
-  url.searchParams.set("extensions", JSON.stringify({ persistedQuery: { version: 1, sha256Hash: SEARCH_DESKTOP_HASH } }));
+  url.searchParams.set("operationName", operationName);
+  url.searchParams.set("variables", JSON.stringify(variables));
+  url.searchParams.set("extensions", JSON.stringify({ persistedQuery: { version: 1, sha256Hash: hash } }));
   const res = await get(url.toString(), {
     headers: { Authorization: `Bearer ${await accessToken()}`, "app-platform": "WebPlayer" },
   });
-  const data = (await res.json()) as { data?: { searchV2?: unknown; search?: unknown } };
-  const search = data.data?.searchV2 ?? data.data?.search;
+  return ((await res.json()) as { data?: unknown }).data;
+}
+
+/** Raw answer of the web player's `searchDesktop` query (`data.searchV2`). */
+export async function searchDesktop(query: string, limit: number): Promise<any> {
+  const data = await pathfinder("searchDesktop", SEARCH_DESKTOP_HASH, { searchTerm: query, offset: 0, limit, numberOfTopResults: 5 });
+  const search = data?.searchV2 ?? data?.search;
   if (!search) throw new Error("Spotify: no search results in the answer");
   return search;
 }

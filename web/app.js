@@ -8,6 +8,9 @@ import { sameTrack } from "./match.js";
 import { exportLibrary, importLibrary, upgrade } from "./library.js";
 import { t as tr, lang, setLang, translateDom } from "./i18n.js";
 import * as B from "./backend.js";
+import { parseList } from "./listfile.js";
+import * as Lyrics from "./lyrics.js";
+import * as Fx from "./fx.js";
 import * as Sync from "./sync.js";
 
 const DOCS_URL = "https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md";
@@ -142,7 +145,8 @@ function openPlMenu(anchor, items) {
   }
   m.innerHTML =
     `<b>${tr("Add to playlist")}</b><button role="menuitem" data-act="plpick" data-u="">${icon("add")}${tr("New playlist …")}</button>` +
-    lib.playlists.map((p) => `<button role="menuitem" data-act="plpick" data-u="${esc(p.uid)}">${esc(p.name)}<small>${p.songs.length}</small></button>`).join("");
+    lib.playlists.map((p) => `<button role="menuitem" data-act="plpick" data-u="${esc(p.uid)}">${esc(p.name)}<small>${p.songs.length}</small></button>`).join("") +
+    (plPending.length === 1 ? `<hr><button role="menuitem" data-act="dlopen">${icon("dl")}${tr("Download …")}</button>` : "");
   m.hidden = false;
   const r = anchor.getBoundingClientRect();
   const h = m.offsetHeight;
@@ -183,6 +187,8 @@ const fmt = (s) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 };
 const pad2 = (n) => String(n).padStart(2, "0");
+/** Artist names as links to their pages where known (#65). */
+const artistLinks = (t) => (t.artists?.length ? t.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ") : esc(artistName(t)));
 const artistName = (i) => i.artists?.map((a) => a.name).join(", ") || i.subtitle?.split(" • ")[0] || "";
 const img = (src, cls = "", alt = "") =>
   src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="${cls}"></div>`;
@@ -275,7 +281,7 @@ function row(item, { lead, list, pos, thumbs = false, tag = true, extra = false,
   return `<div class="row ${playing ? "playing" : ""} ${extra ? "extra" : ""}" data-r="${r}" ${list != null ? `data-l="${list}" data-p="${pos}"` : ""} ${queueIdx != null ? `data-qi="${queueIdx}"` : ""} tabindex="0">
     ${lead != null ? `<span class="time">${esc(lead)}</span>` : ""}
     ${thumbs ? img(item.thumb, "mini", item.title) : ""}
-    <span class="ttl"><b>${esc(item.title)}</b><small>${esc(artistName(item))}</small></span>
+    <span class="ttl"><b>${esc(item.title)}</b><small>${item.type === "song" ? artistLinks(item) : esc(artistName(item))}</small></span>
     ${acts}
     <span class="len">${esc(item.duration || "")}</span>
     ${tag ? (item.type === "song" ? srcTag(item) : `<span class="tg">${esc((item.label || item.type).toUpperCase())}</span>`) : ""}
@@ -625,8 +631,7 @@ function pageLibrary(tab = "songs") {
       : `<section class="panel flat"><div class="empty"><b>${tr("No favorite songs yet")}</b>${tr("Click the heart on a song and it lands here. It is only saved in this browser.")}</div></section>`;
   else if (tab === "playlists")
     body =
-      `<div class="btnrow"><button class="cta" data-act="plnew">${icon("add")}${tr("New playlist")}</button></div>
-      <form class="addsrc plimport" id="plImport"><input id="plImportText" placeholder="${tr("Spotify playlist link or copied songs")}" aria-label="${tr("Import from Spotify")}" autocomplete="off"><button class="cta ghost">${icon("dl")}${tr("Import")}</button></form>` +
+      `<div class="btnrow"><button class="cta plplus" data-act="plplus" aria-haspopup="menu" title="${tr("New playlist or import")}" aria-label="${tr("New playlist or import")}">${icon("add")}</button></div>` +
       (lib.playlists.length
         ? `<div class="libgrid">${lib.playlists
             .map(
@@ -724,40 +729,176 @@ function dragSongs(p) {
 // Sort order per playlist, for this visit
 const plSort = {};
 
-/** Spotify playlist/album link or copied songs → new playlist (needs the backend). */
-async function importSpotify(text) {
+/** Saves imported songs as a playlist and opens it. */
+function finishImport(name, songs, missing, opts = {}, note = "") {
+  const p = newPlaylist(name, songs, opts);
+  toast(tr("Imported “{name}” with {n} songs", { name: p.name, n: p.songs.length }) + (missing ? ". " + tr("{n} songs couldn't be read.", { n: missing }) : "") + note);
+  location.hash = "#/playlist/" + p.uid;
+}
+
+/** Imported items → Spotify songs via the backend's `/v1/match`; { songs, missing }. */
+async function matchAll(items) {
+  if (!items.length) throw new Error(tr("No songs found in it"));
+  const found = await B.matchItems(items);
+  return { songs: found.filter(Boolean), missing: found.filter((s) => !s).length };
+}
+
+/** Link of Spotify or another service, or copied Spotify songs → new playlist (needs the backend, #13). */
+async function importText(text, name) {
+  if (!B.url()) return toast(tr("Importing needs a backend (Settings)"));
   const list = B.listLink(text);
   const ids = list ? [] : B.trackIds(text);
-  if (!list && !ids.length) return toast(tr("No Spotify link found"));
-  if (!B.url()) return toast(tr("Importing from Spotify needs a backend (Sources page)"));
+  const other = !list && !ids.length && text.match(/https?:\/\/\S+/)?.[0];
+  if (!list && !ids.length && !other) return toast(tr("No link found"));
   toast(tr("Importing …"));
   try {
     if (list) {
       const m = await B.page(list[0], list[1]);
       if (!m?.songs?.length) return toast(tr("Spotify knows no songs for this link"));
-      const p = newPlaylist(m.title || m.name || "Spotify", m.songs, { origin: m.link, thumb: m.thumb });
-      let msg = tr("Imported “{name}” with {n} songs", { name: p.name, n: p.songs.length });
-      if (m.truncated) msg += ". " + tr("Spotify only shows the first songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.");
-      toast(msg);
-      location.hash = "#/playlist/" + p.uid;
-    } else {
+      const note = m.truncated ? ". " + tr("Spotify only shows the first songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.") : "";
+      finishImport(name || m.title || m.name || "Spotify", m.songs, 0, { origin: m.link, thumb: m.thumb }, note);
+    } else if (ids.length) {
       const r = await B.tracks(ids);
       if (!r.songs.length) return toast(tr("Spotify knows none of these songs"));
-      const p = newPlaylist(tr("Spotify import"), r.songs);
-      toast(tr("Imported “{name}” with {n} songs", { name: p.name, n: p.songs.length }) + (r.missing ? ". " + tr("{n} songs couldn't be read.", { n: r.missing }) : ""));
-      location.hash = "#/playlist/" + p.uid;
+      finishImport(name || tr("Spotify import"), r.songs, r.missing);
+    } else {
+      const l = await B.importList(other);
+      if (!l?.items?.length) return toast(tr("Nothing found behind this link"));
+      const r = await matchAll(l.items);
+      if (!r.songs.length) return toast(tr("None of the songs were found on Spotify"));
+      finishImport(name || l.title || tr("Import"), r.songs, r.missing, { origin: other, thumb: l.thumb });
     }
   } catch (e) {
     toast(tr("Import failed: {e}", { e: e.message }));
   }
 }
 
-document.addEventListener("submit", (e) => {
-  if (e.target.id !== "plImport") return;
-  e.preventDefault();
-  const v = $("plImportText").value.trim();
-  if (v) importSpotify(v);
-});
+/** M3U or CSV file → new playlist. */
+async function importFile(file, name) {
+  if (!B.url()) return toast(tr("Importing needs a backend (Settings)"));
+  toast(tr("Importing …"));
+  try {
+    const r = await matchAll(parseList(await file.text()));
+    if (!r.songs.length) return toast(tr("None of the songs were found on Spotify"));
+    finishImport(name || file.name.replace(/\.[^.]*$/, ""), r.songs, r.missing);
+  } catch (e) {
+    toast(tr("Import failed: {e}", { e: e.message }));
+  }
+}
+
+/** Modal dialog with the given inner HTML; closes on Escape, backdrop click or [data-close]. */
+function openModal(html) {
+  const d = document.createElement("dialog");
+  d.className = "modal";
+  d.innerHTML = `<button class="ic mclose" data-close aria-label="${tr("Close")}">${icon("x")}</button>${html}`;
+  d.addEventListener("click", (e) => (e.target === d || e.target.closest("[data-close]")) && d.close());
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+// ---------- Download ----------
+let dlFx = false;
+function openDownload(t) {
+  const d = openModal(`<h2>${tr("Download")}</h2><p class="lead small">${tr("Saved as the source delivers it, without re-encoding.")}</p>
+    <div class="fxsw"><label><input type="checkbox" id="dlFx" ${dlFx ? "checked" : ""}> ${tr("Apply current equalizer and effects (WAV)")}</label></div>
+    <div class="mbtns"><button class="cta" id="dlGo">${icon("dl")}${tr("Download")}</button></div>`);
+  d.querySelector("#dlGo").onclick = () => {
+    dlFx = d.querySelector("#dlFx").checked;
+    d.close();
+    downloadSong(t, dlFx);
+  };
+}
+const AUDIO_EXT = { "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "m4a", "audio/mpeg": "mp3", "audio/webm": "webm", "audio/ogg": "ogg", "audio/flac": "flac", "audio/x-flac": "flac", "audio/wav": "wav", "audio/x-wav": "wav" };
+/** Saves a song: the file as the source delivers it, or rendered with the current effects as WAV. */
+async function downloadSong(t, withFx) {
+  toast(tr("Preparing download …"));
+  let s;
+  try {
+    s = await S.resolve(t);
+    const r = await fetch(s.url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    let blob = await r.blob();
+    let ext = AUDIO_EXT[(blob.type || s.mime || "").split(";")[0].trim()] || "audio";
+    if (withFx) {
+      blob = await Fx.renderWav(await blob.arrayBuffer());
+      ext = "wav";
+    }
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${artistName(t)} - ${t.title}.${ext}`.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  } catch (e) {
+    // Without CORS the browser cannot read the file; the plain file can still open in a new tab
+    if (s?.url && !withFx && e instanceof TypeError) return window.open(s.url, "_blank", "noopener");
+    toast(tr("Download failed: {why}", { why: e.message }));
+  }
+}
+
+function openImport() {
+  const d = openModal(`<h2>${tr("Import playlist")}</h2>
+    <p>${tr("Link to a playlist, album or song from Spotify, YouTube Music, Apple Music, Deezer or SoundCloud, or songs copied in the Spotify app (Ctrl+A, Ctrl+C). MuzicStream only takes title, artist and length and finds the songs in your sources.")}</p>
+    <form method="dialog" class="mform">
+      <textarea id="impText" rows="3" placeholder="https://…" aria-label="${tr("Link or copied songs")}"></textarea>
+      <input id="impName" placeholder="${tr("Name (optional)")}" aria-label="${tr("Name (optional)")}" autocomplete="off">
+      <div class="mbtns">
+        <label class="cta ghost">${icon("up")}${tr("From file (M3U, CSV)")}<input type="file" id="impFile" accept=".m3u,.m3u8,.csv,.txt" hidden></label>
+        <span style="flex:1"></span>
+        <button class="cta" value="ok">${icon("dl")}${tr("Import")}</button>
+      </div>
+    </form>`);
+  const name = () => d.querySelector("#impName").value.trim();
+  d.querySelector("#impText").focus();
+  d.querySelector("#impFile").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const n = name();
+    d.close();
+    importFile(f, n);
+  });
+  d.querySelector("form").addEventListener("submit", () => {
+    const v = d.querySelector("#impText").value.trim();
+    if (v) importText(v, name());
+  });
+}
+
+function openNewPlaylist() {
+  const d = openModal(`<h2>${tr("New playlist")}</h2>
+    <form method="dialog" class="mform"><input id="newPlName" placeholder="${tr("Name of the new playlist")}" aria-label="${tr("Name of the new playlist")}" autocomplete="off" required>
+    <div class="mbtns"><span style="flex:1"></span><button class="cta" value="ok">${icon("add")}${tr("Create")}</button></div></form>`);
+  const inp = d.querySelector("#newPlName");
+  inp.focus();
+  d.querySelector("form").addEventListener("submit", () => {
+    const n = inp.value.trim();
+    if (n) location.hash = "#/playlist/" + newPlaylist(n).uid;
+  });
+}
+
+/** Menu of the "+" button: new playlist or import. */
+function openPlPlus(anchor) {
+  let m = $("plplusmenu");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "plplusmenu";
+    m.className = "plmenu";
+    m.setAttribute("role", "menu");
+    document.body.append(m);
+    m.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      m.hidden = true;
+      b.dataset.k === "new" ? openNewPlaylist() : openImport();
+    });
+    document.addEventListener("click", (e) => !e.target.closest("#plplusmenu,[data-act=plplus]") && (m.hidden = true));
+  }
+  m.innerHTML = `<button role="menuitem" data-k="new">${icon("add")}${tr("New playlist")}</button><button role="menuitem" data-k="import">${icon("dl")}${tr("Import playlist …")}</button>`;
+  m.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = r.bottom + 6 + "px";
+  m.querySelector("button").focus();
+}
+
 document.addEventListener("input", (e) => {
   if (e.target.id !== "plFilter") return;
   const q = e.target.value.trim().toLowerCase();
@@ -1160,6 +1301,24 @@ async function route() {
     route();
     return openSearch();
   }
+  if (hash.startsWith("/add?")) {
+    // Link or QR code from "Host sources" in the desktop app (#69): add the source, then show the sources
+    const q = new URLSearchParams(hash.slice(5));
+    history.replaceState(null, "", location.pathname + "#/sources");
+    const u = q.get("u");
+    // Asked first: any page could link here
+    if (u && confirm(tr("Add the source {url}?", { url: u }))) {
+      toast(tr("Checking source …"));
+      S.add(u, q.get("p") || undefined)
+        .then((src) => {
+          toast(tr("“{name}” added", { name: src.name }));
+          S.check(src).then(() => location.hash === "#/sources" && route());
+          route();
+        })
+        .catch((err) => toast(err.message));
+    }
+    return route();
+  }
   const token = ++routeToken;
   REG = [];
   LISTS = [];
@@ -1221,6 +1380,8 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest("#plmenu, [data-act=pladd]")) closePlMenu();
   const go = e.target.closest("[data-go]");
   if (go) return (location.hash = go.dataset.go);
+  // Artist/album links inside a row open the page instead of playing the song (#65)
+  if (e.target.closest(".row a[href]")) return;
   const actEl = e.target.closest("[data-act]");
   const itemEl = e.target.closest("[data-r]");
   const item = itemEl ? REG[+itemEl.dataset.r] : null;
@@ -1242,11 +1403,13 @@ document.addEventListener("click", (e) => {
         return openPlMenu(actEl, actEl.dataset.l != null ? LISTS[+actEl.dataset.l] : [item]);
       case "plpick":
         return pickPlaylist(actEl.dataset.u);
-      case "plnew": {
-        const name = prompt(tr("Name of the new playlist"), "")?.trim();
-        if (name) location.hash = "#/playlist/" + newPlaylist(name).uid;
-        return;
-      }
+      case "dlopen":
+        closePlMenu();
+        return openDownload(plPending[0]);
+      case "plnew":
+        return openNewPlaylist();
+      case "plplus":
+        return openPlPlus(actEl);
       case "plremove": {
         const p = findPl(location.hash.split("/")[2]);
         if (!p) return;
@@ -1757,11 +1920,7 @@ function switchSource(srcId) {
 function renderNow() {
   const t = current();
   $("pTitle").textContent = t ? t.title : tr("Nothing playing");
-  $("pArtist").innerHTML = t
-    ? t.artists?.length
-      ? t.artists.map((a) => (a.ref ? `<a href="${browseHref(a.ref)}">${esc(a.name)}</a>` : esc(a.name))).join(", ")
-      : esc(artistName(t))
-    : tr("Pick a song");
+  $("pArtist").innerHTML = t ? artistLinks(t) : tr("Pick a song");
   $("pArt").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
   showDuration();
   syncFavs();
@@ -1831,7 +1990,25 @@ function renderFs() {
   const big = t?.thumb ? t.thumb.replace(/=w\d+-h\d+/, "=w1200-h1200") : "";
   $("fsArt").style.backgroundImage = big ? `url("${big}")` : "";
   $("fsBg").style.backgroundImage = t?.thumb ? `url("${t.thumb}")` : "";
+  if (!fsp.hidden && fsTab === "lyrics") Lyrics.show(t);
 }
+
+// Full screen: queue or lyrics on the side (#31), the choice is kept
+let fsTab = localStorage.getItem("ms:fsTab") || "queue";
+function setFsTab(tab) {
+  fsTab = tab;
+  localStorage.setItem("ms:fsTab", tab);
+  document.querySelectorAll("[data-fstab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.fstab === tab)));
+  $("fsQueue").hidden = tab !== "queue";
+  $("fsLyrics").hidden = tab !== "lyrics";
+  if (tab === "lyrics" && !fsp.hidden) Lyrics.show(current()).then(Lyrics.resume);
+}
+document.querySelector(".fsp-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-fstab]");
+  if (b) setFsTab(b.dataset.fstab);
+});
+Lyrics.init($("fsLyrics"), () => audio.currentTime * 1000, (ms) => (audio.currentTime = ms / 1000));
+audio.addEventListener("play", () => fsTab === "lyrics" && Lyrics.resume());
 
 function renderFsQueue() {
   if (fsp.hidden) return;
@@ -1846,6 +2023,7 @@ function openFs() {
   fsp.hidden = false;
   document.body.classList.add("fsp-open");
   $("fsSrc").append(playerSrcWrap); // move the source picker into the full-screen player
+  setFsTab(fsTab);
   renderFs();
   renderFsQueue();
   requestAnimationFrame(() => fsp.classList.add("open"));
@@ -1871,9 +2049,10 @@ $("fsPrev").onclick = prev;
 $("fsShuffle").onclick = () => $("bShuffle").click();
 $("fsRepeat").onclick = () => $("bRepeat").click();
 $("fsFav").onclick = () => current() && toggleFavSong(current());
+$("pPl").onclick = $("fsPl").onclick = (e) => current() && openPlMenu(e.currentTarget, [current()]);
 fsp.addEventListener("click", (e) => {
   // Link to artist/album: close full screen, open the page
-  if (e.target.closest("#fsArtist a, #fsAlbum a")) closeFs(true);
+  if (e.target.closest("#fsArtist a, #fsAlbum a, .row a[href]")) closeFs(true);
 });
 fsp.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("srcPop").classList.contains("open")) closeFs();
@@ -2120,18 +2299,103 @@ slider(
   (v) => audio.duration && (audio.currentTime = v * audio.duration)
 );
 
+// ---------- Equalizer and effects (#66) ----------
+Fx.init(audio, () => next());
+const fxMark = () => $("bFx").classList.toggle("on", Fx.active());
+fxMark();
+
+function openFx() {
+  const f = Fx.fx;
+  const range = (k, min, max, step, val, label, show) =>
+    `<label class="fxk"><span>${esc(label)}<b data-show="${k}">${esc(show(val))}</b></span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
+  const shows = {
+    speed: (v) => (+v).toFixed(2) + "×",
+    pitch: (v) => (v > 0 ? "+" : "") + v,
+    reverb: (v) => v + " %",
+    echo: (v) => v + " %",
+    distortion: (v) => v + " %",
+    crossfade: (v) => (+v ? v + " s" : tr("Off")),
+  };
+  const presetOpts = () =>
+    `<option value="" ${f.preset ? "" : "selected"} disabled>${tr("Custom")}</option>` +
+    Object.keys(Fx.presets()).map((n) => `<option value="${esc(n)}" ${n === f.preset ? "selected" : ""}>${esc(tr(n))}</option>`).join("");
+  const d = openModal(`<h2>${tr("Equalizer & effects")}</h2>
+    <div class="fxtop"><select id="fxPreset" aria-label="${tr("Preset")}">${presetOpts()}</select>
+      <button class="ic" id="fxDel" title="${tr("Delete preset")}">${icon("x")}</button><span style="flex:1"></span>
+      <input id="fxName" placeholder="${tr("Name of the preset")}" autocomplete="off"><button class="cta ghost" id="fxSave">${icon("add")}${tr("Save as preset")}</button></div>
+    <div class="fxbands">${Fx.BANDS.map((hz, i) => `<label><b data-band="${i}">${f.eq[i] > 0 ? "+" : ""}${f.eq[i]}</b><input type="range" data-band="${i}" min="-12" max="12" step="0.5" value="${f.eq[i]}" aria-label="${hz} Hz"><span>${hz >= 1000 ? hz / 1000 + "k" : hz}</span></label>`).join("")}</div>
+    <div class="fxknobs">
+      ${range("speed", 0.5, 2, 0.05, f.speed, tr("Speed"), shows.speed)}
+      ${range("pitch", -12, 12, 1, f.pitch, tr("Pitch"), shows.pitch)}
+      ${range("reverb", 0, 100, 1, f.reverb, tr("Reverb"), shows.reverb)}
+      ${range("echo", 0, 100, 1, f.echo, tr("Echo"), shows.echo)}
+      ${range("distortion", 0, 100, 1, f.distortion, tr("Distortion"), shows.distortion)}
+      ${range("crossfade", 0, 12, 1, f.crossfade, tr("Crossfade"), shows.crossfade)}
+    </div>
+    <label class="fxk fxvol"><span>${tr("Volume")}<b data-show="vol"></b></span><input type="range" data-vol min="0" max="100" step="1"></label>
+    <div class="fxsw"><label><input type="checkbox" data-sw="boost" ${f.boost ? "checked" : ""}> ${tr("Up to 1000 %")}</label>
+      <label><input type="checkbox" data-sw="normalize" ${f.normalize ? "checked" : ""}> ${tr("Normalize volume")}</label>
+      <label><input type="checkbox" data-sw="mono" ${f.mono ? "checked" : ""}> ${tr("Mono")}</label>
+      <span style="flex:1"></span><button class="cta ghost" id="fxReset">${tr("Reset")}</button></div>
+    <p class="fxnote">${tr("Effects need sources that allow CORS. Saved in this browser only.")}</p>`);
+  const refresh = () => {
+    d.querySelector("#fxPreset").innerHTML = presetOpts();
+    d.querySelector("#fxDel").hidden = !Fx.fx.custom.some(([n]) => n === Fx.fx.preset);
+    d.querySelectorAll("[data-band]").forEach((el) => {
+      const v = Fx.fx.eq[+el.dataset.band];
+      el.tagName === "INPUT" ? (el.value = v) : (el.textContent = (v > 0 ? "+" : "") + v);
+    });
+    d.querySelectorAll("input[data-k]").forEach((el) => {
+      el.value = Fx.fx[el.dataset.k];
+      d.querySelector(`[data-show=${el.dataset.k}]`).textContent = shows[el.dataset.k](Fx.fx[el.dataset.k]);
+    });
+    d.querySelectorAll("[data-sw]").forEach((el) => (el.checked = !!Fx.fx[el.dataset.sw]));
+    const vol = d.querySelector("[data-vol]");
+    vol.max = volMax() * 100;
+    vol.value = Math.round(curVol * 100);
+    d.querySelector("[data-show=vol]").textContent = Math.round(curVol * 100) + " %";
+    fxMark();
+  };
+  refresh();
+  d.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.dataset.band != null) {
+      const eq = [...Fx.fx.eq];
+      eq[+el.dataset.band] = +el.value;
+      Fx.set({ eq, preset: "" });
+    } else if (el.dataset.k) Fx.set({ [el.dataset.k]: +el.value });
+    else if (el.dataset.vol != null) setVolume(+el.value / 100);
+    else if (el.dataset.sw) {
+      Fx.set({ [el.dataset.sw]: el.checked });
+      if (el.dataset.sw === "boost") setVolume(curVol); // switched off: back to at most 100 %
+    } else return;
+    refresh();
+  });
+  d.querySelector("#fxPreset").onchange = (e) => (Fx.usePreset(e.target.value), refresh());
+  d.querySelector("#fxSave").onclick = () => (Fx.savePreset(d.querySelector("#fxName").value), (d.querySelector("#fxName").value = ""), refresh(), Sync.changed());
+  d.querySelector("#fxDel").onclick = () => (Fx.deletePreset(Fx.fx.preset), refresh(), Sync.changed());
+  d.querySelector("#fxReset").onclick = () => (Fx.reset(), refresh());
+}
+$("bFx").onclick = openFx;
+
+// Volume 0–1, or up to 10 with "Up to 1000 %"; above 1 a gain in the effects graph takes over
+const volMax = () => (Fx.fx.boost ? 10 : 1);
+let curVol = 0;
 function setVolume(v, save = true) {
-  audio.volume = v;
+  v = Math.min(volMax(), Math.max(0, v));
+  curVol = v;
+  audio.volume = Math.min(1, v);
   audio.muted = v === 0;
-  $("volFill").style.width = v * 100 + "%";
+  Fx.setGain(Math.max(1, v));
+  $("volFill").style.width = (v / volMax()) * 100 + "%";
   $("bMute").innerHTML = icon(v === 0 ? "mute" : "vol");
   if (save) store.set("volume", v);
 }
-slider($("vol"), "vol", (v) => setVolume(v));
+slider($("vol"), "vol", (f) => setVolume(f * volMax()));
 let lastVol = store.get("volume", 0.8) || 0.8;
 $("bMute").onclick = () => {
-  if (audio.volume > 0) {
-    lastVol = audio.volume;
+  if (curVol > 0) {
+    lastVol = curVol;
     setVolume(0);
   } else setVolume(lastVol || 0.8);
 };
@@ -2188,6 +2452,8 @@ Promise.all(S.active().map(S.refreshManifest)).then((r) => {
 });
 
 // ---------- Sync ----------
+// Own equalizer presets sync with the library
+Object.defineProperty(lib, "eqPresets", { get: () => Fx.fx.custom, set: (v) => Fx.set({ custom: v }) });
 Sync.init({
   lib,
   save: saveLib,

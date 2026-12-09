@@ -7,6 +7,9 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[build-dependencies]
+winresource = "0.1"
+
 [[bin]]
 name = "muzic"
 path = "src/main.rs"
@@ -19,7 +22,7 @@ muzic-player = { path = "../muzic-player" }
 muzic-host = { path = "../muzic-host" }
 muzic-os = { path = "../muzic-os" }
 raw-window-handle = "0.6"
-tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "fs", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
 futures = "0.3"
 async-channel = "2"
@@ -29,6 +32,7 @@ serde_json = "1"
 sha2 = "0.10"
 sys-locale = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+qrcode = { version = "0.15.0", default-features = false }
 
 # Installer: `cargo packager --release` in desktop/crates/muzic-app.
 # Fetch the runtime files first: scripts/fetch-vendor.ps1 or scripts/fetch-vendor.sh.

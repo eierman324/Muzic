@@ -78,6 +78,8 @@ fn main() {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(900.), px(600.))),
+                // Shown in the taskbar and Alt+Tab; the title bar itself draws no text
+                titlebar: Some(TitlebarOptions { title: Some("MuzicStream".into()), ..TitleBar::title_bar_options() }),
                 ..TitleBar::window_options()
             };
             let core = core.clone();

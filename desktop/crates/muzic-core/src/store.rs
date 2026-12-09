@@ -79,6 +79,50 @@ fn migrate(conn: &Connection) -> Result<(), Error> {
     Ok(())
 }
 
+const TABLES: [&str; 6] = ["kv", "favorites", "history", "playlists", "saved", "playlist_songs"];
+
+/// False only for real damage; a locked file (another instance) counts as healthy.
+fn healthy(conn: &Connection) -> bool {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    match conn.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)) {
+        Ok(s) => s == "ok",
+        Err(rusqlite::Error::SqliteFailure(e, _)) => !matches!(e.code, DatabaseCorrupt | NotADatabase),
+        Err(_) => true,
+    }
+}
+
+/// A damaged database ("database disk image is malformed") is moved aside as
+/// `<name>.broken-<time>` (with its WAL), and every row that can still be read goes into a new one.
+fn salvage(path: &Path) -> Result<(), Error> {
+    let io = |e: std::io::Error| Error::Store(e.to_string());
+    let broken = PathBuf::from(format!("{}.broken-{}", path.display(), now()));
+    std::fs::rename(path, &broken).map_err(io)?;
+    for ext in ["-wal", "-shm"] {
+        let side = PathBuf::from(format!("{}{ext}", path.display()));
+        if side.exists() {
+            std::fs::rename(&side, format!("{}{ext}", broken.display())).map_err(io)?;
+        }
+    }
+    let conn = Connection::open(path)?;
+    migrate(&conn)?;
+    if conn.execute("ATTACH DATABASE ?1 AS old", [broken.to_string_lossy()]).is_err() {
+        return Ok(());
+    }
+    for t in TABLES {
+        if conn.execute(&format!("INSERT OR IGNORE INTO main.{t} SELECT * FROM old.{t}"), []).is_ok() {
+            continue;
+        }
+        // Damaged table: copy row by row, skipping what cannot be read
+        let max: i64 = conn.query_row(&format!("SELECT max(rowid) FROM old.{t}"), [], |r| r.get(0)).unwrap_or(10_000);
+        let sql = format!("INSERT OR IGNORE INTO main.{t} SELECT * FROM old.{t} WHERE rowid = ?1");
+        for id in 1..=max.min(1_000_000) {
+            let _ = conn.execute(&sql, [id]);
+        }
+    }
+    let _ = conn.execute_batch("DETACH DATABASE old");
+    Ok(())
+}
+
 /// Random UUID (version 4) for playlists.
 pub fn new_uid() -> String {
     use std::hash::{BuildHasher, Hasher};
@@ -96,19 +140,34 @@ pub fn new_uid() -> String {
 
 impl Store {
     /// The app's data folder, e.g. `%APPDATA%\eierman\Muzic\data` on Windows.
-    /// `MUZIC_DATA` sets a different folder (e.g. for testing).
+    /// `MUZIC_DATA` sets a different folder (e.g. for testing). The portable version (#67) has
+    /// a file `portable` next to the program and keeps its data in `data` beside it.
     pub fn default_dir() -> Option<PathBuf> {
         if let Some(d) = std::env::var_os("MUZIC_DATA").filter(|d| !d.is_empty()) {
             return Some(PathBuf::from(d));
         }
+        if let Some(dir) = Self::portable_dir() {
+            return Some(dir.join("data"));
+        }
         directories::ProjectDirs::from("cc", "eierman", "Muzic").map(|d| d.data_dir().to_path_buf())
+    }
+
+    /// Folder of the portable version (the program's folder, when it holds `portable`).
+    pub fn portable_dir() -> Option<PathBuf> {
+        let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+        dir.join("portable").is_file().then_some(dir)
     }
 
     pub fn open(path: &Path) -> Result<Store, Error> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| Error::Store(e.to_string()))?;
         }
-        let conn = Connection::open(path)?;
+        let mut conn = Connection::open(path)?;
+        if !healthy(&conn) {
+            drop(conn);
+            salvage(path)?;
+            conn = Connection::open(path)?;
+        }
         migrate(&conn)?;
         Ok(Store { conn: Mutex::new(conn), rev: AtomicU64::new(0) })
     }
@@ -126,6 +185,11 @@ impl Store {
     /// Goes up with every change to the library.
     pub fn revision(&self) -> u64 {
         self.rev.load(Ordering::Relaxed)
+    }
+
+    /// Counts a change kept outside the library tables (e.g. presets), so it gets synced.
+    pub fn touch(&self) {
+        self.rev.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Connection for a library change (counts it in `revision`).
@@ -433,6 +497,35 @@ mod tests {
             yt_id: None,
             alts: vec![Alt { src: "s1".into(), id: key.into() }],
         }
+    }
+
+    #[test]
+    fn locked_file_is_left_alone() {
+        let dir = std::env::temp_dir().join(format!("muzic-locked-{}", new_uid()));
+        let path = dir.join("muzic.db");
+        Store::open(&path).unwrap().set("lang", "de").unwrap();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; UPDATE kv SET value = value;").unwrap();
+        let _ = Store::open(&path);
+        assert!(!std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".broken-")));
+        drop(other);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn damaged_file_is_replaced() {
+        let dir = std::env::temp_dir().join(format!("muzic-salvage-{}", new_uid()));
+        let path = dir.join("muzic.db");
+        Store::open(&path).unwrap().set("lang", "de").unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        let n = bytes.len();
+        bytes[100..n].fill(0x5a);
+        std::fs::write(&path, bytes).unwrap();
+        let _ = std::fs::remove_file(dir.join("muzic.db-wal"));
+        let store = Store::open(&path).unwrap();
+        store.set("lang", "en").unwrap();
+        assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".broken-")));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
