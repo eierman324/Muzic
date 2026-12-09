@@ -384,8 +384,8 @@ impl MuzicApp {
             .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), matches!(page, Page::Library(LibraryTab::Saved | LibraryTab::Albums | LibraryTab::Artists)), cx))
             .child(tile(
                 "nav-lib",
-                Lucide::Library,
-                "Library",
+                Lucide::ListMusic,
+                "Playlists",
                 0x047857,
                 0x0e7490,
                 Page::Library(LibraryTab::Playlists),
@@ -1015,7 +1015,7 @@ impl MuzicApp {
         };
         v_flex()
             .gap_8()
-            .child(page_title(if tab == LibraryTab::Playlists { t!("Library") } else { t!("Saved") }))
+            .child(page_title(if tab == LibraryTab::Playlists { t!("Playlists") } else { t!("Saved") }))
             .child(tabs)
             .child(if n == 0 { self.render_empty(t!("Empty"), empty, cx) } else { grid.into_any_element() })
             .into_any_element()

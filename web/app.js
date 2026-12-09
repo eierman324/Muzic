@@ -1350,7 +1350,7 @@ async function route() {
     return pageSaved(arg || "songs");
   }
   if (page === "library") {
-    document.title = `${tr("Library")} – MuzicStream`;
+    document.title = `${tr("Playlists")} – MuzicStream`;
     return pageLibrary(arg || "playlists");
   }
   if (page === "playlist") return pagePlaylist(arg);
