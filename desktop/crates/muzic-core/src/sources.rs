@@ -673,6 +673,7 @@ impl Muzic {
                     duration: t.dur,
                     isrc: t.isrc.clone(),
                     yt_id: t.yt_id.clone(),
+                    link: Some(t.link.clone()).filter(|l| !l.is_empty()),
                 })
                 .collect();
             let mut out = Vec::with_capacity(want.len());

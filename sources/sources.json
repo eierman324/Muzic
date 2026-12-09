@@ -65,6 +65,20 @@
     "port": 8787
   },
   {
+    "id": "spotify",
+    "name": "Spotify",
+    "short": "SPOT",
+    "description": "Plays Spotify songs with your own Spotify account (Premium), Windows only. Needs a backend for search. Set up at /login on the computer running it.",
+    "features": [
+      "search",
+      "lookup"
+    ],
+    "cloudflare": false,
+    "folder": false,
+    "vars": [],
+    "port": 8091
+  },
+  {
     "id": "youtube-direct",
     "name": "YouTube Music (direct)",
     "short": "YTD",

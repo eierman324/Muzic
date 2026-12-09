@@ -150,8 +150,10 @@ Nur anbieten, wenn das entsprechende Feature im Manifest steht.
 Prüft für mehrere Songs auf einmal, ob die Quelle sie hat. Der Player nutzt das für Favoriten und Verlauf (Songs, die keine aktive Quelle hat, werden ausgegraut). Ohne `lookup` fällt der Player auf `/search` zurück, was langsamer ist.
 
 ```json
-{ "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…" } ] }
+{ "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
+`link` ist der normalisierte Link des Songs (z. B. seine Spotify-Seite). Eine Quelle, die nur abspielt, wie `sources/spotify`, kann allein daraus antworten und die übrigen Felder zurückgeben.
+
 Höchstens 25 Einträge pro Anfrage. Antwort in gleicher Reihenfolge, `null` für „nicht vorhanden“:
 ```json
 { "results": [ Track, null ] }

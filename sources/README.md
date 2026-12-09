@@ -21,6 +21,7 @@ By hand:
    | [`audius/`](audius/) | Audius, current music by independent artists (not public domain) | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
    | [`library/`](library/) | Your own audio files from a folder (tags are read) | local only | |
    | [`youtube-music/`](youtube-music/) | YouTube Music with home page, albums, artists, radio (yt-dlp + bgutil) | local only (Docker) | |
+   | [`spotify/`](spotify/) | Plays Spotify songs with your own account (Premium) through Spotify's player in a hidden Edge; needs the Hub for search | Windows only | |
    | [`youtube-direct/`](youtube-direct/) | Same as youtube-music, but audio straight from YouTube's player API, no yt-dlp (approach from Riff) | local only | |
 
 2. **Start it** (see the README in its folder)

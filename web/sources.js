@@ -437,7 +437,7 @@ export async function radio(item) {
 const lookupCache = new Map(); // `${srcId}|${bucketKey}|${dur}` → alt | null
 
 async function lookupIn(src, items) {
-  const want = items.map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, ytId: t.ytId }));
+  const want = items.map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, ytId: t.ytId, link: t.link || undefined }));
   if (src.features.includes("lookup")) {
     const out = [];
     for (let i = 0; i < want.length; i += 25) {

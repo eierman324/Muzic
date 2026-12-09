@@ -150,8 +150,10 @@ Only offer them if the matching feature is listed in the manifest.
 Checks for several songs at once whether the source has them. The player uses this for favorites and history (songs no active source has are greyed out). Without `lookup` the player falls back to `/search`, which is slower.
 
 ```json
-{ "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…" } ] }
+{ "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
+`link` is the song's normalized link (e.g. its Spotify page). A source that only plays, like `sources/spotify`, can answer from it alone and echo the other fields.
+
 At most 25 entries per request. Response in the same order, `null` for “not available”:
 ```json
 { "results": [ Track, null ] }

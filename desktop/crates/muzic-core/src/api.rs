@@ -205,6 +205,9 @@ pub struct LookupQuery {
     pub isrc: Option<String>,
     #[serde(rename = "ytId", skip_serializing_if = "Option::is_none")]
     pub yt_id: Option<String>,
+    /// The song's normalized link (e.g. an open.spotify.com track), for sources that only play.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
