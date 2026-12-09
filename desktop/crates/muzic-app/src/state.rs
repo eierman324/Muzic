@@ -1,5 +1,6 @@
 //! App state and logic: pages, playback, sources.
 
+use std::time::{Duration, Instant};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -22,7 +23,6 @@ pub enum Page {
     Search(String),
     Browse(Ref),
     Library(LibraryTab),
-    Playlists,
     Playlist(i64),
     Sources,
     MySource,
@@ -42,10 +42,13 @@ pub enum PlSort {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryTab {
+    /// Favorite songs
     Saved,
-    /// Saved album, artist and playlist pages
-    Pages,
     History,
+    /// The "Library" tile: own playlists and saved playlist pages, saved albums, saved artists
+    Playlists,
+    Albums,
+    Artists,
 }
 
 pub enum Load<T> {
@@ -82,6 +85,20 @@ struct SavedQueue {
 }
 
 const KEY_QUEUE: &str = "queue";
+const KEY_NP_LYRICS: &str = "npLyrics";
+
+/// Sliders of the equalizer dialog (#66), created once.
+pub struct FxUi {
+    pub bands: Vec<Entity<SliderState>>,
+    pub speed: Entity<SliderState>,
+    pub pitch: Entity<SliderState>,
+    pub reverb: Entity<SliderState>,
+    pub echo: Entity<SliderState>,
+    pub distortion: Entity<SliderState>,
+    pub crossfade: Entity<SliderState>,
+    pub preset_name: Entity<InputState>,
+}
+const KEY_LYRICS_PICK: &str = "lyricsPick";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat {
@@ -152,6 +169,31 @@ pub struct MuzicApp {
     pub show_queue: bool,
     /// Full-screen “Now playing” view
     pub now_playing: bool,
+    /// Equalizer and effects (#66), saved per device
+    pub fx: muzic_core::fx::AudioFx,
+    pub fx_ui: FxUi,
+    /// Volume may go up to 1000 %
+    pub boost: bool,
+    /// Download dialog: apply the current equalizer and effects
+    pub dl_fx: bool,
+    /// When the volume last went to mpv (throttles dragging)
+    vol_sent: Instant,
+    /// Filter chain and speed last handed to mpv (rebuilding the chain blocks and drops audio)
+    fx_applied: (String, f64),
+    /// Crossfade: volume factor last applied
+    pub fade: f64,
+    /// “Now playing” shows the lyrics instead of the queue (#31, kept)
+    pub np_lyrics: bool,
+    /// Lyrics of `lyrics_for` (song key, candidate)
+    pub lyrics: Load<Option<muzic_core::backend::Lyrics>>,
+    pub lyrics_for: Option<(String, u32)>,
+    /// Chosen candidate per song ("wrong lyrics" → next one)
+    pub lyrics_pick: std::collections::HashMap<String, u32>,
+    pub lyrics_scroll: ScrollHandle,
+    /// Line last scrolled to
+    pub lyrics_line: std::cell::Cell<Option<usize>>,
+    /// When `pl.pos` was last set, to move the lyrics on between position events
+    pub pos_at: std::time::Instant,
     pub forward: Vec<Page>,
     /// Base colors of covers (None = loading or no color)
     pub tints: std::collections::HashMap<String, Option<Hsla>>,
@@ -173,6 +215,7 @@ pub struct MuzicApp {
 }
 
 const KEY_VOLUME: &str = "volume";
+const KEY_BOOST: &str = "volumeBoost";
 
 impl MuzicApp {
     pub fn new(core: Muzic, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -183,13 +226,15 @@ impl MuzicApp {
         let backend_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Backend address (empty = off)")).default_value(core.backend().url()));
         let acct_email = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Email address")));
         let acct_code = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Code from the mail")));
+        let (np_lyrics, lyrics_pick) = (core.store().get(KEY_NP_LYRICS).unwrap_or(false), core.store().get(KEY_LYRICS_PICK).unwrap_or_default());
         let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
-        let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Spotify playlist link or copied songs")));
+        let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Link or copied songs")));
         let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
         let pl_name = cx.new(|cx| InputState::new(window, cx));
-        let volume_val: f64 = core.store().get(KEY_VOLUME).unwrap_or(80.0);
+        let boost: bool = core.store().get(KEY_BOOST).unwrap_or(false);
+        let volume_val: f64 = core.store().get::<f64>(KEY_VOLUME).unwrap_or(80.0).min(if boost { 1000.0 } else { 100.0 });
         let seek = cx.new(|_| SliderState::new().min(0.).max(1000.).step(1.));
-        let volume = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.).default_value(volume_val as f32));
+        let volume = cx.new(|_| SliderState::new().min(0.).max(if boost { 1000. } else { 100. }).step(1.).default_value(volume_val as f32));
 
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this, state, ev: &InputEvent, _window, cx| {
@@ -278,14 +323,56 @@ impl MuzicApp {
                 SliderEvent::Change(v) | SliderEvent::Release(v) => v.start() as f64,
             };
             this.pl.volume = v;
-            if let Some(p) = &this.player {
-                let _ = p.set_volume(v);
+            // While dragging at most every 40 ms: each call waits for mpv on the UI thread
+            let release = matches!(ev, SliderEvent::Release(_));
+            if let Some(p) = &this.player
+                && (release || this.vol_sent.elapsed() >= Duration::from_millis(40))
+            {
+                let _ = p.set_volume(v * this.fade);
+                this.vol_sent = Instant::now();
             }
-            if matches!(ev, SliderEvent::Release(_)) {
+            if release {
                 let _ = this.core.store().set(KEY_VOLUME, &v);
             }
             cx.notify();
         }));
+
+        let fx: muzic_core::fx::AudioFx = core.store().get(muzic_core::fx::KEY).unwrap_or_default();
+        let slider = |cx: &mut Context<Self>, min: f32, max: f32, step: f32, v: f32| cx.new(|_| SliderState::new().min(min).max(max).step(step).default_value(v));
+        let fx_ui = FxUi {
+            bands: fx.eq.iter().map(|g| slider(cx, -12., 12., 0.5, *g)).collect(),
+            speed: slider(cx, 50., 200., 5., fx.speed * 100.),
+            pitch: slider(cx, -12., 12., 1., fx.pitch),
+            reverb: slider(cx, 0., 100., 1., fx.reverb),
+            echo: slider(cx, 0., 100., 1., fx.echo),
+            distortion: slider(cx, 0., 100., 1., fx.distortion),
+            crossfade: slider(cx, 0., 12., 1., fx.crossfade),
+            preset_name: cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the preset"))),
+        };
+        for (i, b) in fx_ui.bands.iter().enumerate() {
+            subs.push(cx.subscribe_in(b, window, move |this, _, ev: &SliderEvent, _, cx| {
+                let (SliderEvent::Change(v) | SliderEvent::Release(v)) = ev;
+                this.fx.eq[i] = v.start();
+                this.fx.preset.clear();
+                this.slide_fx(ev, cx);
+            }));
+        }
+        #[allow(clippy::type_complexity)]
+        let knobs: [(&Entity<SliderState>, fn(&mut muzic_core::fx::AudioFx, f32)); 6] = [
+            (&fx_ui.speed, |f, v| f.speed = v / 100.),
+            (&fx_ui.pitch, |f, v| f.pitch = v),
+            (&fx_ui.reverb, |f, v| f.reverb = v),
+            (&fx_ui.echo, |f, v| f.echo = v),
+            (&fx_ui.distortion, |f, v| f.distortion = v),
+            (&fx_ui.crossfade, |f, v| f.crossfade = v),
+        ];
+        for (k, set) in knobs {
+            subs.push(cx.subscribe_in(k, window, move |this, _, ev: &SliderEvent, _, cx| {
+                let (SliderEvent::Change(v) | SliderEvent::Release(v)) = ev;
+                set(&mut this.fx, v.start());
+                this.slide_fx(ev, cx);
+            }));
+        }
 
         // Start the player; events reach the UI through a channel.
         let (tx, rx) = async_channel::unbounded::<PlayerEvent>();
@@ -294,6 +381,8 @@ impl MuzicApp {
         }) {
             Ok(p) => {
                 let _ = p.set_volume(volume_val);
+                let _ = p.set_af(&muzic_player::with_boost(&fx.mpv_af(), boost));
+                let _ = p.set_speed(fx.mpv_speed());
                 (Some(Arc::new(p)), None)
             }
             Err(e) => (None, Some(e.to_string())),
@@ -319,6 +408,10 @@ impl MuzicApp {
                 changes = ok.1;
                 let up = this.update(cx, |this, cx| {
                     this.reload_library();
+                    // Presets may have come from another device
+                    if let Some(f) = this.core.store().get::<muzic_core::fx::AudioFx>(muzic_core::fx::KEY) {
+                        this.fx.custom = f.custom;
+                    }
                     cx.notify();
                 });
                 if !ok.0 || up.is_err() {
@@ -412,6 +505,20 @@ impl MuzicApp {
             scrubbing: false,
             show_queue: false,
             now_playing: false,
+            np_lyrics,
+            fx_applied: (muzic_player::with_boost(&fx.mpv_af(), boost), fx.mpv_speed()),
+            fx,
+            fx_ui,
+            boost,
+            dl_fx: false,
+            vol_sent: Instant::now(),
+            fade: 1.0,
+            lyrics: Load::Idle,
+            lyrics_for: None,
+            lyrics_pick,
+            lyrics_scroll: ScrollHandle::new(),
+            lyrics_line: Default::default(),
+            pos_at: std::time::Instant::now(),
             forward: Vec::new(),
             tints: Default::default(),
             expanded: Default::default(),
@@ -583,7 +690,7 @@ impl MuzicApp {
                 })
                 .detach();
             }
-            Page::Library(_) | Page::Playlists => self.reload_library(),
+            Page::Library(_) => self.reload_library(),
             Page::Playlist(id) => {
                 self.reload_library();
                 self.match_playlist(id, cx);
@@ -745,6 +852,61 @@ impl MuzicApp {
         .detach();
     }
 
+    /// Saves a song as a file: as the source delivers it (lossless, nothing re-encoded), or with
+    /// the current equalizer and effects applied as FLAC (lossless after the effects).
+    pub fn download(&mut self, song: Song, with_fx: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let core = self.core.clone();
+        let (af, speed) = (self.fx.mpv_af(), self.fx.mpv_speed());
+        window.push_notification(t!("Preparing download …"), cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let mut s = song.clone();
+            let stream = match run(async move { core.resolve(&mut s, None, &[]).await }).await {
+                Ok(st) => st,
+                Err(e) => {
+                    this.update_in(cx, |_, w, cx| w.push_notification(t!("Download failed: {}", e), cx)).ok();
+                    return;
+                }
+            };
+            let ext = if with_fx { "flac" } else { file_ext(stream.mime.as_deref(), stream.codec.as_deref()) };
+            let name: String = format!("{} - {}.{ext}", song.subtitle(), song.title).chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
+            let dir = std::env::home_dir().map(|h| h.join("Downloads")).filter(|d| d.is_dir()).or_else(std::env::home_dir).unwrap_or_default();
+            let Ok(rx) = this.update(cx, |_, cx| cx.prompt_for_new_path(&dir, Some(&name))) else { return };
+            let Ok(Ok(Some(path))) = rx.await else { return };
+            let p = path.clone();
+            let res: Result<(), String> = if with_fx {
+                let url = stream.url.clone();
+                run(async move { tokio::task::spawn_blocking(move || muzic_player::render(&url, &p, &af, speed).map_err(|e| e.to_string())).await.unwrap_or_else(|e| Err(e.to_string())) }).await
+            } else {
+                let http = this.update(cx, |this, _| this.core.http().clone()).ok();
+                let url = stream.url.clone();
+                run(async move {
+                    let Some(http) = http else { return Err("closed".to_string()) };
+                    let mut r = http.get(&url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
+                    let mut f = tokio::fs::File::create(&p).await.map_err(|e| e.to_string())?;
+                    while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
+                        tokio::io::AsyncWriteExt::write_all(&mut f, &chunk).await.map_err(|e| e.to_string())?;
+                    }
+                    tokio::io::AsyncWriteExt::flush(&mut f).await.map_err(|e| e.to_string())
+                })
+                .await
+            };
+            if res.is_err() {
+                let _ = std::fs::remove_file(&path);
+            }
+            this.update_in(cx, |_, w, cx| {
+                w.push_notification(
+                    match res {
+                        Ok(()) => t!("Saved to {}", path.display()),
+                        Err(e) => t!("Download failed: {}", e),
+                    },
+                    cx,
+                )
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn import_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("Import").into()) });
         let core = self.core.clone();
@@ -768,6 +930,143 @@ impl MuzicApp {
             .ok();
         })
         .detach();
+    }
+
+    // ---------- Equalizer and effects (#66) ----------
+
+    /// Hands the settings to mpv; `save` also stores them (on slider release).
+    /// Allows volume up to 1000 %; switched off, anything above 100 % drops to 100 %.
+    pub fn set_boost(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.boost = on;
+        let _ = self.core.store().set(KEY_BOOST, &on);
+        let v = if on { self.pl.volume } else { self.pl.volume.min(100.0) };
+        self.volume.update(cx, |s, cx| {
+            *s = std::mem::replace(s, SliderState::new()).max(if on { 1000. } else { 100. });
+            s.set_value(v as f32, window, cx);
+        });
+        if v != self.pl.volume {
+            self.pl.volume = v;
+            let _ = self.core.store().set(KEY_VOLUME, &v);
+            if let Some(p) = &self.player {
+                let _ = p.set_volume(v * self.fade);
+            }
+        }
+        // Adds or removes the boost filter
+        self.apply_fx(false, cx);
+    }
+
+    /// While a slider is dragged only the labels follow; the sound changes on release.
+    fn slide_fx(&mut self, ev: &SliderEvent, cx: &mut Context<Self>) {
+        match ev {
+            SliderEvent::Release(_) => self.apply_fx(true, cx),
+            SliderEvent::Change(_) => cx.notify(),
+        }
+    }
+
+    pub fn apply_fx(&mut self, save: bool, cx: &mut Context<Self>) {
+        if let Some(p) = &self.player {
+            let (af, speed) = (muzic_player::with_boost(&self.fx.mpv_af(), self.boost), self.fx.mpv_speed());
+            if af != self.fx_applied.0 {
+                let _ = p.set_af(&af);
+                let _ = p.set_volume(self.pl.volume * self.fade);
+            }
+            if speed != self.fx_applied.1 {
+                let _ = p.set_speed(speed);
+            }
+            self.fx_applied = (af, speed);
+        }
+        if save {
+            let _ = self.core.store().set(muzic_core::fx::KEY, &self.fx);
+        }
+        cx.notify();
+    }
+
+    /// Moves all sliders to `self.fx` (after a preset or reset).
+    pub fn sync_fx_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let fx = self.fx.clone();
+        for (b, g) in self.fx_ui.bands.iter().zip(fx.eq) {
+            b.update(cx, |s, cx| s.set_value(g, window, cx));
+        }
+        for (k, v) in [(&self.fx_ui.speed, fx.speed * 100.), (&self.fx_ui.pitch, fx.pitch), (&self.fx_ui.reverb, fx.reverb), (&self.fx_ui.echo, fx.echo), (&self.fx_ui.distortion, fx.distortion), (&self.fx_ui.crossfade, fx.crossfade)] {
+            k.update(cx, |s, cx| s.set_value(v, window, cx));
+        }
+        self.apply_fx(true, cx);
+    }
+
+    /// Crossfade: fades in at the start and out at the end of a song.
+    /// shortcut: one mpv instance, so the songs don't overlap; a second player would be needed for that.
+    fn crossfade_volume(&mut self) {
+        let x = self.fx.crossfade as f64;
+        let (pos, dur) = (self.pl.pos, self.pl.dur);
+        let f = if x > 0.0 && dur > (2.0 * x).max(20.0) { (pos / x).min((dur - pos) / x).clamp(0.0, 1.0) } else { 1.0 };
+        if (f - self.fade).abs() > 0.02 || (f == 1.0 && self.fade != 1.0) {
+            self.fade = f;
+            if let Some(p) = &self.player {
+                let _ = p.set_volume(self.pl.volume * f);
+            }
+        }
+    }
+
+    // ---------- Lyrics (#31) ----------
+
+    pub fn set_np_lyrics(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.np_lyrics = on;
+        let _ = self.core.store().set(KEY_NP_LYRICS, &on);
+        cx.notify();
+    }
+
+    /// Playback position in ms, moved on since the last position event while playing.
+    pub fn pos_ms(&self) -> f64 {
+        let extra = if self.pl.paused || self.pl.loading { 0.0 } else { self.pos_at.elapsed().as_secs_f64().min(1.0) };
+        (self.pl.pos + extra) * 1000.0
+    }
+
+    pub fn seek_ms(&mut self, ms: f64) {
+        if let Some(p) = &self.player {
+            let _ = p.seek(ms / 1000.0);
+        }
+    }
+
+    /// Loads the lyrics of the current song when shown and not loaded yet.
+    pub fn ensure_lyrics(&mut self, cx: &mut Context<Self>) {
+        let Some(song) = self.pl.current().cloned() else { return };
+        let n = self.lyrics_pick.get(&song.key).copied().unwrap_or(0);
+        let want = (song.key.clone(), n);
+        if self.lyrics_for.as_ref() == Some(&want) {
+            return;
+        }
+        self.lyrics_for = Some(want.clone());
+        self.lyrics_line.set(None);
+        if !self.core.backend().usable() {
+            self.lyrics = Load::Failed(t!("Lyrics need a backend (Settings)").into());
+            return;
+        }
+        self.lyrics = Load::Loading;
+        let core = self.core.clone();
+        cx.spawn(async move |this, cx| {
+            let r = run(async move { core.backend().lyrics(&song, n).await }).await;
+            this.update(cx, |this, cx| {
+                if this.lyrics_for.as_ref() == Some(&want) {
+                    this.lyrics = match r {
+                        Ok(l) => Load::Ready(l),
+                        Err(e) => Load::Failed(e.to_string()),
+                    };
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// "Wrong lyrics": the next candidate, remembered for this song.
+    pub fn next_lyrics(&mut self, cx: &mut Context<Self>) {
+        let (Some(song), Load::Ready(Some(l))) = (self.pl.current(), &self.lyrics) else { return };
+        let n = (l.n + 1) % l.candidates.max(1);
+        self.lyrics_pick.insert(song.key.clone(), n);
+        let _ = self.core.store().set(KEY_LYRICS_PICK, &self.lyrics_pick);
+        self.ensure_lyrics(cx);
+        cx.notify();
     }
 
     // ---------- Playlists ----------
@@ -815,36 +1114,68 @@ impl MuzicApp {
                 Ok((spotify::Imported { name, thumb: None, url: String::new(), songs, maybe_truncated: false }, failed))
             })
             .await;
-            this.update_in(cx, |this, window, cx| {
-                this.importing = false;
-                let store = this.core.store().clone();
-                let saved = res.and_then(|(p, failed)| {
-                    let origin = Some(p.url.as_str()).filter(|u| !u.is_empty());
-                    let id = store.create_playlist(&p.name, origin, p.thumb.as_deref())?;
-                    store.add_to_playlist(id, &p.songs)?;
-                    Ok((id, p, failed))
-                });
-                match saved {
-                    Ok((id, p, failed)) => {
-                        let mut msg = t!("Imported “{}” with {} songs", p.name, p.songs.len());
-                        if p.maybe_truncated {
-                            msg = format!("{msg}. {}", t!("Spotify only shows the first {} songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.", spotify::EMBED_LIMIT));
-                        }
-                        if failed > 0 {
-                            msg = format!("{msg}. {}", t!("{} songs couldn't be read.", failed));
-                        }
-                        this.new_playlist.update(cx, |st, cx| st.set_value("", window, cx));
-                        window.push_notification(msg, cx);
-                        this.import_url.update(cx, |st, cx| st.set_value("", window, cx));
-                        this.navigate(Page::Playlist(id), cx);
-                    }
-                    Err(e) => window.push_notification(crate::i18n::tr(&e.to_string()).to_string(), cx),
-                }
+            this.update_in(cx, |this, window, cx| this.finish_import(res, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Playlist from an M3U or CSV file (#13).
+    pub fn import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.core.backend().usable() {
+            window.push_notification(t!("Importing needs a backend (Settings)"), cx);
+            return;
+        }
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("Import").into()) });
+        let core = self.core.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let name = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| t!("Import").to_string());
+            this.update(cx, |this, cx| {
+                this.importing = true;
                 cx.notify();
             })
             .ok();
+            let res = run(async move {
+                let text = std::fs::read(&path).map_err(|e| muzic_core::Error::Store(e.to_string()))?;
+                let items = muzic_core::listfile::parse(&String::from_utf8_lossy(&text));
+                let (songs, failed) = songs_of_items(&core, &items).await?;
+                Ok::<_, muzic_core::Error>((muzic_core::spotify::Imported { name, thumb: None, url: String::new(), songs, maybe_truncated: false }, failed))
+            })
+            .await;
+            this.update_in(cx, |this, window, cx| this.finish_import(res, window, cx)).ok();
         })
         .detach();
+    }
+
+    /// Saves an imported playlist and opens it.
+    fn finish_import(&mut self, res: Result<(muzic_core::spotify::Imported, usize), muzic_core::Error>, window: &mut Window, cx: &mut Context<Self>) {
+        use muzic_core::spotify;
+        self.importing = false;
+        let store = self.core.store().clone();
+        let saved = res.and_then(|(p, failed)| {
+            let origin = Some(p.url.as_str()).filter(|u| !u.is_empty());
+            let id = store.create_playlist(&p.name, origin, p.thumb.as_deref())?;
+            store.add_to_playlist(id, &p.songs)?;
+            Ok((id, p, failed))
+        });
+        match saved {
+            Ok((id, p, failed)) => {
+                let mut msg = t!("Imported “{}” with {} songs", p.name, p.songs.len());
+                if p.maybe_truncated {
+                    msg = format!("{msg}. {}", t!("Spotify only shows the first {} songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.", spotify::EMBED_LIMIT));
+                }
+                if failed > 0 {
+                    msg = format!("{msg}. {}", t!("{} songs couldn't be read.", failed));
+                }
+                self.new_playlist.update(cx, |st, cx| st.set_value("", window, cx));
+                self.import_url.update(cx, |st, cx| st.set_value("", window, cx));
+                window.push_notification(msg, cx);
+                self.navigate(Page::Playlist(id), cx);
+            }
+            Err(e) => window.push_notification(crate::i18n::tr(&e.to_string()).to_string(), cx),
+        }
+        cx.notify();
     }
 
     /// Looks up songs without a cover in the sources; saves where they were found and the source's cover.
@@ -955,7 +1286,7 @@ impl MuzicApp {
             window.push_notification(t!("Saving failed: {}", e), cx);
             return;
         }
-        self.navigate(Page::Playlists, cx);
+        self.navigate(Page::Library(LibraryTab::Playlists), cx);
         // Don't come back to the deleted page
         self.back.retain(|p| *p != Page::Playlist(id));
     }
@@ -1185,6 +1516,14 @@ impl MuzicApp {
                     return;
                 }
                 self.pl.pos = p;
+                self.pos_at = std::time::Instant::now();
+                self.crossfade_volume();
+                // Every song rebuilds the filters, the boost among them: send it again
+                if self.pl.volume > 100.0
+                    && let Some(pl) = &self.player
+                {
+                    let _ = pl.set_volume(self.pl.volume * self.fade);
+                }
                 let v = if self.pl.dur > 0.0 { (p / self.pl.dur * 1000.0) as f32 } else { 0.0 };
                 self.seek.update(cx, |s, cx| s.set_value(v, window, cx));
             }
@@ -1391,7 +1730,7 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.acct_email, t!("Email address")), (&self.acct_code, t!("Code from the mail")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Spotify playlist link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.acct_email, t!("Email address")), (&self.acct_code, t!("Code from the mail")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {
@@ -1555,6 +1894,16 @@ async fn backend_import(core: &Muzic, link: &str, tracks: &[String], name: &str)
         let (songs, failed) = back.tracks(tracks).await.ok()?;
         return (!songs.is_empty()).then(|| Ok((Imported { name: name.to_string(), thumb: None, url: String::new(), songs, maybe_truncated: false }, failed)));
     }
+    if !link.contains("open.spotify.com/") && !link.starts_with("spotify:") {
+        // Other services (#13): the backend reads the list, then finds each song on Spotify
+        return Some(async {
+            let list = back.import_list(link).await?;
+            let (songs, failed) = songs_of_items(core, &list.items).await?;
+            let name = if list.title.is_empty() { name.to_string() } else { list.title };
+            Ok((Imported { name, thumb: list.thumb, url: link.to_string(), songs, maybe_truncated: list.truncated }, failed))
+        }
+        .await);
+    }
     let (kind, id) = ["playlist", "album"].into_iter().find_map(|k| {
         let rest = link.split(&format!("/{k}/")).nth(1)?;
         let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
@@ -1567,4 +1916,45 @@ async fn backend_import(core: &Muzic, link: &str, tracks: &[String], name: &str)
     }
     let url = format!("https://open.spotify.com/{}/{id}", kind.as_str());
     Some(Ok((Imported { name: page.header.title, thumb: page.header.thumb, url, songs, maybe_truncated: false }, 0)))
+}
+
+/// Spotify songs for imported items: by link where there is one, otherwise found by the backend.
+/// Returns the songs found and how many were not.
+async fn songs_of_items(core: &Muzic, items: &[muzic_core::listfile::ImportItem]) -> Result<(Vec<Song>, usize), muzic_core::Error> {
+    if items.is_empty() {
+        return Err(muzic_core::Error::Invalid("No songs found in it".into()));
+    }
+    let found = core.backend().match_items(items).await?;
+    let failed = found.iter().filter(|s| s.is_none()).count();
+    let songs: Vec<Song> = found.into_iter().flatten().collect();
+    if songs.is_empty() {
+        return Err(muzic_core::Error::Invalid("None of the songs were found on Spotify".into()));
+    }
+    Ok((songs, failed))
+}
+
+/// File extension for a stream's MIME type or codec.
+fn file_ext(mime: Option<&str>, codec: Option<&str>) -> &'static str {
+    let m = mime.unwrap_or_default().to_ascii_lowercase();
+    let c = codec.unwrap_or_default().to_ascii_lowercase();
+    match () {
+        _ if m.contains("flac") || c == "flac" => "flac",
+        _ if m.contains("mpeg") || c == "mp3" => "mp3",
+        _ if m.contains("webm") => "webm",
+        _ if m.contains("ogg") || c == "opus" || c == "vorbis" => "ogg",
+        _ if m.contains("wav") => "wav",
+        _ if m.contains("mp4") || m.contains("aac") || m.contains("m4a") || c.contains("aac") || c.contains("mp4a") => "m4a",
+        _ => "audio",
+    }
+}
+
+#[cfg(test)]
+mod file_ext_tests {
+    #[test]
+    fn ext_from_mime() {
+        assert_eq!(super::file_ext(Some("audio/mp4"), None), "m4a");
+        assert_eq!(super::file_ext(Some("audio/webm; codecs=opus"), None), "webm");
+        assert_eq!(super::file_ext(None, Some("flac")), "flac");
+        assert_eq!(super::file_ext(None, None), "audio");
+    }
 }

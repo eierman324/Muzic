@@ -13,10 +13,10 @@ All answers are JSON, CORS is open. Errors: `{"error": "…"}` with status 400 (
 ## `GET /`
 
 ```json
-{ "muzicBackend": 1, "name": "MuzicStream Hub", "version": "0.1.0", "features": ["search", "meta", "resolve"], "contact": "https://…" }
+{ "muzicBackend": 1, "name": "MuzicStream Hub", "version": "0.1.0", "features": ["search", "meta", "resolve", "import", "lyrics"], "contact": "https://…" }
 ```
 
-`features` lists what the backend offers: `accounts` and `sync` only with a database (see below), later more (`lyrics` …). `contact` may be `null`.
+`features` lists what the backend offers: `accounts` and `sync` only with a database (see below), `youtube` only with a YouTube key. `contact` may be `null`.
 
 ## `GET /v1/search?q=…&type=…&limit=…`
 
@@ -37,17 +37,48 @@ Metadata for a Spotify link (`open.spotify.com/…` or `spotify:…`) of a track
 
 ```jsonc
 { "type": "song", "song": { /* Song */ }, "year": 1987 }
-{ "type": "album", "link": "…", "title": "…", "artists": [{ "name": "…" }], "thumb": "…", "year": 1987, "songs": [ /* Song */ ] }
-{ "type": "artist", "link": "…", "name": "…", "thumb": "…", "songs": [ /* top songs */ ] }
+{ "type": "album", "link": "…", "title": "…", "artists": [{ "name": "…", "link": "…" }], "thumb": "…", "year": 1987, "songs": [ /* Song */ ] }
+{ "type": "artist", "link": "…", "name": "…", "thumb": "…", "songs": [ /* top songs */ ],
+  "albums": [{ "link": "https://open.spotify.com/album/…", "title": "…", "thumb": "…", "year": 1987, "type": "album" }],
+  "related": [{ "link": "https://open.spotify.com/artist/…", "name": "…", "thumb": "…" }] }
 { "type": "playlist", "link": "…", "title": "…", "owner": "…", "thumb": "…", "songs": [ /* Song */ ], "truncated": false }
 ```
 
-- Songs of albums, artists and playlists have the artists only as one text (`[{ "name": "A, B" }]`), without links. Album songs have the album cover as `thumb`, artist and playlist songs have none.
+- Albums and artists come from the Spotify web player: songs have every artist with `link`, album songs the album cover as `thumb`, top songs their album's cover. `albums` are the newest releases of each kind (`type` is `album`, `single`, `ep` or `compilation`; Spotify sends about 10 per kind), `related` are similar artists.
+- If the web player fails, the backend falls back to the embed page: then album artists and the artists of album and artist songs are one text without links (`[{ "name": "A, B" }]`), and `albums` and `related` are missing. Playlist songs always look like that and have no `thumb`.
 - `truncated: true`: the playlist has more than the 100 songs listed.
 
 ## `GET /v1/tracks?ids=…`
 
 Up to 50 Spotify track IDs, separated by commas (e.g. songs copied in the Spotify app). Answer: `{"songs": [Song, …], "missing": ["<id>", …]}`, songs in the order of `ids`; `missing` lists IDs Spotify does not know or that failed.
+
+## `GET /v1/import?link=…`
+
+Feature `import`. Songs of a playlist, album or song on another service, so a player can bring them over: first read the list, then find its songs on Spotify with `POST /v1/match`. Supported links (others get 400):
+
+| `source` | Links |
+|---|---|
+| `youtube` | `youtube.com` / `music.youtube.com` playlists (`?list=`, not mixes) and videos, `youtu.be` |
+| `apple` | `music.apple.com` playlists, albums, songs (`/song/…` or `/album/…?i=…`) |
+| `deezer` | `deezer.com` playlists, albums, tracks; short links `link.deezer.com`, `deezer.page.link` |
+| `soundcloud` | `soundcloud.com/<user>/<track>`, `soundcloud.com/<user>/sets/<set>`; short links `on.soundcloud.com` |
+| `spotify` | the links of `/v1/meta` |
+
+```jsonc
+{
+  "title": "…", "owner": "…", "thumb": "…", "source": "deezer", "truncated": false,
+  "items": [{ "title": "Never Gonna Give You Up", "artist": "Rick Astley", "album": "…", "dur": 213, "isrc": "GBARL9300135", "link": "https://www.deezer.com/track/…" }]
+}
+```
+
+- `owner`, `thumb` and per item `album`, `dur`, `isrc`, `link` are optional; `link` is the item on its service. `artist` may be several names in one text.
+- YouTube items are videos: `title` is the video title (often "Artist - Title (Official Video)"), `artist` the channel (without " - Topic").
+- `truncated: true`: the list has more songs than were read. At most 500 items; YouTube playlists give their first 100 videos, Apple Music playlists the songs on the page, SoundCloud sets only their first ~5 tracks (the rest needs SoundCloud's internal API), Spotify playlists the songs of `/v1/meta`.
+- 404 when the list does not exist or is empty. Answers are kept 1 hour.
+
+## `POST /v1/match`
+
+Feature `import`. `{"items": [item, …]}` with up to 20 items of `/v1/import` → `{"songs": [Song | null, …]}` in the same order. Each item is searched on Spotify: by `isrc` if given, then by title and artist; the best hit needs the same title (or one containing the other, as in "Artist - Title (Official Video)"), one of its artists in the item's `artist` or title, and a close duration counts extra (texts compared as in [SOURCE-API.md](SOURCE-API.md), section 7). A Spotify `link` is taken directly. `null`: nothing fits well enough or Spotify failed. Hits are kept 7 days, misses 1 day. A player sends a long list 20 items at a time.
 
 ## `GET /v1/resolve?link=…`
 
@@ -69,9 +100,24 @@ Only with the feature `youtube` (the operator set `YOUTUBE_API_KEY`). The YouTub
 
 404 when nothing similar enough was found, 501 without a key. Each search costs 100 of the key's 10,000 daily quota units, so the backend keeps hits 30 days and misses 1 day.
 
+## `GET /v1/lyrics?link=…&n=…`
+
+Only with the feature `lyrics`. Lyrics of a Spotify track; without a Spotify link also `?title=…&artist=…&album=…&dur=…` (`dur` in seconds, `album` and `dur` optional). The backend asks all providers of [Riff](https://github.com/rootscripts/riff) at once (lrclib, Musixmatch, LyricsPlus, Apple Music TTML from the AMLL database, QQ Music, Kugou, Netease, Genius), drops songs whose title or artist don't match, and ranks the rest: word sync (karaoke) before line sync before plain text, within that by title, artist and duration as Riff does. The same text from two providers is listed once.
+
+```json
+{ "provider": "lrclib", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
+  "lines": [{ "t": 27395, "end": 28960, "text": "I been tryna call", "words": [{ "t": 27395, "end": 27549, "text": "I " }, { "t": 27549, "end": 27740, "text": "been " }] }] }
+{ "provider": "genius", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
+```
+
+- Times in milliseconds. `sync`: `word` (lines with `words`; the word texts add up to the line text), `line` (lines without `words`) or `none` (only `plain`, no `lines`).
+- `candidates`: how many different lyrics were found; `n` (default 0) picks one of them, so a player can offer "wrong lyrics, show the next". `rtl`: the text runs right to left (Arabic, Hebrew …).
+- 404 when nothing matching was found, also for instrumentals.
+- These are unofficial endpoints of the providers; any of them can stop working. Musixmatch currently refuses anonymous clients: the operator can set a user token of the Musixmatch desktop app as `MUSIXMATCH_TOKEN`.
+
 ## Caching
 
-The backend keeps answers for all its users: search 1 hour, metadata 3 days (playlists 1 hour), resolve 7 days (without ISRC 1 hour). The answers carry a matching `Cache-Control`. Players additionally keep metadata and resolve answers per song, and resolve the next 3 songs of the queue in advance.
+The backend keeps answers for all its users: search 1 hour, metadata 3 days (playlists 1 hour), resolve 7 days (without ISRC 1 hour), lyrics 7 days (none found: 1 day; the ranked list, so `n` costs nothing). The answers carry a matching `Cache-Control`. Players additionally keep metadata and resolve answers per song, and resolve the next 3 songs of the queue in advance.
 
 ## Accounts
 
@@ -106,7 +152,7 @@ Only when `features` contains `sync`. The library stays in the player; the backe
 | `playlists` | `uid` | entry of `playlists`, with all songs |
 | `history` | `<song ID>~<at>` | entry of `history` |
 | `sources` | address of the source | `{"url", "name", "enabled", "order"}`, a password only if the user turns that on |
-| `settings` | name of the setting | its value |
+| `settings` | name of the setting | its value; an own equalizer preset is `eqPreset:<name>` → `{"name", "eq": [10 gains in dB]}` |
 
 A deleted record is `{"collection", "id", "updated", "deleted": true}` without `data`.
 

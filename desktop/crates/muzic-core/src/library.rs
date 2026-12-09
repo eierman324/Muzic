@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::backend::{SPOTIFY, SPOTIFY_URL};
 use crate::model::{Alt, Card, Ref, Song, SourceConfig};
 use crate::store::{Store, now};
-use crate::{Error, songid, spotify};
+use crate::{Error, fx, songid, spotify};
 
 const VERSION: u64 = 1;
 
@@ -262,6 +262,14 @@ pub struct Change {
 }
 
 const HISTORY_SYNC: usize = 2000;
+/// `settings` id prefix of an own equalizer preset
+const PRESET: &str = "eqPreset:";
+
+#[derive(Serialize, Deserialize)]
+struct Preset {
+    name: String,
+    eq: [f32; 10],
+}
 
 fn to_value<T: Serialize>(x: &T) -> Value {
     serde_json::to_value(x).unwrap_or(Value::Null)
@@ -289,6 +297,9 @@ pub fn records(store: &Store, sources: &[SourceConfig]) -> Result<BTreeMap<Strin
     }
     for (s, at) in store.history(HISTORY_SYNC)? {
         put("history", format!("{}~{at}", s.key), to_value(&Dated { song: song_out(&map, &s), at }));
+    }
+    for (name, eq) in store.get::<fx::AudioFx>(fx::KEY).unwrap_or_default().custom {
+        put("settings", format!("{PRESET}{name}"), to_value(&Preset { name, eq }));
     }
     Ok(out)
 }
@@ -347,6 +358,15 @@ pub fn apply(store: &Store, sources: &[SourceConfig], changes: Vec<Change>, merg
                 if let Some((s, at)) = d.and_then(|d| Some((song_in(&map, d.song)?, d.at))) {
                     store.push_history_at(&s, at)?;
                 }
+            }
+            "settings" => {
+                let Some(name) = c.id.strip_prefix(PRESET) else { continue };
+                let mut f = store.get::<fx::AudioFx>(fx::KEY).unwrap_or_default();
+                f.custom.retain(|(n, _)| n != name);
+                if let Some(p) = data.and_then(|v| serde_json::from_value::<Preset>(v).ok()) {
+                    f.custom.push((name.to_string(), p.eq.map(|g| g.clamp(-fx::EQ_MAX, fx::EQ_MAX))));
+                }
+                store.set(fx::KEY, &f)?;
             }
             _ => continue,
         }
@@ -496,5 +516,21 @@ mod tests {
         assert_eq!(store.migrate_keys(|s| upgrade(s, &sources)).unwrap(), 1);
         let favs = store.favorites().unwrap();
         assert_eq!((favs.len(), favs[0].key.as_str()), (1, new.key.as_str()));
+    }
+
+    #[test]
+    fn presets_sync() {
+        let a = Store::open_in_memory().unwrap();
+        let mut f = fx::AudioFx::default();
+        f.custom.push(("Mine".into(), [1.0; 10]));
+        a.set(fx::KEY, &f).unwrap();
+        let recs = records(&a, &[]).unwrap();
+        let r = &recs["settings/eqPreset:Mine"];
+        let b = Store::open_in_memory().unwrap();
+        let ch = |deleted, data| serde_json::from_value::<Change>(serde_json::json!({ "collection": "settings", "id": "eqPreset:Mine", "updated": 1, "deleted": deleted, "data": data })).unwrap();
+        apply(&b, &[], vec![ch(false, r.data.clone())], false).unwrap();
+        assert_eq!(b.get::<fx::AudioFx>(fx::KEY).unwrap().custom, f.custom);
+        apply(&b, &[], vec![ch(true, Value::Null)], false).unwrap();
+        assert!(b.get::<fx::AudioFx>(fx::KEY).unwrap().custom.is_empty());
     }
 }

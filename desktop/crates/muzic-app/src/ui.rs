@@ -9,14 +9,14 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::slider::Slider;
+use gpui_kit::component::slider::{Slider, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, WindowExt, Disableable, Icon, Sizable, StyledExt, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use muzic_core::model::fmt_duration;
-use muzic_core::{Card, Item, Layout, Mode, RefKind, Section, Song, SourceStatus};
+use muzic_core::{Card, Item, Layout, Link, Mode, RefKind, Section, Song, SourceStatus};
 
 use crate::i18n::{is_german, tr};
 use crate::state::*;
@@ -167,6 +167,8 @@ fn glow(tint: Hsla, height: f32) -> Div {
         .left_0()
         .w_full()
         .h(px(height))
+        // overflow_hidden clips rectangular: round the glow itself so the panel's top corners stay round (#63)
+        .rounded_t(px(14.))
         .bg(linear_gradient(180., linear_color_stop(tint.opacity(0.55), 0.), linear_color_stop(tint.opacity(0.), 1.)))
 }
 
@@ -194,6 +196,13 @@ impl Render for MuzicApp {
         };
         let fallback = cx.theme().primary.opacity(0.35);
 
+        if self.now_playing && self.np_lyrics {
+            self.ensure_lyrics(cx);
+            // Synced lyrics move on between position events: draw every frame while playing
+            if !self.pl.paused && matches!(&self.lyrics, Load::Ready(Some(l)) if l.sync != "none") {
+                window.request_animation_frame();
+            }
+        }
         let body = if self.now_playing && self.pl.current().is_some() {
             self.render_now_playing(song_tint.unwrap_or(fallback), window.viewport_size().height.as_f32(), cx).into_any_element()
         } else {
@@ -372,9 +381,17 @@ impl MuzicApp {
             .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
             .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), *page == Page::Library(LibraryTab::Saved), cx))
-            .child(tile("nav-pages", Lucide::ListMusic, "Albums & artists", 0x0f766e, 0x134e4a, Page::Library(LibraryTab::Pages), *page == Page::Library(LibraryTab::Pages), cx))
+            .child(tile(
+                "nav-lib",
+                Lucide::Library,
+                "Library",
+                0x047857,
+                0x0e7490,
+                Page::Library(LibraryTab::Playlists),
+                matches!(page, Page::Library(LibraryTab::Playlists | LibraryTab::Albums | LibraryTab::Artists) | Page::Playlist(_)),
+                cx,
+            ))
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
-            .child(tile("nav-lists", Lucide::ListMusic, "Playlists", 0x047857, 0x0e7490, Page::Playlists, matches!(page, Page::Playlists | Page::Playlist(_)), cx))
             .child(div().flex_1())
             .child(item("nav-settings", Lucide::Settings, "Settings", Page::Settings, *page == Page::Settings, cx))
             .child(item("nav-about", Lucide::Info, "About MuzicStream", Page::About, *page == Page::About, cx))
@@ -460,9 +477,9 @@ impl MuzicApp {
             ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
             ("cloudflared", "Apache-2.0", "Quick Tunnel for “Host sources”"),
             ("SQLite", "Public Domain", "Storage"),
-            ("Tokio, reqwest, axum", "MIT", "Networking and built-in server"),
+            ("Tokio, reqwest", "MIT", "Networking"),
             ("image", "MIT / Apache-2.0", "Cover colors"),
-            ("lofty", "MIT / Apache-2.0", "Reading music tags"),
+            ("qrcode", "MIT / Apache-2.0", "QR code for sharing a hosted source"),
             ("souvlaki", "MIT", "Media keys and Now Playing"),
             ("tray-icon", "MIT / Apache-2.0", "Tray icon"),
         ];
@@ -484,9 +501,9 @@ impl MuzicApp {
                     .gap_3()
                     .border_b_1()
                     .border_color(border)
-                    .child(div().w(px(200.)).font_semibold().child(*name))
-                    .child(div().w(px(130.)).text_sm().child(*license))
-                    .child(div().flex_1().text_sm().text_color(muted).child(tr(what).to_string()))
+                    .child(div().w(px(200.)).flex_shrink_0().font_semibold().child(*name))
+                    .child(div().w(px(130.)).flex_shrink_0().text_sm().child(*license))
+                    .child(div().flex_1().min_w_0().text_sm().text_color(muted).child(tr(what).to_string()))
             })))
             .into_any_element()
     }
@@ -505,7 +522,6 @@ impl MuzicApp {
                 .into_any_element(),
             Page::Browse(_) => self.render_load(&self.browse, |this, p, cx| this.render_browse(p, cx), cx),
             Page::Library(tab) => self.render_library(*tab, cx),
-            Page::Playlists => self.render_playlists(cx),
             Page::Playlist(id) => self.render_playlist(*id, cx),
             Page::Sources => self.render_sources(cx),
             Page::MySource => self.render_my_source(window, cx),
@@ -571,6 +587,33 @@ impl MuzicApp {
         div().px_1p5().py_0p5().rounded(px(5.)).text_xs().font_medium().bg(ACTIVE).text_color(MUTED).child(text.to_string())
     }
 
+    /// Artist or album names, each opening its page when it has one (#65). Clicks don't reach the row.
+    fn link_line(&self, id: impl Into<SharedString>, links: &[Link], cx: &mut Context<Self>) -> Div {
+        let id: SharedString = id.into();
+        let mut line = div().flex().flex_nowrap().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis();
+        for (i, l) in links.iter().enumerate() {
+            if i > 0 {
+                line = line.child(div().flex_shrink_0().child(", "));
+            }
+            let name = div().child(l.name.clone());
+            line = match l.r#ref.clone() {
+                Some(r) => line.child(
+                    div()
+                        .id((SharedString::from(format!("{id}-{i}")), i))
+                        .cursor_pointer()
+                        .hover(|s| s.underline().text_color(gpui_kit::white()))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.navigate(Page::Browse(r.clone()), cx);
+                        }))
+                        .child(name),
+                ),
+                None => line.child(name),
+            };
+        }
+        line
+    }
+
     fn render_song_list(&self, items: &[Item], key: (&'static str, usize), covers: bool, cx: &mut Context<Self>) -> AnyElement {
         let songs = songs_of(items);
         let current = self.pl.current().map(|s| s.key.clone());
@@ -610,7 +653,7 @@ impl MuzicApp {
         let fav = self.is_favorite(song);
         let fav_song = song.clone();
         let q_song = song.clone();
-        let menu = self.playlist_menu(song, ix, cx);
+        let menu = self.playlist_menu(song, ix, true, cx);
         let available = self.core.availability(song) != Some(false);
         let badges: Vec<String> = song.alts.iter().filter_map(|a| self.core.by_id(&a.src)).map(|s| s.short_name()).collect();
         const G: &str = "song-row";
@@ -660,10 +703,10 @@ impl MuzicApp {
                             .when(song.explicit, |el| el.child(div().px_1().rounded(px(3.)).bg(ACTIVE).text_color(MUTED).text_size(px(10.)).font_bold().child("E")))
                             .child(div().truncate().font_medium().when(playing, |el| el.text_color(accent)).child(song.title.clone())),
                     )
-                    .child(div().truncate().text_sm().text_color(MUTED).child(song.subtitle())),
+                    .child(self.link_line(format!("sa-{}-{}-{ix}", key.0, key.1), &song.artists, cx).text_sm().text_color(MUTED)),
             )
-            .when(covers, |el| el.child(div().w(px(220.)).truncate().text_sm().text_color(MUTED).child(song.album.as_ref().map(|a| a.name.clone()).unwrap_or_default())))
-            .child(h_flex().gap_1().children(badges.into_iter().take(3).map(|b| self.badge(&b, cx))))
+            .when(covers, |el| el.child(self.link_line(format!("sl-{}-{}-{ix}", key.0, key.1), song.album.as_slice(), cx).w(px(220.)).flex_shrink_0().text_sm().text_color(MUTED)))
+            .child(h_flex().w(px(120.)).flex_shrink_0().justify_end().gap_1().children(badges.into_iter().take(3).map(|b| self.badge(&b, cx))))
             .child(
                 div()
                     .id(("fav", ix))
@@ -705,8 +748,9 @@ impl MuzicApp {
             .child(menu)
     }
 
-    /// “Add to playlist” button with a menu of all playlists (and “Remove” on a playlist page).
-    fn playlist_menu(&self, song: &Song, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// “Add to playlist” button with a menu of all playlists (and “Remove” on a playlist page)
+    /// and “Download”. In a song row (`row`) it shows on hover only.
+    fn playlist_menu(&self, song: &Song, ix: usize, row: bool, cx: &mut Context<Self>) -> AnyElement {
         let app = cx.entity().downgrade();
         let lists: Vec<(i64, String)> = self.playlists.iter().map(|p| (p.id, p.name.clone())).collect();
         let open = match self.page {
@@ -716,18 +760,17 @@ impl MuzicApp {
         let song = song.clone();
         div()
             .id(("pl-menu", ix))
-            .invisible()
-            .group_hover("song-row", |s| s.visible())
+            .when(row, |el| el.invisible().group_hover("song-row", |s| s.visible()))
             // Clicks on the menu must not start the song
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 Button::new(("pl-add", ix))
                     .ghost()
-                    .xsmall()
+                    .when(row, |b| b.xsmall())
                     .icon(Lucide::Plus)
                     .tooltip(t!("Add to playlist"))
                     .dropdown_menu(move |mut menu, _, _| {
-                        if let Some(id) = open {
+                        if let Some(id) = open.filter(|_| row) {
                             let (app, key) = (app.clone(), song.key.clone());
                             menu = menu
                                 .item(PopupMenuItem::new(t!("Remove from this playlist")).icon(Lucide::Trash).on_click(move |_, w, cx| {
@@ -738,17 +781,20 @@ impl MuzicApp {
                         menu = menu.label(t!("Add to playlist"));
                         if lists.is_empty() {
                             let app = app.clone();
-                            menu = menu.item(PopupMenuItem::new(t!("New playlist …")).icon(Lucide::Plus).on_click(move |_, _, cx| {
-                                app.update(cx, |this, cx| this.navigate(Page::Playlists, cx)).ok();
+                            menu = menu.item(PopupMenuItem::new(t!("New playlist …")).icon(Lucide::Plus).on_click(move |_, w, cx| {
+                                app.update(cx, |this, cx| this.open_new_playlist(w, cx)).ok();
                             }));
                         }
-                        for (id, name) in lists.iter().filter(|(id, _)| Some(*id) != open) {
+                        for (id, name) in lists.iter().filter(|(id, _)| !row || Some(*id) != open) {
                             let (app, song, id) = (app.clone(), song.clone(), *id);
                             menu = menu.item(PopupMenuItem::new(name.clone()).icon(Lucide::ListMusic).on_click(move |_, w, cx| {
                                 app.update(cx, |this, cx| this.add_to_playlist(id, &song, w, cx)).ok();
                             }));
                         }
-                        menu
+                        let (app, song) = (app.clone(), song.clone());
+                        menu.separator().item(PopupMenuItem::new(t!("Download …")).icon(Lucide::Download).on_click(move |_, w, cx| {
+                            app.update(cx, |this, cx| this.open_download(song.clone(), w, cx)).ok();
+                        }))
                     }),
             )
             .into_any_element()
@@ -834,7 +880,7 @@ impl MuzicApp {
                         h_flex()
                             .gap_2()
                             .text_color(gpui_kit::white().opacity(0.75))
-                            .when(!artists.is_empty(), |el| el.child(div().font_semibold().text_color(gpui_kit::white()).child(artists.clone())))
+                            .when(!artists.is_empty(), |el| el.child(self.link_line("hdr-artist", &h.artists, cx).font_semibold().text_color(gpui_kit::white())))
                             .children(meta.into_iter().enumerate().map(|(i, m)| h_flex().gap_2().when(i > 0 || !artists.is_empty(), |el| el.child("·")).child(m))),
                     ),
             );
@@ -877,39 +923,107 @@ impl MuzicApp {
         v_flex().gap_8().child(header).child(actions).child(self.render_sections(&page.sections, "browse", covers, cx)).into_any_element()
     }
 
-    fn library_tabs(&self, tab: LibraryTab, cx: &mut Context<Self>) -> impl IntoElement {
-        h_flex()
+    /// Saved album, artist or playlist page as a tile in a wrapping grid.
+    fn card_tile(&self, c: &Card, id: (&'static str, usize), cx: &mut Context<Self>) -> Stateful<Div> {
+        let r = c.r#ref.clone();
+        let artist = c.r#ref.kind == RefKind::Artist;
+        v_flex()
+            .id(id)
+            .w(px(188.))
+            .gap_2()
+            .p_2()
+            .rounded(px(12.))
+            .cursor_pointer()
+            .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Browse(r.clone()), cx)))
+            .child(cover(c.thumb.as_deref(), 172., if artist { 86. } else { 10. }, cx))
+            .child(
+                v_flex()
+                    .gap_0p5()
+                    .when(artist, |el| el.items_center())
+                    .child(div().truncate().font_semibold().child(c.title.clone()))
+                    .child(div().truncate().text_sm().text_color(MUTED).child(if c.subtitle.is_empty() { tr(c.label()).to_string() } else { c.subtitle.clone() })),
+            )
+    }
+
+    /// The "Library" tile (#64): own and saved playlists, saved albums, saved artists.
+    fn render_collection(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = h_flex()
             .gap_3()
-            .child(pill("tab-saved", t!("Saved"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
-            .child(pill("tab-pages", t!("Albums & artists"), tab == LibraryTab::Pages, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Pages), cx))))
-            .child(pill("tab-hist", t!("Recently played"), tab == LibraryTab::History, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::History), cx))))
+            .child(pill("tab-lists", t!("Playlists"), tab == LibraryTab::Playlists, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Playlists), cx))))
+            .child(pill("tab-albums", t!("Albums"), tab == LibraryTab::Albums, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Albums), cx))))
+            .child(pill("tab-artists", t!("Artists"), tab == LibraryTab::Artists, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Artists), cx))))
+            .when(tab == LibraryTab::Playlists, |el| {
+                let app = cx.entity().downgrade();
+                el.child(div().flex_1()).child(
+                    Button::new("pl-plus").primary().rounded(px(999.)).icon(Lucide::Plus).tooltip(t!("New playlist or import")).dropdown_menu(move |menu, _, _| {
+                        let (a, b) = (app.clone(), app.clone());
+                        menu.item(PopupMenuItem::new(t!("New playlist")).icon(Lucide::Plus).on_click(move |_, w, cx| {
+                            a.update(cx, |this, cx| this.open_new_playlist(w, cx)).ok();
+                        }))
+                        .item(PopupMenuItem::new(t!("Import playlist …")).icon(Lucide::Download).on_click(move |_, w, cx| {
+                            b.update(cx, |this, cx| this.open_import(w, cx)).ok();
+                        }))
+                    }),
+                )
+            });
+        let kind = match tab {
+            LibraryTab::Albums => RefKind::Album,
+            LibraryTab::Artists => RefKind::Artist,
+            _ => RefKind::Playlist,
+        };
+        let mut grid = div().flex().flex_wrap().gap_2().mx(px(-8.));
+        let mut n = 0;
+        if tab == LibraryTab::Playlists {
+            for (ix, p) in self.playlists.iter().enumerate() {
+                let id = p.id;
+                n += 1;
+                grid = grid.child(
+                    v_flex()
+                        .id(("pl", ix))
+                        .w(px(188.))
+                        .gap_2()
+                        .p_2()
+                        .rounded(px(12.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Playlist(id), cx)))
+                        .child(playlist_cover(p, 172., cx))
+                        .child(
+                            v_flex()
+                                .gap_0p5()
+                                .child(div().truncate().font_semibold().child(p.name.clone()))
+                                .child(div().truncate().text_sm().text_color(MUTED).child(t!("{} songs", p.count))),
+                        ),
+                );
+            }
+        }
+        for (ix, c) in self.saved.iter().filter(|c| c.r#ref.kind == kind).enumerate() {
+            n += 1;
+            grid = grid.child(self.card_tile(c, ("saved-card", ix), cx));
+        }
+        let empty = match tab {
+            LibraryTab::Albums => t!("Album pages have a “Save” button."),
+            LibraryTab::Artists => t!("Artist pages have a “Save” button."),
+            _ => t!("Create one with + or import a playlist from another service."),
+        };
+        v_flex()
+            .gap_8()
+            .child(page_title(t!("Library")))
+            .child(tabs)
+            .child(if n == 0 { self.render_empty(t!("Empty"), empty, cx) } else { grid.into_any_element() })
+            .into_any_element()
     }
 
     fn render_library(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
-        if tab == LibraryTab::Pages {
-            let items: Vec<Item> = self.saved.iter().cloned().map(Item::Card).collect();
-            return v_flex()
-                .gap_8()
-                .child(page_title(t!("Albums & artists")))
-                .child(self.library_tabs(tab, cx))
-                .child(if items.is_empty() {
-                    self.render_empty(t!("Empty"), t!("Album, artist and playlist pages have a “Save” button."), cx)
-                } else {
-                    self.render_cards(&items, ("saved", 0), cx)
-                })
-                .into_any_element();
+        if !matches!(tab, LibraryTab::Saved | LibraryTab::History) {
+            return self.render_collection(tab, cx);
         }
-        let (songs, empty) = match tab {
-            LibraryTab::Saved | LibraryTab::Pages => (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")),
-            LibraryTab::History => (&self.history, t!("Nothing played yet.")),
-        };
+        let (songs, empty) = if tab == LibraryTab::History { (&self.history, t!("Nothing played yet.")) } else { (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")) };
         let items: Vec<Item> = songs.iter().cloned().map(Item::Song).collect();
         let all: Rc<Vec<Song>> = Rc::new(songs.clone());
         let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-        let (from, to, icon, title) = match tab {
-            LibraryTab::Saved | LibraryTab::Pages => (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")),
-            LibraryTab::History => (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")),
-        };
+        let (from, to, icon, title) = if tab == LibraryTab::History { (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")) } else { (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")) };
         v_flex()
             .gap_8()
             .child(
@@ -949,7 +1063,6 @@ impl MuzicApp {
                                 .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.play_list(all.clone(), 0, w, cx))),
                         )
                     })
-                    .child(self.library_tabs(tab, cx))
                     .when(tab == LibraryTab::History && !songs.is_empty(), |el| {
                         el.child(div().flex_1()).child(Button::new("hist-clear").ghost().icon(Lucide::Trash).label(t!("Clear history")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_history(cx))))
                     }),
@@ -958,76 +1071,90 @@ impl MuzicApp {
             .into_any_element()
     }
 
-    fn render_playlists(&self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let mut grid = div().flex().flex_wrap().gap_2().mx(px(-8.));
-        for (ix, p) in self.playlists.iter().enumerate() {
-            let id = p.id;
-            grid = grid.child(
-                v_flex()
-                    .id(("pl", ix))
-                    .w(px(188.))
-                    .gap_2()
-                    .p_2()
-                    .rounded(px(12.))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(gpui_kit::white().opacity(0.06)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(Page::Playlist(id), cx)))
-                    .child(playlist_cover(p, 172., cx))
-                    .child(
-                        v_flex()
-                            .gap_0p5()
-                            .child(div().truncate().font_semibold().child(p.name.clone()))
-                            .child(div().truncate().text_sm().text_color(MUTED).child(t!("{} songs", p.count))),
-                    ),
-            );
-        }
-        v_flex()
-            .gap_8()
-            .child(page_title(t!("Playlists")))
-            .child(
-                // One below the other: the long hint must not squeeze the name field
-                v_flex()
-                    .gap_6()
-                    .max_w(px(760.))
-                    .child(
-                        v_flex()
-                            .gap_2()
-                            .child(div().font_semibold().child(t!("New playlist")))
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .child(div().flex_1().child(Input::new(&self.new_playlist)))
-                                    .child(Button::new("pl-create").primary().icon(Lucide::Plus).label(t!("Create")).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.create_playlist(w, cx)))),
-                            ),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_2()
-                            .child(div().font_semibold().child(t!("Import from Spotify")))
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .child(div().flex_1().child(Input::new(&self.import_url)))
-                                    .child(
-                                        Button::new("pl-import")
-                                            .icon(Lucide::Download)
-                                            .label(t!("Import"))
-                                            .loading(self.importing)
-                                            .on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.import_spotify(w, cx))),
-                                    ),
-                            )
-                            .child(div().text_xs().text_color(muted).child(t!(
-                                "Paste a playlist link (up to 100 songs) or, for long playlists, all songs copied in the Spotify app (Ctrl+A, Ctrl+C). The name comes from “New playlist”. MuzicStream only takes title, artist and length and finds the songs in your sources. Not affiliated with Spotify."
-                            ))),
-                    ),
+    /// Dialog: name of a new playlist.
+    pub fn open_new_playlist(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (input, app) = (self.new_playlist.clone(), cx.entity().downgrade());
+        let first = std::cell::Cell::new(true);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if first.replace(false) {
+                input.focus_handle(cx).focus(window, cx);
+            }
+            let app = app.clone();
+            dialog.title(t!("New playlist")).w(px(440.)).child(Input::new(&input)).footer(
+                h_flex().w_full().justify_end().child(Button::new("dlg-create").primary().icon(Lucide::Plus).label(t!("Create")).on_click(move |_, w, cx| {
+                    w.close_dialog(cx);
+                    app.update(cx, |this, cx| this.create_playlist(w, cx)).ok();
+                })),
             )
-            .child(if self.playlists.is_empty() {
-                self.render_empty(t!("No playlists yet"), t!("Create one above or import a playlist from Spotify."), cx)
-            } else {
-                grid.into_any_element()
-            })
-            .into_any_element()
+        });
+    }
+
+    /// Dialog: save a song as a file, optionally with the current equalizer and effects.
+    pub fn open_download(&mut self, song: Song, window: &mut Window, cx: &mut Context<Self>) {
+        let app = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let on = app.upgrade().is_some_and(|a| a.read(cx).dl_fx);
+            let (a, b, song) = (app.clone(), app.clone(), song.clone());
+            dialog
+                .title(t!("Download"))
+                .w(px(460.))
+                .child(
+                    v_flex()
+                        .gap_3()
+                        .child(div().text_sm().text_color(MUTED).child(t!("Saved as the source delivers it, without re-encoding.")))
+                        .child(Switch::new("dl-fx").checked(on).label(t!("Apply current equalizer and effects (FLAC)")).on_change(move |v: &bool, w, cx| {
+                            a.update(cx, |this, _| this.dl_fx = *v).ok();
+                            w.refresh();
+                        })),
+                )
+                .footer(h_flex().w_full().justify_end().child(Button::new("dl-go").primary().icon(Lucide::Download).label(t!("Download")).on_click(move |_, w, cx| {
+                    w.close_dialog(cx);
+                    b.update(cx, |this, cx| {
+                        let fx = this.dl_fx;
+                        this.download(song.clone(), fx, w, cx)
+                    })
+                    .ok();
+                })))
+        });
+    }
+
+    /// Dialog: import a playlist from a link, copied songs or a file (#13).
+    pub fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (link, name, app) = (self.import_url.clone(), self.new_playlist.clone(), cx.entity().downgrade());
+        let first = std::cell::Cell::new(true);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if first.replace(false) {
+                link.focus_handle(cx).focus(window, cx);
+            }
+            let (a, b) = (app.clone(), app.clone());
+            dialog
+                .title(t!("Import playlist"))
+                .w(px(560.))
+                .child(
+                    v_flex()
+                        .gap_3()
+                        .child(div().text_sm().text_color(MUTED).child(t!(
+                            "Link to a playlist, album or song from Spotify, YouTube Music, Apple Music, Deezer or SoundCloud, or songs copied in the Spotify app (Ctrl+A, Ctrl+C). MuzicStream only takes title, artist and length and finds the songs in your sources."
+                        )))
+                        .child(Input::new(&link))
+                        .child(div().text_sm().font_semibold().child(t!("Name (optional)")))
+                        .child(Input::new(&name)),
+                )
+                .footer(
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        .child(Button::new("dlg-file").ghost().icon(Lucide::FileUp).label(t!("From file (M3U, CSV)")).on_click(move |_, w, cx| {
+                            w.close_dialog(cx);
+                            a.update(cx, |this, cx| this.import_file(w, cx)).ok();
+                        }))
+                        .child(div().flex_1())
+                        .child(Button::new("dlg-import").primary().icon(Lucide::Download).label(t!("Import")).on_click(move |_, w, cx| {
+                            w.close_dialog(cx);
+                            b.update(cx, |this, cx| this.import_spotify(w, cx)).ok();
+                        })),
+                )
+        });
     }
 
     fn render_playlist(&self, id: i64, cx: &mut Context<Self>) -> AnyElement {
@@ -1313,10 +1440,9 @@ impl MuzicApp {
         let theme = cx.theme();
         v_flex()
             .gap_6()
-            .max_w(px(760.))
             .child(page_title(t!("Host sources")))
-            .child(div().text_sm().text_color(theme.muted_foreground).child(t!(
-                "Run any source from the repo on this device with one click, without Docker or a terminal. With a tunnel and a password it is reachable from anywhere. You are responsible for the content you share."
+            .child(div().max_w(px(760.)).text_sm().text_color(theme.muted_foreground).child(t!(
+                "Run any source from the repo on this device with one click, without Docker or a terminal. Switched on, it plays in this app; made public, it is reachable from anywhere. You are responsible for the content you share."
             )))
             .child(self.render_repo_sources(cx))
             .into_any_element()
@@ -1482,12 +1608,13 @@ impl MuzicApp {
                             .min_w_0()
                             .gap_0p5()
                             .child(div().truncate().font_semibold().child(s.title.clone()))
-                            .child(div().truncate().text_sm().text_color(MUTED).child(s.subtitle())),
+                            .child(self.link_line("bar-artist", &s.artists, cx).text_sm().text_color(MUTED)),
                     )
                     .child(
                         icon_btn("bar-fav", Lucide::Heart, 32., fav, if fav { "Remove from Saved" } else { "Save" }, cx)
                             .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.toggle_favorite(&fav_song, w, cx))),
                     )
+                    .child(self.playlist_menu(s, usize::MAX, false, cx))
                     .into_any_element()
             }
             None => div().text_sm().text_color(MUTED).child(self.player_error.clone().unwrap_or_else(|| t!("Nothing selected").into())).into_any_element(),
@@ -1540,6 +1667,7 @@ impl MuzicApp {
                     .gap_1()
                     .justify_end()
                     .child(sources)
+                    .child(icon_btn("fx-open", Lucide::SlidersVertical, 34., self.fx.marked(), "Equalizer & effects", cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.open_fx(w, cx))))
                     .child(icon_btn("queue-toggle", Lucide::ListMusic, 34., self.show_queue, "Queue", cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.show_queue = !this.show_queue;
                         cx.notify();
@@ -1591,13 +1719,15 @@ impl MuzicApp {
                             .min_w_0()
                             .gap_1()
                             .child(div().truncate().text_size(px(28.)).font_weight(FontWeight::BOLD).child(song.title.clone()))
-                            .child(div().truncate().text_lg().text_color(gpui_kit::white().opacity(0.7)).child(song.subtitle())),
+                            .child(self.link_line("np-artist", &song.artists, cx).text_lg().text_color(gpui_kit::white().opacity(0.7)))
+                            .when_some(song.album.clone(), |el, a| el.child(self.link_line("np-album", std::slice::from_ref(&a), cx).text_color(gpui_kit::white().opacity(0.5)))),
                     )
                     .child(
                         icon_btn("np-fav", Lucide::Heart, 44., fav, if fav { "Remove from Saved" } else { "Save" }, cx)
                             .bg(gpui_kit::white().opacity(0.1))
                             .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.toggle_favorite(&fav_song, w, cx))),
-                    ),
+                    )
+                    .child(self.playlist_menu(&song, usize::MAX - 1, false, cx)),
             )
             .child(self.render_progress())
             .child(h_flex().justify_center().child(self.render_controls(true, cx)))
@@ -1625,17 +1755,41 @@ impl MuzicApp {
                     .child(div().text_sm().text_color(gpui_kit::white().opacity(0.5)).child(s.duration_text().unwrap_or_default())),
             );
         }
+        let tab = |id: &'static str, label: &'static str, on: bool, lyrics: bool, cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .px_4()
+                .py_1p5()
+                .rounded_full()
+                .cursor_pointer()
+                .text_sm()
+                .font_semibold()
+                .when(on, |el| el.bg(gpui_kit::white().opacity(0.16)).text_color(gpui_kit::white()))
+                .when(!on, |el| el.text_color(gpui_kit::white().opacity(0.6)).hover(|s| s.text_color(gpui_kit::white())))
+                .child(tr(label).to_string())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_np_lyrics(lyrics, cx)))
+        };
         let right = v_flex()
             .flex_1()
             .min_w_0()
             .h_full()
             .gap_3()
-            .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(gpui_kit::white().opacity(0.85)).child(t!("Up next")))
-            .child(div().id("np-next-list").flex_1().min_h_0().overflow_y_scrollbar().child(if self.pl.queue.len() <= start + 1 {
-                div().text_color(gpui_kit::white().opacity(0.5)).child(t!("After this the queue is empty.")).into_any_element()
+            .child(h_flex().gap_2().child(tab("np-tab-q", "Up next", !self.np_lyrics, false, cx)).child(tab("np-tab-l", "Lyrics", self.np_lyrics, true, cx)))
+            .child(if self.np_lyrics {
+                self.render_lyrics(cx)
             } else {
-                next.into_any_element()
-            }));
+                div()
+                    .id("np-next-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(if self.pl.queue.len() <= start + 1 {
+                        div().text_color(gpui_kit::white().opacity(0.5)).child(t!("After this the queue is empty.")).into_any_element()
+                    } else {
+                        next.into_any_element()
+                    })
+                    .into_any_element()
+            });
 
         div()
             .image_cache(retain_all("np-img"))
@@ -1654,6 +1808,215 @@ impl MuzicApp {
                     .child(right),
             )
             .into_any_element()
+    }
+}
+
+impl MuzicApp {
+    /// Lyrics beside “Now playing” (#31): the current line (and word) lights up, a click seeks there.
+    fn render_lyrics(&self, cx: &mut Context<Self>) -> AnyElement {
+        let dim = gpui_kit::white().opacity(0.38);
+        let msg = |text: String| div().flex_1().pt_10().text_lg().text_color(gpui_kit::white().opacity(0.6)).child(text).into_any_element();
+        let l = match &self.lyrics {
+            Load::Ready(Some(l)) => l,
+            Load::Ready(None) => return msg(t!("No lyrics available").into()),
+            Load::Failed(e) => return msg(crate::i18n::tr(e).to_string()),
+            Load::Idle | Load::Loading => return msg(t!("Loading lyrics …").into()),
+        };
+        let foot = h_flex()
+            .gap_2()
+            .pt_6()
+            .text_xs()
+            .text_color(gpui_kit::white().opacity(0.5))
+            .child(t!("Lyrics: {}", l.provider))
+            .when(l.candidates > 1, |el| {
+                el.child("·").child(
+                    div()
+                        .id("lyr-next")
+                        .cursor_pointer()
+                        .underline()
+                        .hover(|s| s.text_color(gpui_kit::white()))
+                        .child(t!("Wrong lyrics? Show other ones"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.next_lyrics(cx))),
+                )
+            });
+        let mut col = v_flex().id("np-lyrics").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.lyrics_scroll);
+        if l.sync == "none" || l.lines.is_empty() {
+            for (i, line) in l.plain.as_deref().unwrap_or("").lines().enumerate() {
+                col = col.child(div().id(("lyr-p", i)).min_h(px(12.)).text_xl().font_semibold().text_color(gpui_kit::white().opacity(0.85)).child(line.to_string()));
+            }
+            return col.child(foot).into_any_element();
+        }
+        let ms = self.pos_ms();
+        let active = l.lines.iter().rposition(|x| x.t <= ms + 150.0);
+        if let Some(a) = active.filter(|_| self.lyrics_line.get() != active) {
+            self.lyrics_line.set(active);
+            // Keep the current line a few lines below the top
+            self.lyrics_scroll.scroll_to_top_of_item(a.saturating_sub(3));
+        }
+        for (i, line) in l.lines.iter().enumerate() {
+            let on = Some(i) == active;
+            let past = active.is_some_and(|a| i < a);
+            let t = line.t;
+            let mut p = h_flex()
+                .id(("lyr", i))
+                .flex_wrap()
+                .py_1p5()
+                .cursor_pointer()
+                .text_size(px(26.))
+                .line_height(px(34.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(if on { gpui_kit::white() } else if past { gpui_kit::white().opacity(0.55) } else { dim })
+                .hover(|s| s.text_color(gpui_kit::white().opacity(0.75)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, _| this.seek_ms(t)));
+            if on && !line.words.is_empty() {
+                // Word sync: words light up as they are sung
+                for w in &line.words {
+                    let end = w.end.unwrap_or(w.t + 300.0);
+                    let f = ((ms - w.t) / (end - w.t).max(1.0)).clamp(0.0, 1.0) as f32;
+                    p = p.child(div().whitespace_nowrap().text_color(gpui_kit::white().opacity(0.38 + 0.62 * f)).child(w.text.clone()));
+                }
+            } else {
+                p = p.child(if line.text.trim().is_empty() { "♪".to_string() } else { line.text.clone() });
+            }
+            col = col.child(p);
+        }
+        col.child(foot).into_any_element()
+    }
+}
+
+impl MuzicApp {
+    /// Equalizer and effects (#66), as in Riff: presets, 10 bands, effects.
+    pub fn open_fx(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let Some(this) = app.upgrade() else { return dialog };
+            let me = this.read(cx);
+            let (fx, ui) = (me.fx.clone(), &me.fx_ui);
+            let muted = cx.theme().muted_foreground;
+            let label = |text: String| div().text_xs().text_color(muted).child(text);
+            // Preset menu
+            let presets = fx.presets();
+            let a = app.clone();
+            let preset_btn = Button::new("fx-preset")
+                .icon(Lucide::ChevronDown)
+                .label(if fx.preset.is_empty() { t!("Custom").to_string() } else { tr(&fx.preset).to_string() })
+                .dropdown_menu(move |mut menu, _, _| {
+                    for (name, _) in &presets {
+                        let (a, n) = (a.clone(), name.clone());
+                        menu = menu.item(PopupMenuItem::new(tr(name).to_string()).on_click(move |_, w, cx| {
+                            a.update(cx, |this, cx| {
+                                this.fx.apply_preset(&n);
+                                this.sync_fx_ui(w, cx);
+                            })
+                            .ok();
+                        }));
+                    }
+                    menu
+                });
+            let mut bands = h_flex().gap_3().justify_between().py_2();
+            for (i, hz) in muzic_core::fx::BANDS.iter().enumerate() {
+                let name = if *hz >= 1000 { format!("{}k", hz / 1000) } else { hz.to_string() };
+                bands = bands.child(
+                    v_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(div().text_xs().child(if fx.eq[i].fract() == 0.0 { format!("{:+.0}", fx.eq[i]) } else { format!("{:+.1}", fx.eq[i]) }))
+                        .child(div().h(px(150.)).child(Slider::new(&ui.bands[i]).vertical()))
+                        .child(label(name)),
+                );
+            }
+            let knob = |name: String, s: &Entity<SliderState>, value: String| {
+                v_flex().gap_1().child(h_flex().justify_between().child(label(name)).child(div().text_xs().child(value))).child(Slider::new(s))
+            };
+            let (b, c, d, e) = (app.clone(), app.clone(), app.clone(), app.clone());
+            let name_input = ui.preset_name.clone();
+            let own = fx.custom.iter().any(|(n, _)| *n == fx.preset);
+            dialog
+                .title(t!("Equalizer & effects"))
+                .w(px(640.))
+                .child(
+                    v_flex()
+                        .gap_4()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(preset_btn)
+                                .when(own, |el| {
+                                    el.child(Button::new("fx-del").ghost().icon(Lucide::Trash).tooltip(t!("Delete preset")).on_click(move |_, w, cx| {
+                                        b.update(cx, |this, cx| {
+                                            let n = this.fx.preset.clone();
+                                            this.fx.delete_preset(&n);
+                                            this.apply_fx(true, cx);
+                                            this.core.store().touch();
+                                            w.refresh();
+                                        })
+                                        .ok();
+                                    }))
+                                })
+                                .child(div().flex_1())
+                                .child(div().w(px(170.)).child(Input::new(&name_input)))
+                                .child(Button::new("fx-save").icon(Lucide::Plus).label(t!("Save as preset")).on_click(move |_, w, cx| {
+                                    c.update(cx, |this, cx| {
+                                        let n = this.fx_ui.preset_name.read(cx).value().to_string();
+                                        this.fx.save_preset(&n);
+                                        this.fx_ui.preset_name.update(cx, |s, cx| s.set_value("", w, cx));
+                                        this.apply_fx(true, cx);
+                                        this.core.store().touch();
+                                    })
+                                    .ok();
+                                })),
+                        )
+                        .child(bands)
+                        .child(
+                            div()
+                                .grid()
+                                .grid_cols(2)
+                                .gap_x_6()
+                                .gap_y_3()
+                                .child(knob(t!("Speed").into(), &ui.speed, format!("{:.2}×", fx.speed)))
+                                .child(knob(t!("Pitch").into(), &ui.pitch, format!("{:+.0}", fx.pitch)))
+                                .child(knob(t!("Reverb").into(), &ui.reverb, format!("{:.0} %", fx.reverb)))
+                                .child(knob(t!("Echo").into(), &ui.echo, format!("{:.0} %", fx.echo)))
+                                .child(knob(t!("Distortion").into(), &ui.distortion, format!("{:.0} %", fx.distortion)))
+                                .child(knob(t!("Crossfade").into(), &ui.crossfade, if fx.crossfade > 0.0 { format!("{:.0} s", fx.crossfade) } else { t!("Off").to_string() })),
+                        )
+                        .child(knob(t!("Volume").into(), &me.volume, format!("{:.0} %", me.pl.volume)))
+                        .child(
+                            h_flex()
+                                .gap_6()
+                                .child(Switch::new("fx-boost").checked(me.boost).label(t!("Up to 1000 %")).on_change({
+                                    let a = app.clone();
+                                    move |on: &bool, w, cx| {
+                                        a.update(cx, |this, cx| this.set_boost(*on, w, cx)).ok();
+                                    }
+                                }))
+                                .child(Switch::new("fx-norm").checked(fx.normalize).label(t!("Normalize volume")).on_change(move |on: &bool, _, cx| {
+                                    d.update(cx, |this, cx| {
+                                        this.fx.normalize = *on;
+                                        this.apply_fx(true, cx);
+                                    })
+                                    .ok();
+                                }))
+                                .child(Switch::new("fx-mono").checked(fx.mono).label(t!("Mono")).on_change(move |on: &bool, _, cx| {
+                                    e.update(cx, |this, cx| {
+                                        this.fx.mono = *on;
+                                        this.apply_fx(true, cx);
+                                    })
+                                    .ok();
+                                })),
+                        ),
+                )
+                .footer({
+                    let f = app.clone();
+                    h_flex().w_full().justify_end().child(Button::new("fx-reset").ghost().label(t!("Reset")).on_click(move |_, w, cx| {
+                        f.update(cx, |this, cx| {
+                            this.fx = muzic_core::fx::AudioFx { custom: std::mem::take(&mut this.fx.custom), ..Default::default() };
+                            this.sync_fx_ui(w, cx);
+                        })
+                        .ok();
+                    }))
+                })
+        });
     }
 }
 

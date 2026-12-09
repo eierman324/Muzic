@@ -3,7 +3,7 @@ https://mpv.io - https://github.com/mpv-player/mpv
 
 MuzicStream loads libmpv as a separate, replaceable library for playback.
 
-- Windows: the installer contains libmpv-2.dll from
+- Windows: the installer and the portable ZIP contain libmpv-2.dll from
   https://github.com/shinchiro/mpv-winbuild-cmake (release tag in desktop/scripts/fetch-vendor.ps1).
   This build includes FFmpeg, x264, x265 and other libraries and is licensed under the
   GNU General Public License, version 2 or later. The complete corresponding source code is the

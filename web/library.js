@@ -210,6 +210,9 @@ export function importLibrary(text, lib, sources, { fmtDur = () => undefined, la
 // ---------- Sync (docs/BACKEND-API.md, section Sync) ----------
 
 /** The library as sync records: Map `collection/id` → { collection, id, data }. */
+// `settings` id prefix of an own equalizer preset ([name, [10 gains]] in `lib.eqPresets`)
+const PRESET = "eqPreset:";
+
 export function toRecords(lib, sources) {
   const m = maps(sources);
   const out = new Map();
@@ -221,6 +224,7 @@ export function toRecords(lib, sources) {
   }
   for (const p of lib.playlists || []) put("playlists", p.uid, playlistOut(p, m));
   for (const h of lib.history) put("history", `${h.item.key}~${sec(h.at)}`, historyOut(h, m));
+  for (const [name, eq] of lib.eqPresets || []) put("settings", PRESET + name, { name, eq });
   return out;
 }
 
@@ -254,6 +258,11 @@ export function applyRecords(lib, changes, sources, { fmtDur = () => undefined, 
       const h = d && historyIn(d, m, fmtDur);
       lib.history = lib.history.filter((x) => `${x.item.key}~${sec(x.at)}` !== c.id);
       if (h) lib.history.push(h);
+    } else if (c.collection === "settings" && c.id.startsWith(PRESET)) {
+      const name = c.id.slice(PRESET.length);
+      const rest = (lib.eqPresets || []).filter(([n]) => n !== name);
+      const eq = Array.isArray(d?.eq) && d.eq.length === 10 ? d.eq.map((g) => Math.max(-12, Math.min(12, +g || 0))) : null;
+      lib.eqPresets = eq ? [...rest, [name, eq]] : rest;
     } else continue;
     done.push(`${c.collection}/${c.id}`);
   }

@@ -108,7 +108,14 @@ export async function search(q) {
 export async function page(kind, id) {
   const m = await get(`v1/meta?link=spotify:${kind}:${id}`, 15000);
   if (!m) return null;
-  return { ...m, songs: (m.songs || []).map((s) => inSong(s)) };
+  return {
+    ...m,
+    songs: (m.songs || []).map((s) => inSong(s)),
+    artists: (m.artists || []).map((a) => ({ name: a.name, ref: refOf("artist", a.link) })),
+    // Artist pages (#65): albums and related artists as tiles
+    albums: (m.albums || []).map((a) => card("album", a, a.title, [a.type === "single" ? "Single" : a.type === "ep" ? "EP" : "Album", a.year].filter(Boolean).join(" • "), "Album")),
+    related: (m.related || []).map((a) => card("artist", a, a.name, "", tr("Artist"))),
+  };
 }
 
 /** Spotify track IDs in pasted text (songs copied in the Spotify app are one link per line). */
@@ -129,6 +136,34 @@ export async function tracks(ids) {
     out.missing += r?.missing?.length || 0;
   }
   return out;
+}
+
+/** Song list behind a link of another service (#13): { title, thumb, items, truncated }, null if none. */
+export const importList = (link) => get("v1/import?link=" + encodeURIComponent(link), 30000);
+
+/** Spotify song (or null) for each item `{title, artist, album?, dur?, isrc?, link?}`, 20 per request. */
+export async function matchItems(items) {
+  const out = [];
+  for (let i = 0; i < items.length; i += 20) {
+    const r = await fetch(new URL("v1/match", url()), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items: items.slice(i, i + 20) }),
+      signal: AbortSignal.timeout(60000),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    out.push(...(data.songs || []).map((s) => (s ? inSong(s) : null)));
+  }
+  return out;
+}
+
+/** Lyrics of a song (#31), the n-th best candidate; null when there are none. */
+export function lyrics(song, n = 0) {
+  const q = /^https:\/\/open\.spotify\.com\/track\//.test(song.link || "")
+    ? "link=" + encodeURIComponent(song.link)
+    : new URLSearchParams({ title: song.title, artist: song.artists?.[0]?.name || song.subtitle || "", album: song.album?.name || "", dur: song.dur ? String(Math.round(song.dur)) : "" }).toString();
+  return get(`v1/lyrics?${q}&n=${n}`, 20000);
 }
 
 // ISRCs per song link (from `/v1/resolve`), kept between visits.

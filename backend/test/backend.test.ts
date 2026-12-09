@@ -72,7 +72,7 @@ test("TOTP", async () => {
 });
 
 test("API: manifest, input checks, resolve", async () => {
-  expect(await (await app.request("/")).json()).toMatchObject({ muzicBackend: 1, features: ["search", "meta", "resolve"] });
+  expect(await (await app.request("/")).json()).toMatchObject({ muzicBackend: 1, features: expect.arrayContaining(["search", "meta", "resolve", "import"]) });
   expect((await app.request("/v1/search")).status).toBe(400);
   expect((await app.request("/v1/meta?link=https://evil.org/")).status).toBe(400);
   expect((await app.request("/v1/resolve?link=https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6")).status).toBe(400);
@@ -166,7 +166,7 @@ test("YouTube link as idonthavespotify finds it", async () => {
     return new Response("", { status: 500 });
   }) as unknown as typeof fetch;
   const env = { YOUTUBE_API_KEY: "test" };
-  expect(await (await app.request("/")).json()).toMatchObject({ features: ["search", "meta", "resolve"] });
+  expect(((await (await app.request("/")).json()) as any).features).not.toContain("youtube");
   expect(((await (await app.request("/", {}, env)).json()) as any).features).toContain("youtube");
   const r = await app.request("/v1/youtube?link=https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", {}, env);
   expect(await r.json()).toEqual({ ytId: "dQw4w9WgXcQ" });

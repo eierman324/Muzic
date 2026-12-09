@@ -95,6 +95,62 @@ impl Drop for Mpv {
     }
 }
 
+/// `af` with the boost filter for volumes above 100 % appended (see [`Player::set_volume`]).
+/// It starts at 1×; the volume is sent again once a song plays, as each song rebuilds the filters.
+pub fn with_boost(af: &str, on: bool) -> String {
+    const BOOST: &str = "@boost:lavfi=[volume=volume=1,asoftclip=type=hard]";
+    match (on, af.is_empty()) {
+        (false, _) => af.to_string(),
+        (true, true) => BOOST.to_string(),
+        (true, false) => format!("{af},{BOOST}"),
+    }
+}
+
+/// Writes `url` to `path` as FLAC (lossless) with the audio filters `af` and tempo `speed`
+/// applied, as fast as it can decode. Blocks until done; run it off the UI thread.
+pub fn render(url: &str, path: &std::path::Path, af: &str, speed: f64) -> Result<(), Error> {
+    let api = Api::load().map_err(Error::Load)?;
+    // SAFETY: mpv_create has no preconditions.
+    let handle = unsafe { (api.create)() };
+    if handle.is_null() {
+        return Err(Error::Mpv("mpv_create failed".into()));
+    }
+    let mpv = Mpv { api, handle };
+    let out = path.to_string_lossy();
+    let speed = format!("{speed}");
+    for (k, v) in [
+        ("config", "no"),
+        ("load-scripts", "no"),
+        ("ytdl", "no"),
+        ("terminal", "no"),
+        ("vid", "no"),
+        ("audio-display", "no"),
+        ("o", &*out),
+        ("of", "flac"),
+        ("oac", "flac"),
+        ("af", af),
+        ("speed", &speed),
+    ] {
+        mpv.option(k, v)?;
+    }
+    // SAFETY: valid handle, not initialized yet.
+    mpv.check(unsafe { (mpv.api.initialize)(mpv.handle) })?;
+    mpv.command(&["loadfile", url])?;
+    loop {
+        // SAFETY: valid handle; the event lives until the next wait_event.
+        let ev = unsafe { &*(mpv.api.wait_event)(mpv.handle, -1.0) };
+        match ev.event_id {
+            EVENT_SHUTDOWN => return Err(Error::Mpv("stopped".into())),
+            EVENT_END_FILE if !ev.data.is_null() => {
+                // SAFETY: for END_FILE, data points to mpv_event_end_file.
+                let end = unsafe { &*(ev.data as *const MpvEventEndFile) };
+                return if end.reason == END_FILE_REASON_EOF { Ok(()) } else { Err(Error::Mpv(mpv.api.error_text(end.error))) };
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The player. Commands may come from any thread.
 pub struct Player {
     mpv: Arc<Mpv>,
@@ -180,9 +236,25 @@ impl Player {
         self.mpv.command(&["seek", &format!("{:.2}", secs.max(0.0)), "absolute"])
     }
 
-    /// Volume 0–100.
+    /// Volume in percent, 0–1000. Up to 100 mpv's own volume; above it the boost filter
+    /// (see [`with_boost`]) multiplies the samples linearly and clips them hard, like a
+    /// browser does: 1000 % is ten times the amplitude. Without that filter the boost is ignored.
     pub fn set_volume(&self, volume: f64) -> Result<(), Error> {
-        self.mpv.property("volume", &format!("{:.0}", volume.clamp(0.0, 100.0)))
+        let v = volume.clamp(0.0, 1000.0);
+        self.mpv.property("volume", &format!("{:.0}", v.min(100.0)))?;
+        // Changes the running filter without rebuilding the chain; fails harmlessly when it is absent
+        let _ = self.mpv.command(&["af-command", "boost", "volume", &format!("{:.3}", (v / 100.0).max(1.0)), "volume"]);
+        Ok(())
+    }
+
+    /// Audio filters (mpv `af`, e.g. `lavfi=[equalizer=…]`); empty = none.
+    pub fn set_af(&self, af: &str) -> Result<(), Error> {
+        self.mpv.property("af", af)
+    }
+
+    /// Playback speed, pitch kept.
+    pub fn set_speed(&self, speed: f64) -> Result<(), Error> {
+        self.mpv.property("speed", &format!("{speed:.3}"))
     }
 
     pub fn set_muted(&self, muted: bool) -> Result<(), Error> {
@@ -246,5 +318,18 @@ fn event_loop(mpv: &Mpv, emit: impl Fn(Event)) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod boost_tests {
+    use super::with_boost;
+
+    #[test]
+    fn boost_filter_is_appended_only_when_on() {
+        assert_eq!(with_boost("", false), "");
+        assert_eq!(with_boost("lavfi=[x]", false), "lavfi=[x]");
+        assert!(with_boost("", true).starts_with("@boost:lavfi=["));
+        assert!(with_boost("lavfi=[x]", true).starts_with("lavfi=[x],@boost:"));
     }
 }

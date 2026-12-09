@@ -39,6 +39,7 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-dl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></g></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol>
 </svg>
 
@@ -102,6 +103,7 @@
     <button class="art" id="pArt" title="Full-screen player"></button>
     <div class="now-txt"><b class="ell" id="pTitle">Nothing playing</b><span class="ell" id="pArtist">Pick a song</span></div>
     <button class="ic" id="pFav" title="Like"><svg><use href="#i-heart-o"/></svg></button>
+    <button class="ic" id="pPl" title="Add to playlist" aria-haspopup="menu"><svg><use href="#i-queue"/></svg></button>
   </div>
   <div class="center">
     <div class="ctrls">
@@ -118,6 +120,7 @@
         <button class="srcchip" id="pSrc" hidden title="Choose source"></button>
         <div class="srcpop" id="srcPop" role="menu"></div>
       </div>
+    <button class="ic" id="bFx" title="Equalizer &amp; effects"><svg><use href="#i-sliders"/></svg></button>
     <button class="ic" id="bQueue" title="Queue"><svg><use href="#i-queue"/></svg></button>
     <button class="ic" id="bMute" title="Mute"><svg><use href="#i-vol"/></svg></button>
     <div class="track vol" id="vol"><div class="fill" id="volFill"></div></div>
@@ -139,6 +142,7 @@
       <div class="fsp-meta">
         <div class="fsp-txt"><h2 class="ell" id="fsTitle"></h2><div class="ell" id="fsArtist"></div><div class="ell fsp-album" id="fsAlbum"></div></div>
         <button class="ic" id="fsFav" title="Like"><svg><use href="#i-heart-o"/></svg></button>
+        <button class="ic" id="fsPl" title="Add to playlist" aria-haspopup="menu"><svg><use href="#i-queue"/></svg></button>
       </div>
       <div class="bar fsp-bar"><span id="fsCur">0:00</span><div class="track" id="fsSeek"><div class="buf" id="fsBuf"></div><div class="fill" id="fsFill"></div></div><span id="fsDur">0:00</span></div>
       <div class="ctrls fsp-ctrls">
@@ -150,8 +154,9 @@
       </div>
     </div>
     <aside class="fsp-queue">
-      <h3>Up next</h3>
+      <div class="fsp-tabs" role="tablist"><button role="tab" data-fstab="queue">Up next</button><button role="tab" data-fstab="lyrics">Lyrics</button></div>
       <div id="fsQueue"></div>
+      <div id="fsLyrics" hidden></div>
     </aside>
   </div>
 </div>

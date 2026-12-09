@@ -9,6 +9,10 @@ export type Env = {
   MAIL_FROM?: string;
   /** YouTube Data API key: YouTube links for songs the sources don't find (vendor/youtube.ts) */
   YOUTUBE_API_KEY?: string;
+  /** Musixmatch user token (from its desktop app), for when Musixmatch refuses anonymous tokens (vendor/riff.ts) */
+  MUSIXMATCH_TOKEN?: string;
+  /** Lyrics not to serve (reported by rights holders): `artist - title` entries separated by `;` or new lines */
+  LYRICS_BLOCK?: string;
   /** Cloudflare D1 binding */
   DB?: D1Database;
   /** SQLite database, set by server.ts (Bun, Docker) and the tests */
@@ -23,7 +27,7 @@ export function setting(c: C, key: Key): string | undefined {
   return envSetting(c.env as Env | undefined, key);
 }
 
-type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "YOUTUBE_API_KEY";
+type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "YOUTUBE_API_KEY" | "MUSIXMATCH_TOKEN" | "LYRICS_BLOCK";
 export const envSetting = (env: Env | undefined, key: Key): string | undefined => env?.[key] || (globalThis as any).process?.env?.[key] || undefined;
 
 export const backendName = (c: C) => setting(c, "BACKEND_NAME") ?? "MuzicStream Backend";

@@ -1,15 +1,16 @@
 //! One-click hosting of the repo's sources (`sources/`). The list comes from
 //! the sources' GitHub releases, loaded at app start (`muzic_host::sources`):
 //! a new source or version shows up after a restart. Each runs as a child process of this app, is added
-//! automatically and can be made public through a Quick Tunnel, with a
-//! password. Sources with `folder` get a folder picker.
+//! automatically and at first only used by this app. A second switch makes it public
+//! through a Quick Tunnel; the first time it asks for a password (may stay empty). The
+//! address can be copied or scanned as a QR code that adds it in the web player (#69).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, WindowExt, h_flex, v_flex};
@@ -23,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::rt::run;
 use crate::state::MuzicApp;
 use crate::t;
+use crate::ui::RAISED as RAISED_BG;
 
 const KEY_REPO: &str = "repoSources";
 /// Settings of the former built-in music source (before `sources/library`).
@@ -43,6 +45,9 @@ pub struct RepoSettings {
     pub folders: HashMap<String, PathBuf>,
     #[serde(default)]
     pub signing_secret: Option<String>,
+    /// Sources made public (tunnel), started again with the source
+    #[serde(default)]
+    pub public: Vec<String>,
     /// Old: YouTube Music password (now in `passwords`).
     #[serde(default, skip_serializing)]
     ytm_password: Option<String>,
@@ -97,7 +102,7 @@ impl RepoUi {
             .map(|def| {
                 let saved = settings.passwords.get(def.id.as_str()).cloned();
                 let input = cx.new(|cx| {
-                    let s = InputState::new(window, cx).placeholder(t!("Password (recommended for the tunnel)")).masked(true);
+                    let s = InputState::new(window, cx).placeholder(t!("Password (empty = none)")).masked(true);
                     match saved {
                         Some(pw) => s.default_value(pw),
                         None => s,
@@ -194,12 +199,7 @@ impl MuzicApp {
         entry.busy = true;
         entry.error = None;
 
-        let pw = self.repo.passwords.get(def.id.as_str()).map(|i| i.read(cx).value().trim().to_string()).unwrap_or_default();
-        let password = (!pw.is_empty()).then_some(pw);
-        match &password {
-            Some(pw) => self.repo.settings.passwords.insert(def.id.as_str().into(), pw.clone()),
-            None => self.repo.settings.passwords.remove(def.id.as_str()),
-        };
+        let password = self.repo.settings.passwords.get(def.id.as_str()).filter(|p| !p.is_empty()).cloned();
         let opts = RepoOptions {
             password,
             // Fixed key so audio links survive a restart
@@ -229,6 +229,9 @@ impl MuzicApp {
                             this.repo.settings.running.push(def.id.as_str().into());
                         }
                         this.save_repo_settings();
+                        if this.repo.settings.public.iter().any(|r| r == def.id.as_str()) {
+                            this.repo_start_tunnel(def, window, cx);
+                        }
                         // Reload the home page with the new source
                         if this.page == crate::state::Page::Home && !this.now_playing {
                             this.load_page(cx);
@@ -283,16 +286,11 @@ impl MuzicApp {
         .detach();
     }
 
-    pub fn repo_toggle_tunnel(&mut self, def: &'static SourceDef, window: &mut Window, cx: &mut Context<Self>) {
+    fn repo_start_tunnel(&mut self, def: &'static SourceDef, window: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.repo.entries.get_mut(def.id.as_str()) else { return };
-        if let Some(mut t) = e.tunnel.take() {
-            t.stop();
-            cx.notify();
-            return;
-        }
         let Some(port) = e.source.as_ref().map(|s| s.port()) else { return };
-        if !self.repo.settings.passwords.contains_key(def.id.as_str()) {
-            window.push_notification(t!("Note: without a password, anyone with the address can stream over your connection."), cx);
+        if e.tunnel.is_some() || e.tunnel_busy {
+            return;
         }
         e.tunnel_busy = true;
         cx.notify();
@@ -312,6 +310,136 @@ impl MuzicApp {
         .detach();
     }
 
+    /// The "public" switch: first time without a saved password, ask for one.
+    pub fn repo_set_public(&mut self, def: &'static SourceDef, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let id = def.id.as_str();
+        if !on {
+            self.repo.settings.public.retain(|r| r != id);
+            self.save_repo_settings();
+            if let Some(mut t) = self.repo.entries.get_mut(id).and_then(|e| e.tunnel.take()) {
+                t.stop();
+            }
+            cx.notify();
+            return;
+        }
+        if !self.repo.settings.passwords.contains_key(id) {
+            return self.repo_open_settings(def, true, window, cx);
+        }
+        if !self.repo.settings.public.iter().any(|r| r == id) {
+            self.repo.settings.public.push(id.into());
+            self.save_repo_settings();
+        }
+        self.repo_start_tunnel(def, window, cx);
+    }
+
+    /// Saves the password from the dialog; a running source restarts with it.
+    fn repo_save_password(&mut self, def: &'static SourceDef, make_public: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let id = def.id.as_str();
+        let pw = self.repo.passwords.get(id).map(|i| i.read(cx).value().trim().to_string()).unwrap_or_default();
+        let changed = self.repo.settings.passwords.get(id) != Some(&pw);
+        self.repo.settings.passwords.insert(id.into(), pw);
+        if make_public && !self.repo.settings.public.iter().any(|r| r == id) {
+            self.repo.settings.public.push(id.into());
+        }
+        self.save_repo_settings();
+        let running = self.repo.entries.get(id).is_some_and(|e| e.source.is_some());
+        if running && changed {
+            // repo_start opens the tunnel again when the source is public
+            self.repo_stop(def, cx);
+            self.repo_start(def, window, cx);
+        } else if running && make_public {
+            self.repo_start_tunnel(def, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Gear dialog of a source: password (asked like this before going public) and folder.
+    pub fn repo_open_settings(&mut self, def: &'static SourceDef, make_public: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.repo.passwords.get(def.id.as_str()).cloned() else { return };
+        let saved = self.repo.settings.passwords.get(def.id.as_str()).cloned().unwrap_or_default();
+        input.update(cx, |st, cx| st.set_value(saved, window, cx));
+        let app = cx.entity().downgrade();
+        let first = std::cell::Cell::new(true);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if first.replace(false) {
+                input.focus_handle(cx).focus(window, cx);
+            }
+            let folder = app.upgrade().and_then(|a| a.read(cx).repo.settings.folders.get(def.id.as_str()).map(|f| f.display().to_string()));
+            let (a, b) = (app.clone(), app.clone());
+            let muted = cx.theme().muted_foreground;
+            let secondary = cx.theme().secondary;
+            dialog
+                .title(def.name.clone())
+                .w(px(500.))
+                .child(
+                    v_flex()
+                        .gap_3()
+                        .child(div().font_semibold().child(t!("Password")))
+                        .child(div().text_sm().text_color(muted).child(if make_public {
+                            t!("The source will be reachable from the internet. With a password only people who know it can listen. Leave it empty for no password.")
+                        } else {
+                            t!("Needed to add the source elsewhere. Empty = anyone with the address can listen.")
+                        }))
+                        .child(Input::new(&input).mask_toggle())
+                        .when(def.folder, |el| {
+                            el.child(div().font_semibold().pt_2().child(t!("Folder"))).child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(secondary).child(folder.unwrap_or_else(|| t!("No folder chosen yet").into())))
+                                    .child(Button::new("repo-dlg-folder").icon(Lucide::FolderOpen).label(t!("Choose folder …")).on_click(move |_, w, cx| {
+                                        w.close_dialog(cx);
+                                        a.update(cx, |this, cx| this.repo_pick_folder(def, w, cx)).ok();
+                                    })),
+                            )
+                        }),
+                )
+                .footer(
+                    h_flex().w_full().justify_end().child(
+                        Button::new("repo-dlg-save")
+                            .primary()
+                            .label(if make_public { t!("Make public") } else { t!("Save") })
+                            .on_click(move |_, w, cx| {
+                                w.close_dialog(cx);
+                                b.update(cx, |this, cx| this.repo_save_password(def, make_public, w, cx)).ok();
+                            }),
+                    ),
+                )
+        });
+    }
+
+    /// Link that adds the source in the web player (for the QR code); the password rides in the fragment.
+    fn repo_share_link(&self, def: &SourceDef, url: &str) -> String {
+        let enc = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+        let mut link = format!("https://muzic.stream/#/add?u={}", enc(url));
+        if let Some(pw) = self.repo.settings.passwords.get(def.id.as_str()).filter(|p| !p.is_empty()) {
+            link += &format!("&p={}", enc(pw));
+        }
+        link
+    }
+
+    fn repo_open_qr(&mut self, def: &'static SourceDef, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        let link = self.repo_share_link(def, &url);
+        let Ok(code) = qrcode::QrCode::new(link.as_bytes()) else { return };
+        let colors = code.to_colors();
+        let n = (colors.len() as f64).sqrt() as usize;
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let muted = cx.theme().muted_foreground;
+            // Modules as divs on white with a quiet zone, 6 px each
+            let mut grid = v_flex().p(px(24.)).bg(gpui_kit::white()).rounded(px(12.));
+            for row in colors.chunks(n) {
+                grid = grid.child(h_flex().children(row.iter().map(|c| div().size(px(6.)).when(*c == qrcode::Color::Dark, |el| el.bg(gpui_kit::black())))));
+            }
+            dialog.title(def.name.clone()).w(px(440.)).child(
+                v_flex()
+                    .gap_4()
+                    .items_center()
+                    .child(grid)
+                    .child(div().text_sm().text_color(muted).child(t!("Scan with the phone camera: the web player opens and adds the source, with the password.")))
+                    .child(div().w_full().truncate().text_xs().font_family("monospace").text_color(muted).child(url.clone())),
+            )
+        });
+    }
+
     // ---------- Rendering ----------
 
     pub fn render_repo_sources(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -320,10 +448,11 @@ impl MuzicApp {
         if let Some(e) = &self.repo.sources_error {
             col = col.child(div().text_sm().text_color(theme.danger).child(t!("Could not load the sources, check the internet connection and restart the app. ({})", e)));
         }
+        let mut grid = div().flex().flex_wrap().gap_3();
         for (ix, def) in sources().iter().enumerate() {
-            col = col.child(self.render_repo_card(ix, def, cx));
+            grid = grid.child(self.render_repo_card(ix, def, cx));
         }
-        col.into_any_element()
+        col.child(grid).into_any_element()
     }
 
     fn render_repo_card(&self, ix: usize, def: &'static SourceDef, cx: &mut Context<Self>) -> AnyElement {
@@ -331,34 +460,46 @@ impl MuzicApp {
         let e = self.repo.entries.get(def.id.as_str());
         let running = e.is_some_and(|e| e.source.is_some());
         let busy = e.is_some_and(|e| e.busy);
+        let tunnel_busy = e.is_some_and(|e| e.tunnel_busy);
+        let url = e.and_then(|e| e.tunnel.as_ref()).map(|t| t.public_url().to_string());
+        let public = url.is_some() || tunnel_busy;
         let missing = self.repo.missing(def);
         let status: (Hsla, String) = if busy {
             (theme.warning, t!("Starting …").into())
-        } else if let Some(src) = e.and_then(|e| e.source.as_ref()) {
-            (theme.success, t!("Running · {}", src.local_url()))
+        } else if running && tunnel_busy {
+            (theme.warning, t!("Going public …").into())
+        } else if running && public {
+            (theme.success, t!("Public").into())
+        } else if running {
+            (theme.success, t!("On, only in this app").into())
         } else if let Some(m) = &missing {
             (theme.muted_foreground, m.clone())
         } else {
-            (theme.muted_foreground, t!("Stopped").into())
+            (theme.muted_foreground, t!("Off").into())
         };
+        // Short description: the first sentence
+        let short = def.description.split_inclusive(". ").next().unwrap_or(&def.description).trim().to_string();
 
         let mut card = v_flex()
+            .id(("repo-card", ix))
+            .w(px(340.))
             .gap_3()
             .p_4()
-            .rounded(px(10.))
+            .rounded(px(12.))
+            .bg(RAISED_BG)
             .border_1()
-            .border_color(theme.border)
+            .border_color(if running { theme.success.opacity(0.5) } else { theme.border })
             .child(
                 h_flex()
-                    .gap_3()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().truncate().font_semibold().text_lg().child(def.name.clone()))
                     .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_1()
-                            .child(div().font_semibold().child(def.name.as_str()))
-                            .child(div().text_sm().text_color(theme.muted_foreground).child(def.description.as_str()))
-                            .child(h_flex().gap_2().text_sm().child(div().size(px(8.)).rounded_full().bg(status.0)).child(status.1)),
+                        Button::new(("repo-gear", ix))
+                            .ghost()
+                            .small()
+                            .icon(Lucide::Settings)
+                            .tooltip(t!("Settings"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.repo_open_settings(def, false, w, cx))),
                     )
                     .child(
                         Switch::new(("repo-run", ix))
@@ -372,44 +513,38 @@ impl MuzicApp {
                                 }
                             })),
                     ),
-            );
-        if def.folder {
-            let folder = self.repo.settings.folders.get(def.id.as_str()).map(|f| f.display().to_string());
-            card = card.child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).child(folder.unwrap_or_else(|| t!("No folder chosen yet").into())))
-                    .child(Button::new(("repo-folder", ix)).icon(Lucide::FolderOpen).label(t!("Choose folder …")).disabled(busy).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.repo_pick_folder(def, w, cx)))),
-            );
-        }
-        if let Some(pw) = self.repo.passwords.get(def.id.as_str()) {
-            card = card.child(Input::new(pw).mask_toggle().disabled(running || busy));
+            )
+            .child(div().h(px(40.)).text_sm().text_color(theme.muted_foreground).line_clamp(2).child(short))
+            .child(h_flex().gap_2().text_sm().child(div().size(px(8.)).rounded_full().bg(status.0)).child(status.1));
+        if def.folder && missing.is_some() {
+            card = card.child(Button::new(("repo-folder", ix)).icon(Lucide::FolderOpen).label(t!("Choose folder …")).disabled(busy).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.repo_pick_folder(def, w, cx))));
         }
         if let Some(err) = e.and_then(|e| e.error.clone()) {
-            card = card.child(div().text_sm().text_color(theme.danger).child(err));
+            card = card.child(div().text_sm().text_color(theme.danger).line_clamp(3).child(err));
         }
         if running {
-            let e = e.unwrap();
-            let url = e.tunnel.as_ref().map(|t| t.public_url().to_string());
             card = card.child(
                 h_flex()
                     .gap_3()
                     .pt_1()
-                    .child(div().flex_1().text_sm().child(t!("Publicly reachable (Cloudflare tunnel, no port forwarding)")))
-                    .when(e.tunnel_busy, |el| el.child(Icon::new(Lucide::LoaderCircle).small()))
-                    .child(Switch::new(("repo-tunnel", ix)).checked(url.is_some()).disabled(e.tunnel_busy).on_change(cx.listener(move |this, _: &bool, w, cx| this.repo_toggle_tunnel(def, w, cx)))),
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .child(Icon::new(Lucide::Globe).small().text_color(theme.muted_foreground))
+                    .child(div().flex_1().text_sm().child(t!("Public (internet)")))
+                    .when(tunnel_busy, |el| el.child(Icon::new(Lucide::LoaderCircle).small()))
+                    .child(Switch::new(("repo-tunnel", ix)).checked(public).disabled(tunnel_busy).on_change(cx.listener(move |this, on: &bool, w, cx| this.repo_set_public(def, *on, w, cx)))),
             );
             if let Some(url) = url {
-                let u2 = url.clone();
+                let (u2, u3) = (url.clone(), url.clone());
                 card = card.child(
                     h_flex()
-                        .gap_2()
-                        .child(div().flex_1().truncate().px_3().py_2().rounded(px(6.)).bg(theme.secondary).font_family("monospace").child(url))
-                        .child(Button::new(("repo-copy", ix)).icon(Lucide::Copy).label(t!("Copy")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.copy(u2.clone(), w, cx)))),
+                        .gap_1()
+                        .child(div().flex_1().min_w_0().truncate().px_2().py_1p5().rounded(px(6.)).bg(theme.secondary).text_xs().font_family("monospace").child(url))
+                        .child(Button::new(("repo-copy", ix)).ghost().small().icon(Lucide::Copy).tooltip(t!("Copy address")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.copy(u2.clone(), w, cx))))
+                        .child(Button::new(("repo-qr", ix)).ghost().small().icon(Lucide::QrCode).tooltip(t!("QR code for the phone")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.repo_open_qr(def, u3.clone(), w, cx)))),
                 );
-                card = card.child(div().text_sm().text_color(theme.muted_foreground).child(t!("Add this address as a source in the web app or another MuzicStream app, with the password above. It changes every time the tunnel starts.")));
-                if !self.repo.settings.passwords.contains_key(def.id.as_str()) {
-                    card = card.child(div().text_sm().text_color(theme.warning).child(t!("Warning: without a password, anyone who knows the address can use this source.")));
+                if self.repo.settings.passwords.get(def.id.as_str()).is_none_or(|p| p.is_empty()) {
+                    card = card.child(div().text_xs().text_color(theme.warning).child(t!("Without a password, anyone who knows the address can use this source.")));
                 }
             }
         }

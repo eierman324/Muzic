@@ -92,4 +92,14 @@ assert.equal(upgrade(old, aSrc).key, idOf("https://x.org/track/7"));
 assert.equal(upgrade({ ...old, key: "s5~7" }, aSrc).key, "s5~7");
 const fresh = song("s1", "https://x.org/", "1");
 assert.equal(upgrade(fresh, aSrc), fresh);
+// Own equalizer presets
+const pa = { songs: [], saved: [], history: [], eqPresets: [["Mine", Array(10).fill(2)]] };
+const pr = toRecords(pa, aSrc).get("settings/eqPreset:Mine");
+assert.deepEqual(pr.data, { name: "Mine", eq: Array(10).fill(2) });
+const pb = { songs: [], saved: [], history: [], eqPresets: [["Other", Array(10).fill(0)]] };
+applyRecords(pb, [pr], bSrc);
+assert.deepEqual(pb.eqPresets.map(([n]) => n), ["Other", "Mine"]);
+applyRecords(pb, [{ collection: "settings", id: "eqPreset:Mine", updated: 2, deleted: true }], bSrc);
+assert.deepEqual(pb.eqPresets.map(([n]) => n), ["Other"]);
+
 console.log("library: ok");

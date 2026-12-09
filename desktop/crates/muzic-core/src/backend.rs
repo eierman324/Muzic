@@ -97,11 +97,62 @@ struct BMeta {
     year: Option<f64>,
     #[serde(default)]
     songs: Vec<BSong>,
+    /// Artist pages: albums, singles, compilations
+    #[serde(default)]
+    albums: Vec<BCard>,
+    #[serde(default)]
+    related: Vec<BCard>,
 }
 
 #[derive(Deserialize)]
 struct BResolve {
     isrc: Option<String>,
+}
+
+/// Lyrics of a song (`/v1/lyrics`, #31). Times in ms.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Lyrics {
+    pub provider: String,
+    /// "word", "line" or "none"
+    pub sync: String,
+    #[serde(default)]
+    pub candidates: u32,
+    #[serde(default)]
+    pub n: u32,
+    #[serde(default)]
+    pub lines: Vec<LyricLine>,
+    pub plain: Option<String>,
+    #[serde(default)]
+    pub rtl: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LyricLine {
+    pub t: f64,
+    pub end: Option<f64>,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub words: Vec<LyricWord>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LyricWord {
+    pub t: f64,
+    pub end: Option<f64>,
+    pub text: String,
+}
+
+/// Answer of `/v1/import`.
+#[derive(Debug, Deserialize)]
+pub struct ImportList {
+    #[serde(default)]
+    pub title: String,
+    pub thumb: Option<String>,
+    #[serde(default)]
+    pub items: Vec<crate::listfile::ImportItem>,
+    #[serde(default)]
+    pub truncated: bool,
 }
 
 /// Search results of the backend in the UI's types.
@@ -233,6 +284,8 @@ impl Backend {
             RefKind::Artist => (String::new(), m.name),
         };
         let section_title = if r.kind == RefKind::Artist { "Popular songs" } else { "" };
+        let cards = |kind: RefKind, list: Vec<BCard>| list.into_iter().filter_map(|c| card(kind, c)).map(Item::Card).collect::<Vec<_>>();
+        let (albums, related) = (cards(RefKind::Album, m.albums), cards(RefKind::Artist, m.related));
         Ok(BrowsePage {
             kind: r.kind,
             src: SPOTIFY.into(),
@@ -242,7 +295,15 @@ impl Backend {
                 artists: m.artists.into_iter().map(|a| Link { r#ref: spotify_ref(RefKind::Artist, a.link.as_deref()), name: a.name }).collect(),
                 thumb: m.thumb,
             },
-            sections: vec![Section { title: section_title.into(), layout: Layout::List, items: songs, src: None }],
+            sections: [
+                (section_title, Layout::List, songs),
+                ("Discography", Layout::Carousel, albums),
+                ("Fans also like", Layout::Carousel, related),
+            ]
+            .into_iter()
+            .filter(|(t, _, items)| t.is_empty() || !items.is_empty())
+            .map(|(t, layout, items)| Section { title: t.into(), layout, items, src: None })
+            .collect(),
         })
     }
 
@@ -263,6 +324,43 @@ impl Backend {
             missing += r.missing.len();
         }
         Ok((songs, missing))
+    }
+
+    /// The `n`-th best lyrics of a song (`None`: there are none).
+    pub async fn lyrics(&self, song: &Song, n: u32) -> Result<Option<Lyrics>, Error> {
+        let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
+        let q = if song.link.starts_with("https://open.spotify.com/track/") {
+            format!("link={}", enc(&song.link))
+        } else {
+            let album = song.album.as_ref().map(|a| a.name.as_str()).unwrap_or("");
+            let dur = song.dur.map(|d| d.round().to_string()).unwrap_or_default();
+            format!("title={}&artist={}&album={}&dur={dur}", enc(&song.title), enc(song.artists.first().map(|a| a.name.as_str()).unwrap_or("")), enc(album))
+        };
+        self.get(&format!("v1/lyrics?{q}&n={n}"), Duration::from_secs(20)).await
+    }
+
+    /// Song list behind a link of another service (`/v1/import`, #13).
+    pub async fn import_list(&self, link: &str) -> Result<ImportList, Error> {
+        let l = url::form_urlencoded::byte_serialize(link.as_bytes()).collect::<String>();
+        self.get(&format!("v1/import?link={l}"), Duration::from_secs(30)).await?.ok_or_else(|| Error::Invalid("Nothing found behind this link".into()))
+    }
+
+    /// The Spotify song for each item (`/v1/match`, 20 per request), `None` where none fits.
+    pub async fn match_items(&self, items: &[crate::listfile::ImportItem]) -> Result<Vec<Option<Song>>, Error> {
+        #[derive(Deserialize)]
+        struct R {
+            songs: Vec<Option<BSong>>,
+        }
+        let mut out = Vec::with_capacity(items.len());
+        for chunk in items.chunks(20) {
+            let r = self.http.post(format!("{}v1/match", self.url())).json(&serde_json::json!({ "items": chunk })).timeout(Duration::from_secs(60)).send().await.map_err(|e| Error::Invalid(format!("Backend: {e}")))?;
+            if !r.status().is_success() {
+                return Err(Error::Invalid(format!("Backend: HTTP {}", r.status().as_u16())));
+            }
+            let r: R = r.json().await.map_err(|e| Error::Invalid(format!("Backend: {e}")))?;
+            out.extend(r.songs.into_iter().map(|s| s.map(song)));
+        }
+        Ok(out)
     }
 
     /// Fills in `isrc` of a Spotify song before the sources are asked (more exact `lookup`).
