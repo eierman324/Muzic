@@ -9,6 +9,7 @@ Plays Spotify songs with your own Spotify account (Premium), **Windows only**. S
 The source starts a hidden Microsoft Edge with a profile of its own (no extensions, no GPU). It only runs Spotify's official [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk), turned all the way down (−80 dB, inaudible). The source captures only that Edge's audio (Windows per-process loopback), scales it back to full volume and serves it as uncompressed WAV (48 kHz, 16-bit). The player's equalizer and effects work as usual.
 
 - Real time: one song at a time. Seeking restarts the song at the new point (the first song takes ~3 s while Edge starts, then ~0.3 s).
+- Downloads: every song that plays from start to end is recorded losslessly (the last 10, about 40 MB each, in `DATA_DIR/recordings`). Downloading it then is instant; downloading the song playing now waits for its end. Any other song is recorded in real time, but only while nothing else plays from this source. Tempo and crossfade stay off for these songs.
 - Edge needs about 200 MB of RAM, has no taskbar button and ends with the source.
 
 ## Setup

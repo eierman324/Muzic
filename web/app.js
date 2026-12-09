@@ -817,8 +817,9 @@ async function downloadSong(t, withFx) {
   let s;
   try {
     s = await S.resolve(t);
+    if (s.exclusive) toast(tr("Recorded in real time: this can take as long as the song"));
     const r = await fetch(s.url);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     let blob = await r.blob();
     let ext = AUDIO_EXT[(blob.type || s.mime || "").split(";")[0].trim()] || "audio";
     if (withFx) {

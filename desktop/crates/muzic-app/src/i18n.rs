@@ -222,6 +222,7 @@ const DE: &[(&str, &str)] = &[
     ("Playback failed: {}", "Wiedergabe fehlgeschlagen: {}"),
     ("{}: {} – trying next source", "{}: {} – versuche nächste Quelle"),
     ("Set up …", "Einrichten …"),
+    ("Recorded in real time: this can take as long as the song", "Wird in Echtzeit aufgenommen: Das kann so lange dauern wie der Song"),
     ("Several songs in a row failed – check your sources", "Mehrere Songs hintereinander fehlgeschlagen – prüfe deine Quellen"),
     ("Added “{}”", "„{}“ hinzugefügt"),
     ("Copied", "Kopiert"),

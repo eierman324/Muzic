@@ -409,6 +409,21 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         let wanted = range(cx.req.header("range"));
         let start = wanted.map_or(0, |r| r.0);
         let resp = Resp::new(if wanted.is_some() { 206 } else { 200 }).header("Content-Type", "audio/wav").header("Accept-Ranges", "bytes").header("Cache-Control", "no-store");
+        // Recorded before: from the file, with no need for Spotify
+        if let Ok(file) = std::fs::read(recording::path(id)) {
+            return Ok(from_file(resp, file, wanted));
+        }
+        // No range: a download, not a player. It gets the recording of the song playing now, or plays it if nothing else plays
+        if cx.req.header("range").is_none() && cx.req.method != "HEAD" {
+            if recording::wait(id).await == Some(true)
+                && let Ok(file) = std::fs::read(recording::path(id))
+            {
+                return Ok(from_file(resp, file, wanted));
+            }
+            if busy() {
+                return Err(Error::new(409, "Spotify plays one song at a time: download this song while it plays from the start (it is recorded), or when nothing else plays"));
+            }
+        }
         // Probes ("fastest source", HEAD) only need the header: answer without playing anything
         if cx.req.method == "HEAD" || wanted.is_some_and(|(_, e)| e.is_some_and(|e| e < WAV_HEADER)) {
             let end = wanted.and_then(|r| r.1).unwrap_or(WAV_HEADER - 1).min(WAV_HEADER - 1);
@@ -417,6 +432,100 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             return Ok(resp.header("Content-Range", &format!("bytes {start}-{end}/*")).bytes(part));
         }
         play(resp, id, start, wanted).await
+    }
+
+    /// Serves (a range of) a recorded file.
+    fn from_file(resp: Resp, file: Vec<u8>, wanted: Option<(u64, Option<u64>)>) -> Resp {
+        let total = file.len() as u64;
+        let Some((start, end)) = wanted else { return resp.bytes(file) };
+        let end = end.unwrap_or(total.saturating_sub(1)).min(total.saturating_sub(1));
+        if start >= total || start > end {
+            return Resp::new(416).header("Content-Range", &format!("bytes */{total}"));
+        }
+        resp.header("Content-Range", &format!("bytes {start}-{end}/{total}")).bytes(file[start as usize..=end as usize].to_vec())
+    }
+
+    /// Is a song of this source playing for someone right now?
+    fn busy() -> bool {
+        #[cfg(windows)]
+        return player::busy();
+        #[cfg(not(windows))]
+        false
+    }
+
+    /// Songs that played from start to end, kept losslessly as WAV files for downloads (and replays).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    mod recording {
+        use super::*;
+        use tokio::sync::watch;
+
+        /// How many recordings are kept (about 40 MB each).
+        const KEEP: usize = 10;
+
+        fn dir() -> PathBuf {
+            data_dir().join("recordings")
+        }
+
+        pub fn path(id: &str) -> PathBuf {
+            dir().join(format!("{id}.wav"))
+        }
+
+        /// The recording in progress: song and whether it got saved (`None` while recording).
+        static CURRENT: Mutex<Option<(String, watch::Receiver<Option<bool>>)>> = Mutex::new(None);
+
+        pub struct Recorder {
+            id: String,
+            want: usize,
+            pcm: Vec<u8>,
+            done: watch::Sender<Option<bool>>,
+        }
+
+        /// Starts recording song `id`, played from its start.
+        pub fn start(id: &str, duration_ms: u64) -> Recorder {
+            let (done, rx) = watch::channel(None);
+            *CURRENT.lock().unwrap() = Some((id.to_string(), rx));
+            let want = (duration_ms * RATE / 1000 * 4) as usize;
+            Recorder { id: id.to_string(), want, pcm: Vec::with_capacity(want), done }
+        }
+
+        impl Recorder {
+            pub fn push(&mut self, pcm: &[u8]) {
+                let n = (self.want - self.pcm.len()).min(pcm.len());
+                self.pcm.extend_from_slice(&pcm[..n]);
+            }
+
+            /// Saves the song if it was recorded to its end.
+            pub fn finish(self) {
+                let ok = self.pcm.len() == self.want && save(&self.id, &self.pcm).is_ok();
+                let _ = self.done.send(Some(ok));
+            }
+        }
+
+        fn save(id: &str, pcm: &[u8]) -> std::io::Result<()> {
+            std::fs::create_dir_all(dir())?;
+            let tmp = dir().join(format!("{id}.part"));
+            let mut file = wav_header(pcm.len() as u64);
+            file.extend_from_slice(pcm);
+            std::fs::write(&tmp, file)?;
+            std::fs::rename(&tmp, path(id))?;
+            // Only the newest ones stay
+            let mut all: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir())?
+                .flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "wav"))
+                .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+                .collect();
+            all.sort_by(|a, b| b.0.cmp(&a.0));
+            for (_, p) in all.into_iter().skip(KEEP) {
+                let _ = std::fs::remove_file(p);
+            }
+            Ok(())
+        }
+
+        /// If song `id` is being recorded: waits until it ends, `Some(true)` if it got saved.
+        pub async fn wait(id: &str) -> Option<bool> {
+            let mut rx = CURRENT.lock().unwrap().as_ref().filter(|(i, _)| i == id).map(|(_, rx)| rx.clone())?;
+            rx.wait_for(|v| v.is_some()).await.ok().and_then(|v| *v)
+        }
     }
 
     #[cfg(not(windows))]
@@ -445,6 +554,8 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         let skip = (start.max(WAV_HEADER) - WAV_HEADER - frame * 4) as usize;
         let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Vec<u8>>>(16);
         let left = end - start + 1;
+        // Played from the start to the end: record it
+        let mut rec = (frame == 0 && end == total - 1).then(|| recording::start(id, session.duration_ms));
         std::thread::spawn(move || {
             let mut left = left;
             let mut skip = skip;
@@ -457,6 +568,9 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 return session.stop();
             }
             session.capture(|mut pcm: Vec<u8>| {
+                if let Some(r) = rec.as_mut() {
+                    r.push(&pcm);
+                }
                 if left == 0 {
                     return false;
                 }
@@ -465,6 +579,9 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 skip -= s;
                 send(pcm, &mut left) && left > 0
             });
+            if let Some(r) = rec {
+                r.finish();
+            }
             session.stop();
         });
         let chunks = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|c| (c, rx)) });
@@ -676,6 +793,11 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 *ACTIVE.lock().unwrap() = Some(Active { id: id.to_string(), last: playing.clone() });
             }
             Ok(Session { duration_ms: playing.duration_ms, generation, device, capture: Some(capture.0) })
+        }
+
+        /// A song plays for someone (from `play` until `Session::stop`).
+        pub fn busy() -> bool {
+            ACTIVE.lock().unwrap().is_some()
         }
 
         // ---------- Control from other Spotify apps ----------
@@ -935,6 +1057,15 @@ window.onSpotifyWebPlaybackSDKReady = () => {
             assert_eq!(changes(&st(10_000, false, 0), &st(0, false, 1), 1000), vec![Remote::Next]);
             // The song ended on its own
             assert_eq!(changes(&st(199_000, false, 0), &st(0, false, 1), 1000), vec![]);
+        }
+
+        #[test]
+        fn ranges_of_recordings() {
+            let file: Vec<u8> = (0..100).collect();
+            let r = from_file(Resp::new(206), file.clone(), Some((10, Some(19))));
+            assert!(r.headers.iter().any(|(k, v)| k == "Content-Range" && v == "bytes 10-19/100"));
+            assert_eq!(from_file(Resp::new(206), file.clone(), Some((100, None))).status, 416);
+            assert_eq!(from_file(Resp::new(200), file, None).status, 200);
         }
 
         #[test]

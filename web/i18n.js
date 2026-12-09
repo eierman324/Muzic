@@ -244,6 +244,7 @@ const DE = {
   // Player
   "“{title}”: {why}": "„{title}“: {why}",
   "could not be loaded": "konnte nicht geladen werden",
+  "Recorded in real time: this can take as long as the song": "Wird in Echtzeit aufgenommen: Das kann so lange dauern wie der Song",
   "Several songs in a row failed – check your sources": "Mehrere Songs hintereinander fehlgeschlagen – prüfe deine Quellen",
   "Pick a song first": "Wähle zuerst einen Song aus",
   "“{title}” plays next": "„{title}“ wird als Nächstes gespielt",

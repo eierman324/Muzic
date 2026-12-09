@@ -130,7 +130,7 @@ Die Audio-URL MUSS:
 - **Range-Anfragen** unterstützen (`Accept-Ranges: bytes`, Antwort `206`), sonst kann man nicht spulen,
 - CORS-Header senden (der Player misst damit im Modus „Schnellste Quelle“, wer zuerst Daten liefert).
 
-Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. `sources/spotify`, die in Echtzeit abspielt). Der Player schaltet dann für diesen Song das Überblenden aus und öffnet nie einen zweiten Stream.
+Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. `sources/spotify`, die in Echtzeit abspielt). Der Player schaltet dann für diesen Song Überblenden und Tempo aus, öffnet also nie einen zweiten Stream und spielt in Echtzeit.
 
 Optional: `"events": "https://…"` ist eine URL mit [Server-Sent Events](https://developer.mozilla.org/de/docs/Web/API/Server-sent_events) (signiert wie die Audio-URL, mit CORS), solange der Song läuft. Die Daten jedes Ereignisses sind JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` oder `{"type": "seek", "position": 42.5}` (Sekunden). Der Player macht dasselbe, so lässt sich ein Song woanders steuern, z. B. bei `sources/spotify` in einer anderen Spotify-App. Startet ein anderer Song, schließt der Player die Verbindung.
 

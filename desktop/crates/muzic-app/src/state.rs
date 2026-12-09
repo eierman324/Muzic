@@ -871,6 +871,9 @@ impl MuzicApp {
                     return;
                 }
             };
+            if stream.exclusive {
+                this.update_in(cx, |_, w, cx| w.push_notification(t!("Recorded in real time: this can take as long as the song"), cx)).ok();
+            }
             let ext = if with_fx { "flac" } else { file_ext(stream.mime.as_deref(), stream.codec.as_deref()) };
             let name: String = format!("{} - {}.{ext}", song.subtitle(), song.title).chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
             let dir = std::env::home_dir().map(|h| h.join("Downloads")).filter(|d| d.is_dir()).or_else(std::env::home_dir).unwrap_or_default();
@@ -885,7 +888,12 @@ impl MuzicApp {
                 let url = stream.url.clone();
                 run(async move {
                     let Some(http) = http else { return Err("closed".to_string()) };
-                    let mut r = http.get(&url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
+                    let mut r = http.get(&url).send().await.map_err(|e| e.to_string())?;
+                    if !r.status().is_success() {
+                        let status = r.status();
+                        let v: serde_json::Value = r.json().await.unwrap_or_default();
+                        return Err(v["error"].as_str().map_or_else(|| status.to_string(), str::to_string));
+                    }
                     let mut f = tokio::fs::File::create(&p).await.map_err(|e| e.to_string())?;
                     while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
                         tokio::io::AsyncWriteExt::write_all(&mut f, &chunk).await.map_err(|e| e.to_string())?;
@@ -969,7 +977,9 @@ impl MuzicApp {
 
     pub fn apply_fx(&mut self, save: bool, cx: &mut Context<Self>) {
         if let Some(p) = &self.player {
-            let (af, speed) = (muzic_player::with_boost(&self.fx.mpv_af(), self.boost), self.fx.mpv_speed());
+            // An exclusive stream comes in real time: it cannot play faster or slower
+            let speed = if self.pl.exclusive { 1.0 } else { self.fx.mpv_speed() };
+            let af = muzic_player::with_boost(&self.fx.mpv_af(), self.boost);
             if af != self.fx_applied.0 {
                 let _ = p.set_af(&af);
                 let _ = p.set_volume(self.pl.volume * self.fade);
@@ -1392,6 +1402,7 @@ impl MuzicApp {
                     Ok(stream) => {
                         this.pl.errors = 0;
                         this.pl.exclusive = stream.exclusive;
+                        this.apply_fx(false, cx);
                         if let Some(url) = stream.events.clone() {
                             this.follow_events(url, token, window, cx);
                         }
