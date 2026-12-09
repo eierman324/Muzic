@@ -194,8 +194,10 @@ pub struct MuzicApp {
     /// Chosen candidate per song ("wrong lyrics" → next one)
     pub lyrics_pick: std::collections::HashMap<String, u32>,
     pub lyrics_scroll: ScrollHandle,
-    /// Line last scrolled to
-    pub lyrics_line: std::cell::Cell<Option<usize>>,
+    /// Lyrics auto-scroll: offset last set, when the user last scrolled, last frame
+    pub lyrics_glide: std::cell::Cell<(f32, Option<Instant>, Instant)>,
+    /// “Now playing” layout: 0 = player centred (lyrics loading), 1 = beside lyrics or queue; last frame
+    pub np_slide: std::cell::Cell<(f32, Instant)>,
     /// When `pl.pos` was last set, to move the lyrics on between position events
     pub pos_at: std::time::Instant,
     pub forward: Vec<Page>,
@@ -521,7 +523,8 @@ impl MuzicApp {
             lyrics_for: None,
             lyrics_pick,
             lyrics_scroll: ScrollHandle::new(),
-            lyrics_line: Default::default(),
+            lyrics_glide: std::cell::Cell::new((0.0, None, Instant::now())),
+            np_slide: std::cell::Cell::new((1.0, Instant::now())),
             pos_at: std::time::Instant::now(),
             forward: Vec::new(),
             tints: Default::default(),
@@ -1050,7 +1053,9 @@ impl MuzicApp {
             return;
         }
         self.lyrics_for = Some(want.clone());
-        self.lyrics_line.set(None);
+        // A new song starts at the top
+        self.lyrics_scroll.set_offset(point(px(0.), px(0.)));
+        self.lyrics_glide.set((0.0, None, Instant::now()));
         if !self.core.backend().usable() {
             self.lyrics = Load::Failed(t!("Lyrics need a backend (Settings)").into());
             return;
