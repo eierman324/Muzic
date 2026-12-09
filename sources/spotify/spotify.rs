@@ -299,7 +299,8 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         json!({ "description": format!("Plays Spotify songs with your own account (Premium), Windows only. Not set up yet: open {}/login on the computer running this source.", base()) })
     }
 
-    /// `/login` (setup), `/player…` (the hidden player page) and `/audio/{id}` (signed audio), before the password check.
+    /// `/login` (setup), `/player…` (the hidden player page), `/audio/{id}` (signed audio) and
+    /// `/events/{id}` (signed: what is done in other Spotify apps), before the password check.
     pub async fn extra(cx: &Ctx<'_>) -> Option<Result<Resp>> {
         let seg = cx.req.segments();
         match seg.first().map(String::as_str) {
@@ -311,6 +312,13 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                     return Some(Err(Error::new(403, "link expired or invalid")));
                 }
                 Some(audio(cx, &seg[1]).await)
+            }
+            #[cfg(windows)]
+            Some("events") if seg.len() > 1 => {
+                if !check_signature(cx, &seg[1]) {
+                    return Some(Err(Error::new(403, "link expired or invalid")));
+                }
+                Some(Ok(player::events(&seg[1])))
             }
             _ => None,
         }
@@ -351,8 +359,10 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         if !set_up() {
             return Err(not_set_up());
         }
-        let url = format!("{}/audio/{id}{}", cx.base_url(), signed_query(cx, id, STREAM_TTL));
-        Ok(json!({ "url": url, "codec": "pcm", "bitrate": 1536, "mime": "audio/wav", "expires": now() + STREAM_TTL, "exclusive": true }))
+        let q = signed_query(cx, id, STREAM_TTL);
+        let url = format!("{}/audio/{id}{q}", cx.base_url());
+        let events = format!("{}/events/{id}{q}", cx.base_url());
+        Ok(json!({ "url": url, "codec": "pcm", "bitrate": 1536, "mime": "audio/wav", "expires": now() + STREAM_TTL, "exclusive": true, "events": events }))
     }
 
     pub async fn album(_cx: &Ctx<'_>, _id: &str) -> Result<Value> {
@@ -480,6 +490,9 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             pub track: Option<String>,
             pub duration_ms: u64,
             pub paused: bool,
+            pub position_ms: u64,
+            /// Songs before the current one in the player's list (it plays the song twice: a skip in another app moves on).
+            pub prev: u64,
             pub error: Option<String>,
             /// When this report arrived.
             pub at: Option<Instant>,
@@ -637,6 +650,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         /// Starts `id` at `position_ms` in the hidden player; capturing starts before, so nothing is missed.
         pub async fn play(id: &str, position_ms: u64) -> Result<Session> {
             let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+            *ACTIVE.lock().unwrap() = None;
             let pid = ensure_browser()?;
             let ready = wait_for(40, |s| s.device.is_some() || s.error.is_some()).await.ok_or_else(|| Error::upstream("Spotify player did not start in Edge"))?;
             if let Some(e) = ready.error.filter(|_| ready.device.is_none()) {
@@ -648,7 +662,8 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             unsafe impl Send for Client {}
             let capture = tokio::task::spawn_blocking(move || capture_client(pid).map(Client)).await.map_err(|e| Error::new(500, e.to_string()))??;
             let sent = Instant::now();
-            let body = json!({ "uris": [format!("spotify:track:{id}")], "position_ms": position_ms });
+            let uri = format!("spotify:track:{id}");
+            let body = json!({ "uris": [&uri, &uri], "position_ms": position_ms });
             if web_api(reqwest::Method::PUT, &format!("play?device_id={device}"), Some(body.clone())).await? == 404 {
                 // The device got lost: start Edge again once
                 restart();
@@ -657,7 +672,93 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             let playing = wait_for(15, |s| s.at.is_some_and(|t| t > sent) && !s.paused && s.duration_ms > 0)
                 .await
                 .ok_or_else(|| Error::upstream("Spotify did not start the song (Premium needed?)"))?;
+            if GENERATION.load(Ordering::SeqCst) == generation {
+                *ACTIVE.lock().unwrap() = Some(Active { id: id.to_string(), last: playing.clone() });
+            }
             Ok(Session { duration_ms: playing.duration_ms, generation, device, capture: Some(capture.0) })
+        }
+
+        // ---------- Control from other Spotify apps ----------
+
+        /// What another Spotify app did to the song playing here.
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Remote {
+            Pause,
+            Play,
+            Next,
+            Seek(u64),
+        }
+
+        /// The song this source plays right now and the player's last report about it.
+        struct Active {
+            id: String,
+            last: State,
+        }
+        static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
+
+        fn remote_tx() -> &'static tokio::sync::broadcast::Sender<(String, Remote)> {
+            static TX: std::sync::OnceLock<tokio::sync::broadcast::Sender<(String, Remote)>> = std::sync::OnceLock::new();
+            TX.get_or_init(|| tokio::sync::broadcast::channel(16).0)
+        }
+
+        /// Compares a report with the last one: changes this source did not make came from another app.
+        fn remote_control(now: &State) {
+            let mut active = ACTIVE.lock().unwrap();
+            let Some(a) = active.as_mut() else { return };
+            let events = changes(&a.last, now, a.last.at.map_or(0, |t| t.elapsed().as_millis() as u64));
+            a.last = now.clone();
+            for e in events {
+                let _ = remote_tx().send((a.id.clone(), e));
+            }
+        }
+
+        /// Remote actions between two reports `ms` apart.
+        pub(super) fn changes(before: &State, now: &State, ms: u64) -> Vec<Remote> {
+            let expected = before.position_ms + if before.paused { 0 } else { ms };
+            if now.prev > before.prev {
+                // Moved on to the second copy: a skip, unless the song simply ended
+                return if expected + 3000 < before.duration_ms { vec![Remote::Next] } else { vec![] };
+            }
+            let mut out = Vec::new();
+            if now.paused != before.paused {
+                out.push(if now.paused { Remote::Pause } else { Remote::Play });
+            }
+            if now.position_ms.abs_diff(expected) > 2500 {
+                out.push(Remote::Seek(now.position_ms));
+            }
+            out
+        }
+
+        /// `GET /events/{id}`: server-sent events for song `id`, `{"type": "pause" | "play" | "next" | "seek", "position": s}`.
+        pub fn events(id: &str) -> Resp {
+            let id = id.to_string();
+            let rx = remote_tx().subscribe();
+            let chunks = futures_util::stream::unfold(rx, move |mut rx| {
+                let id = id.clone();
+                async move {
+                    loop {
+                        // A comment now and then notices a closed connection
+                        let msg = match tokio::time::timeout(Duration::from_secs(15), rx.recv()).await {
+                            Err(_) => ": ping\n\n".to_string(),
+                            Ok(Ok((for_id, e))) if for_id == id => {
+                                let v = match e {
+                                    Remote::Pause => json!({ "type": "pause" }),
+                                    Remote::Play => json!({ "type": "play" }),
+                                    Remote::Next => json!({ "type": "next" }),
+                                    Remote::Seek(ms) => json!({ "type": "seek", "position": ms as f64 / 1000.0 }),
+                                };
+                                format!("data: {v}\n\n")
+                            }
+                            Ok(Ok(_)) | Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => continue,
+                            Ok(Err(_)) => return None,
+                        };
+                        return Some((Ok::<_, std::io::Error>(msg.into_bytes()), rx));
+                    }
+                }
+            });
+            let mut resp = Resp::new(200).header("Content-Type", "text/event-stream").header("Cache-Control", "no-store");
+            resp.body = Body::Stream(axum::body::Body::from_stream(chunks));
+            resp
         }
 
         fn capture_client(pid: u32) -> Result<wasapi::AudioClient> {
@@ -704,6 +805,9 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                         }
                         started |= !pcm.is_empty();
                         last = Instant::now();
+                    } else if state().borrow().paused {
+                        // Paused in another app: the stream waits too
+                        last = Instant::now();
                     } else if started {
                         // Silence or a stall: keep the stream in real time
                         let frames = (last.elapsed().as_micros() as u64 * RATE / 1_000_000) as usize;
@@ -723,6 +827,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 if !self.current() {
                     return;
                 }
+                *ACTIVE.lock().unwrap() = None;
                 let device = self.device.clone();
                 if let Ok(rt) = tokio::runtime::Handle::try_current() {
                     rt.spawn(async move { web_api(reqwest::Method::PUT, &format!("pause?device_id={device}"), None).await });
@@ -756,9 +861,14 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                             st.track = s("track");
                             st.duration_ms = v["duration"].as_u64().unwrap_or(0);
                             st.paused = v["paused"].as_bool().unwrap_or(true);
+                            st.position_ms = v["position"].as_u64().unwrap_or(0);
+                            st.prev = v["prev"].as_u64().unwrap_or(0);
                         }
                         st.at = Some(Instant::now());
                     });
+                    if v.get("paused").is_some() {
+                        remote_control(&state().borrow());
+                    }
                     Ok(Resp::new(204))
                 }
                 _ => Err(Error::not_found("page")),
@@ -782,7 +892,7 @@ window.onSpotifyWebPlaybackSDKReady = () => {
   player.addListener("player_state_changed", (s) => {
     if (!s) return;
     const t = s.track_window.current_track;
-    post({ track: t ? (t.linked_from && t.linked_from.id) || t.id : null, duration: s.duration, paused: s.paused });
+    post({ track: t ? (t.linked_from && t.linked_from.id) || t.id : null, duration: s.duration, paused: s.paused, position: s.position, prev: s.track_window.previous_tracks.length });
   });
   player.connect();
 };
@@ -811,6 +921,20 @@ window.onSpotifyWebPlaybackSDKReady = () => {
             assert_eq!(range(Some("bytes=0-")), Some((0, None)));
             assert_eq!(range(Some("bytes=44-1043")), Some((44, Some(1043))));
             assert_eq!(range(Some("items=1-2")), None);
+        }
+
+        #[cfg(windows)]
+        #[test]
+        fn remote_actions() {
+            use player::{Remote, State, changes};
+            let st = |pos: u64, paused: bool, prev: u64| State { position_ms: pos, paused, prev, duration_ms: 200_000, ..Default::default() };
+            assert_eq!(changes(&st(10_000, false, 0), &st(11_000, false, 0), 1000), vec![]);
+            assert_eq!(changes(&st(10_000, false, 0), &st(11_000, true, 0), 1000), vec![Remote::Pause]);
+            assert_eq!(changes(&st(11_000, true, 0), &st(11_000, false, 0), 30_000), vec![Remote::Play]);
+            assert_eq!(changes(&st(10_000, false, 0), &st(90_000, false, 0), 1000), vec![Remote::Seek(90_000)]);
+            assert_eq!(changes(&st(10_000, false, 0), &st(0, false, 1), 1000), vec![Remote::Next]);
+            // The song ended on its own
+            assert_eq!(changes(&st(199_000, false, 0), &st(0, false, 1), 1000), vec![]);
         }
 
         #[test]

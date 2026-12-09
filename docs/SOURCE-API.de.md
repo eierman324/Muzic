@@ -132,6 +132,8 @@ Die Audio-URL MUSS:
 
 Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. `sources/spotify`, die in Echtzeit abspielt). Der Player schaltet dann für diesen Song das Überblenden aus und öffnet nie einen zweiten Stream.
 
+Optional: `"events": "https://…"` ist eine URL mit [Server-Sent Events](https://developer.mozilla.org/de/docs/Web/API/Server-sent_events) (signiert wie die Audio-URL, mit CORS), solange der Song läuft. Die Daten jedes Ereignisses sind JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` oder `{"type": "seek", "position": 42.5}` (Sekunden). Der Player macht dasselbe, so lässt sich ein Song woanders steuern, z. B. bei `sources/spotify` in einer anderen Spotify-App. Startet ein anderer Song, schließt der Player die Verbindung.
+
 ---
 
 ## 5. Optionale Endpunkte

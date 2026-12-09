@@ -1392,6 +1392,9 @@ impl MuzicApp {
                     Ok(stream) => {
                         this.pl.errors = 0;
                         this.pl.exclusive = stream.exclusive;
+                        if let Some(url) = stream.events.clone() {
+                            this.follow_events(url, token, window, cx);
+                        }
                         this.pl.src = Some((stream.src.clone(), stream.src_name.clone()));
                         if let Some(m) = &mut this.media {
                             m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
@@ -1419,6 +1422,40 @@ impl MuzicApp {
                 cx.notify();
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// Carries out what the source reports for the current stream (pause or skip in another Spotify app),
+    /// until another song starts.
+    fn follow_events(&mut self, url: String, token: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let (tx, rx) = async_channel::unbounded::<serde_json::Value>();
+        let core = self.core.clone();
+        cx.background_spawn(run(async move { core.stream_events(&url, |v| tx.send_blocking(v).is_ok()).await })).detach();
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(v) = rx.recv().await {
+                use muzic_os::Command as C;
+                let c = match v["type"].as_str() {
+                    Some("pause") => Some(C::Pause),
+                    Some("play") => Some(C::Play),
+                    Some("next") => Some(C::Next),
+                    Some("seek") => Some(C::SeekTo(v["position"].as_f64().unwrap_or(0.0))),
+                    _ => None,
+                };
+                let go = this.update_in(cx, |this, window, cx| {
+                    if this.pl.token != token {
+                        return false;
+                    }
+                    if let Some(c) = c {
+                        this.on_os_command(c, window, cx);
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(go, Ok(true)) {
+                    break; // dropping `rx` ends the connection
+                }
+            }
         })
         .detach();
     }

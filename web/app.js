@@ -1797,6 +1797,7 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
     if (token !== loadToken) return;
     P.cur = s;
     Fx.setExclusive(!!s.exclusive);
+    followEvents(s.events);
     P.audioKey = t.key;
     audio.src = s.url;
     if (autoplay) audio.play().catch(() => {});
@@ -1805,9 +1806,31 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   } catch (e) {
     if (token !== loadToken) return;
     P.cur = null;
+    followEvents(null);
     renderSourceChip();
     failed(t, e.message);
   }
+}
+
+// What the source reports for the current stream (pause or skip in another Spotify app)
+let events = null;
+function followEvents(url) {
+  events?.close();
+  events = null;
+  if (!url || !/^https?:\/\//.test(url)) return;
+  events = new EventSource(url);
+  events.onmessage = (m) => {
+    let e;
+    try {
+      e = JSON.parse(m.data);
+    } catch {
+      return;
+    }
+    if (e.type === "pause") audio.pause();
+    else if (e.type === "play") audio.play().catch(() => {});
+    else if (e.type === "next") next();
+    else if (e.type === "seek" && isFinite(e.position)) audio.currentTime = e.position;
+  };
 }
 
 // Finds the next 3 songs in the sources and fetches the next song's stream URL in advance

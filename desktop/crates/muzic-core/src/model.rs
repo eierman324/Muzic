@@ -426,6 +426,8 @@ pub struct Stream {
     pub expires: Option<f64>,
     /// See `StreamResponse::exclusive`.
     pub exclusive: bool,
+    /// See `StreamResponse::events`.
+    pub events: Option<String>,
     pub src: String,
     pub src_name: String,
     pub id: String,

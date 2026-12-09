@@ -163,6 +163,9 @@ pub struct StreamResponse {
     /// Only one stream of the source plays at a time: no crossfade, no overlap.
     #[serde(default)]
     pub exclusive: bool,
+    /// Server-sent events for this stream (e.g. pause or skip in another Spotify app).
+    #[serde(default)]
+    pub events: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -132,6 +132,8 @@ The audio URL MUST:
 
 Optional: `"exclusive": true` says that only one stream of the source can play at a time (e.g. `sources/spotify`, which plays in real time). The player then turns crossfade off for this song, so it never opens a second stream.
 
+Optional: `"events": "https://…"` is a URL of [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (signed like the audio URL, with CORS) for while the song plays. Each event's data is JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` or `{"type": "seek", "position": 42.5}` (seconds). The player does the same, so a song can be controlled elsewhere, e.g. in another Spotify app for `sources/spotify`. The player closes the connection when another song starts.
+
 ---
 
 ## 5. Optional endpoints

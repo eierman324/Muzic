@@ -808,10 +808,31 @@ impl Muzic {
             bitrate: s.bitrate,
             expires: s.expires,
             exclusive: s.exclusive,
+            events: s.events.filter(|u| u.starts_with("https://") || u.starts_with("http://")),
             src: src.id.clone(),
             src_name: src.name.clone(),
             id: alt.id.clone(),
         })
+    }
+
+    /// Reads the server-sent events of a stream (`Stream::events`) and hands each one's data to `on`
+    /// until `on` returns false or the connection ends. Events without data (the source's pings) give `Null`,
+    /// so the caller can end a connection it no longer needs.
+    pub async fn stream_events(&self, url: &str, mut on: impl FnMut(serde_json::Value) -> bool) {
+        let Ok(mut r) = self.http().get(url).header("Accept", "text/event-stream").send().await else { return };
+        let mut buf = String::new();
+        while let Ok(Some(chunk)) = r.chunk().await {
+            buf.push_str(&String::from_utf8_lossy(&chunk));
+            while let Some(end) = buf.find("
+
+") {
+                let event: String = buf.drain(..end + 2).collect();
+                let data: String = event.lines().filter_map(|l| l.strip_prefix("data:")).map(str::trim).collect();
+                if !on(serde_json::from_str(&data).unwrap_or_default()) {
+                    return;
+                }
+            }
+        }
     }
 
     /// Picks the source for a song and returns the audio URL.
