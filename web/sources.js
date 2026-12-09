@@ -504,12 +504,17 @@ export async function prepare(items) {
 }
 
 /** true = available in an active source, false = certainly not, null = unknown */
+/** How long an exclusive stream needs to start, for "fastest source". */
+const EXCLUSIVE_START = 3000;
+
 export function availability(t) {
   const act = active();
   if (!act.length) return false;
   if (t.alts?.some((a) => byId(a.src)?.enabled)) return true;
-  const checked = act.every((s) => lookupCache.has(cacheKey(s.id, t)));
-  return checked ? false : null;
+  // A hit in the cache counts, even if this copy of the song has no locations yet
+  const hits = act.map((s) => lookupCache.get(cacheKey(s.id, t)));
+  if (hits.some(Boolean)) return true;
+  return hits.every((h) => h !== undefined) ? false : null;
 }
 
 // ---------- Playback ----------
@@ -547,6 +552,8 @@ export async function resolve(item, { only, skip = [] } = {}) {
       const winner = await Promise.any(
         alts.map(async (a) => {
           const s = await streamFrom(a, ctrl.signal);
+          // An exclusive stream answers the probe at once but starts its audio later (Spotify: a few seconds)
+          if (s.exclusive) await new Promise((ok) => setTimeout(ok, EXCLUSIVE_START));
           // Who delivers audio bytes first?
           const r = await fetch(s.url, { headers: { Range: "bytes=0-1" }, signal: ctrl.signal });
           if (!r.ok) throw new Error("no audio");

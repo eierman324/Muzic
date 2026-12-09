@@ -151,6 +151,9 @@ fn merge_cards(items: Vec<Card>) -> Vec<Card> {
 /// Where a source has a song, and its cover there.
 type Hit = (Alt, Option<String>);
 
+/// How long an exclusive stream needs to start, for "fastest source".
+const EXCLUSIVE_START: Duration = Duration::from_secs(3);
+
 fn lookup_key(src: &str, t: &Song) -> String {
     format!(
         "{src}|{}|{}|{}|{}",
@@ -790,7 +793,15 @@ impl Muzic {
             return Some(true);
         }
         let cache = self.inner.lookup.lock().unwrap();
-        active.iter().all(|s| cache.contains_key(&lookup_key(&s.id, t))).then_some(false)
+        let mut asked_all = true;
+        for s in &active {
+            match cache.get(&lookup_key(&s.id, t)) {
+                Some(Some(_)) => return Some(true),
+                Some(None) => {}
+                None => asked_all = false,
+            }
+        }
+        asked_all.then_some(false)
     }
 
     // ---------- Playback ----------
@@ -861,6 +872,10 @@ impl Muzic {
             let races = alts.iter().map(|a| {
                 Box::pin(async move {
                     let s = self.stream_from(a).await?;
+                    // An exclusive stream answers the probe at once but starts its audio later (Spotify: a few seconds)
+                    if s.exclusive {
+                        tokio::time::sleep(EXCLUSIVE_START).await;
+                    }
                     // Who delivers audio bytes first?
                     let r = self
                         .inner
