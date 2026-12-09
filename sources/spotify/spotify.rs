@@ -318,7 +318,8 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 if !check_signature(cx, &seg[1]) {
                     return Some(Err(Error::new(403, "link expired or invalid")));
                 }
-                Some(Ok(player::events(&seg[1])))
+                let after = cx.req.header("last-event-id").and_then(|v| v.trim().parse().ok());
+                Some(Ok(player::events(&seg[1], after).await))
             }
             _ => None,
         }
@@ -818,8 +819,12 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         }
         static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
-        fn remote_tx() -> &'static tokio::sync::broadcast::Sender<(String, Remote)> {
-            static TX: std::sync::OnceLock<tokio::sync::broadcast::Sender<(String, Remote)>> = std::sync::OnceLock::new();
+        /// The last remote actions, numbered, so a client that reconnects gets what it missed: (last number, (number, song, action)).
+        static LOG: Mutex<(u64, std::collections::VecDeque<(u64, String, Remote)>)> = Mutex::new((0, std::collections::VecDeque::new()));
+
+        /// Wakes the waiting `/events` requests.
+        fn remote_tx() -> &'static tokio::sync::broadcast::Sender<()> {
+            static TX: std::sync::OnceLock<tokio::sync::broadcast::Sender<()>> = std::sync::OnceLock::new();
             TX.get_or_init(|| tokio::sync::broadcast::channel(16).0)
         }
 
@@ -829,9 +834,19 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             let Some(a) = active.as_mut() else { return };
             let events = changes(&a.last, now, a.last.at.map_or(0, |t| t.elapsed().as_millis() as u64));
             a.last = now.clone();
-            for e in events {
-                let _ = remote_tx().send((a.id.clone(), e));
+            if events.is_empty() {
+                return;
             }
+            let mut log = LOG.lock().unwrap();
+            for e in events {
+                log.0 += 1;
+                let n = log.0;
+                log.1.push_back((n, a.id.clone(), e));
+                if log.1.len() > 32 {
+                    log.1.pop_front();
+                }
+            }
+            let _ = remote_tx().send(());
         }
 
         /// Remote actions between two reports `ms` apart.
@@ -852,34 +867,42 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         }
 
         /// `GET /events/{id}`: server-sent events for song `id`, `{"type": "pause" | "play" | "next" | "seek", "position": s}`.
-        pub fn events(id: &str) -> Resp {
-            let id = id.to_string();
-            let rx = remote_tx().subscribe();
-            let chunks = futures_util::stream::unfold(rx, move |mut rx| {
-                let id = id.clone();
-                async move {
-                    loop {
-                        // A comment now and then notices a closed connection
-                        let msg = match tokio::time::timeout(Duration::from_secs(15), rx.recv()).await {
-                            Err(_) => ": ping\n\n".to_string(),
-                            Ok(Ok((for_id, e))) if for_id == id => {
-                                let v = match e {
-                                    Remote::Pause => json!({ "type": "pause" }),
-                                    Remote::Play => json!({ "type": "play" }),
-                                    Remote::Next => json!({ "type": "next" }),
-                                    Remote::Seek(ms) => json!({ "type": "seek", "position": ms as f64 / 1000.0 }),
-                                };
-                                format!("data: {v}\n\n")
-                            }
-                            Ok(Ok(_)) | Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => continue,
-                            Ok(Err(_)) => return None,
-                        };
-                        return Some((Ok::<_, std::io::Error>(msg.into_bytes()), rx));
-                    }
+        /// Each answer ends after the first actions or 20 s and the client reconnects with `Last-Event-ID`:
+        /// Cloudflare quick tunnels do not pass on a stream that stays open.
+        pub async fn events(id: &str, after: Option<u64>) -> Resp {
+            let mut rx = remote_tx().subscribe();
+            let after = after.unwrap_or_else(|| LOG.lock().unwrap().0);
+            let pending = || {
+                let log = LOG.lock().unwrap();
+                let list: Vec<Remote> = log.1.iter().filter(|(n, i, _)| *n > after && i == id).map(|(_, _, e)| e.clone()).collect();
+                (log.0, list)
+            };
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+            let (last, list) = loop {
+                let (last, list) = pending();
+                if !list.is_empty() || tokio::time::timeout_at(deadline, rx.recv()).await.is_err() {
+                    break (last, list);
                 }
-            });
+            };
+            let mut body = String::from("retry: 200
+
+");
+            for e in list {
+                let v = match e {
+                    Remote::Pause => json!({ "type": "pause" }),
+                    Remote::Play => json!({ "type": "play" }),
+                    Remote::Next => json!({ "type": "next" }),
+                    Remote::Seek(ms) => json!({ "type": "seek", "position": ms as f64 / 1000.0 }),
+                };
+                body += &format!("data: {v}
+
+");
+            }
+            body += &format!("id: {last}
+
+");
             let mut resp = Resp::new(200).header("Content-Type", "text/event-stream").header("Cache-Control", "no-store");
-            resp.body = Body::Stream(axum::body::Body::from_stream(chunks));
+            resp.body = Body::Bytes(body.into_bytes());
             resp
         }
 

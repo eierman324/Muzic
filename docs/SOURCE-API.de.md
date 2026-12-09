@@ -132,7 +132,7 @@ Die Audio-URL MUSS:
 
 Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. `sources/spotify`, die in Echtzeit abspielt). Der Player schaltet dann für diesen Song Überblenden und Tempo aus, öffnet also nie einen zweiten Stream und spielt in Echtzeit.
 
-Optional: `"events": "https://…"` ist eine URL mit [Server-Sent Events](https://developer.mozilla.org/de/docs/Web/API/Server-sent_events) (signiert wie die Audio-URL, mit CORS), solange der Song läuft. Die Daten jedes Ereignisses sind JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` oder `{"type": "seek", "position": 42.5}` (Sekunden). Der Player macht dasselbe, so lässt sich ein Song woanders steuern, z. B. bei `sources/spotify` in einer anderen Spotify-App. Startet ein anderer Song, schließt der Player die Verbindung.
+Optional: `"events": "https://…"` ist eine URL mit [Server-Sent Events](https://developer.mozilla.org/de/docs/Web/API/Server-sent_events) (signiert wie die Audio-URL, mit CORS), solange der Song läuft. Die Daten jedes Ereignisses sind JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` oder `{"type": "seek", "position": 42.5}` (Sekunden). Der Player macht dasselbe, so lässt sich ein Song woanders steuern, z. B. bei `sources/spotify` in einer anderen Spotify-App. Startet ein anderer Song, schließt der Player die Verbindung. Eine Quelle darf jede Antwort beenden (Cloudflare Quick Tunnels geben keinen offenen Stream weiter); der Player verbindet sich dann wie Browser mit `Last-Event-ID` neu, damit die Quelle Verpasstes nachliefern kann.
 
 ---
 

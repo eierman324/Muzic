@@ -827,22 +827,37 @@ impl Muzic {
     }
 
     /// Reads the server-sent events of a stream (`Stream::events`) and hands each one's data to `on`
-    /// until `on` returns false or the connection ends. Events without data (the source's pings) give `Null`,
+    /// until `on` returns false or the source refuses. Events without data (the source's pings and ids) give `Null`,
     /// so the caller can end a connection it no longer needs.
     pub async fn stream_events(&self, url: &str, mut on: impl FnMut(serde_json::Value) -> bool) {
-        let Ok(mut r) = self.http().get(url).header("Accept", "text/event-stream").send().await else { return };
-        let mut buf = String::new();
-        while let Ok(Some(chunk)) = r.chunk().await {
-            buf.push_str(&String::from_utf8_lossy(&chunk));
-            while let Some(end) = buf.find("
+        // The source may end each answer (Cloudflare quick tunnels need that): reconnect with the last id
+        let mut last_id = None::<String>;
+        loop {
+            let mut req = self.http().get(url).header("Accept", "text/event-stream");
+            if let Some(id) = &last_id {
+                req = req.header("Last-Event-ID", id);
+            }
+            let Ok(mut r) = req.send().await else { return };
+            if !r.status().is_success() {
+                return;
+            }
+            let mut buf = String::new();
+            while let Ok(Some(chunk)) = r.chunk().await {
+                buf.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(end) = buf.find("
 
 ") {
-                let event: String = buf.drain(..end + 2).collect();
-                let data: String = event.lines().filter_map(|l| l.strip_prefix("data:")).map(str::trim).collect();
-                if !on(serde_json::from_str(&data).unwrap_or_default()) {
-                    return;
+                    let event: String = buf.drain(..end + 2).collect();
+                    if let Some(id) = event.lines().find_map(|l| l.strip_prefix("id:")) {
+                        last_id = Some(id.trim().to_string());
+                    }
+                    let data: String = event.lines().filter_map(|l| l.strip_prefix("data:")).map(str::trim).collect();
+                    if !on(serde_json::from_str(&data).unwrap_or_default()) {
+                        return;
+                    }
                 }
             }
+            tokio::time::sleep(Duration::from_millis(200)).await;
         }
     }
 
