@@ -1796,6 +1796,7 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
     if (!s || (s.expires && s.expires * 1000 < Date.now() + 60_000)) s = await S.resolve(t, { only, skip: P.failedSrcs });
     if (token !== loadToken) return;
     P.cur = s;
+    Fx.setExclusive(!!s.exclusive);
     P.audioKey = t.key;
     audio.src = s.url;
     if (autoplay) audio.play().catch(() => {});

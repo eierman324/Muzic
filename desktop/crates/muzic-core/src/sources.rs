@@ -807,6 +807,7 @@ impl Muzic {
             codec: s.codec,
             bitrate: s.bitrate,
             expires: s.expires,
+            exclusive: s.exclusive,
             src: src.id.clone(),
             src_name: src.name.clone(),
             id: alt.id.clone(),

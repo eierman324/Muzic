@@ -68,6 +68,10 @@ pub struct PlayerUi {
     pub loading: bool,
     pub src: Option<(String, String)>, // (source ID, name)
     pub failed: Vec<String>,
+    /// Songs in a row that could not be loaded; playback stops at 3.
+    errors: u32,
+    /// The current stream allows no crossfade (`Stream::exclusive`).
+    exclusive: bool,
     pub volume: f64,
     pub shuffle: bool,
     pub repeat: Repeat,
@@ -996,7 +1000,7 @@ impl MuzicApp {
     /// Crossfade: fades in at the start and out at the end of a song.
     /// shortcut: one mpv instance, so the songs don't overlap; a second player would be needed for that.
     fn crossfade_volume(&mut self) {
-        let x = self.fx.crossfade as f64;
+        let x = if self.pl.exclusive { 0.0 } else { self.fx.crossfade as f64 };
         let (pos, dur) = (self.pl.pos, self.pl.dur);
         let f = if x > 0.0 && dur > (2.0 * x).max(20.0) { (pos / x).min((dur - pos) / x).clamp(0.0, 1.0) } else { 1.0 };
         if (f - self.fade).abs() > 0.02 || (f == 1.0 && self.fade != 1.0) {
@@ -1386,6 +1390,8 @@ impl MuzicApp {
                 }
                 match r {
                     Ok(stream) => {
+                        this.pl.errors = 0;
+                        this.pl.exclusive = stream.exclusive;
                         this.pl.src = Some((stream.src.clone(), stream.src_name.clone()));
                         if let Some(m) = &mut this.media {
                             m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
@@ -1400,7 +1406,14 @@ impl MuzicApp {
                         this.pl.loading = false;
                         window.push_notification(format!("“{}”: {e}", song.title), cx);
                         this.pl.failed.clear();
-                        this.advance(1, false, window, cx);
+                        this.pl.errors += 1;
+                        if this.pl.errors < 3 {
+                            this.advance(1, false, window, cx);
+                        } else {
+                            this.pl.errors = 0;
+                            this.pl.paused = true;
+                            window.push_notification(t!("Several songs in a row failed – check your sources"), cx);
+                        }
                     }
                 }
                 cx.notify();

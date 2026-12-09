@@ -130,6 +130,8 @@ The audio URL MUST:
 - support **range requests** (`Accept-Ranges: bytes`, response `206`), otherwise seeking does not work,
 - send CORS headers (in “Fastest source” mode the player uses them to measure who delivers data first).
 
+Optional: `"exclusive": true` says that only one stream of the source can play at a time (e.g. `sources/spotify`, which plays in real time). The player then turns crossfade off for this song, so it never opens a second stream.
+
 ---
 
 ## 5. Optional endpoints

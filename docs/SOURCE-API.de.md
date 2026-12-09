@@ -130,6 +130,8 @@ Die Audio-URL MUSS:
 - **Range-Anfragen** unterstützen (`Accept-Ranges: bytes`, Antwort `206`), sonst kann man nicht spulen,
 - CORS-Header senden (der Player misst damit im Modus „Schnellste Quelle“, wer zuerst Daten liefert).
 
+Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. `sources/spotify`, die in Echtzeit abspielt). Der Player schaltet dann für diesen Song das Überblenden aus und öffnet nie einen zweiten Stream.
+
 ---
 
 ## 5. Optionale Endpunkte

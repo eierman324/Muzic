@@ -350,7 +350,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             return Err(not_set_up());
         }
         let url = format!("{}/audio/{id}{}", cx.base_url(), signed_query(cx, id, STREAM_TTL));
-        Ok(json!({ "url": url, "codec": "pcm", "bitrate": 1536, "mime": "audio/wav", "expires": now() + STREAM_TTL }))
+        Ok(json!({ "url": url, "codec": "pcm", "bitrate": 1536, "mime": "audio/wav", "expires": now() + STREAM_TTL, "exclusive": true }))
     }
 
     pub async fn album(_cx: &Ctx<'_>, _id: &str) -> Result<Value> {

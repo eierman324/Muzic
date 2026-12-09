@@ -160,6 +160,9 @@ pub struct StreamResponse {
     pub bitrate: Option<f64>,
     #[serde(default, deserialize_with = "de_opt_num")]
     pub expires: Option<f64>,
+    /// Only one stream of the source plays at a time: no crossfade, no overlap.
+    #[serde(default)]
+    pub exclusive: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]

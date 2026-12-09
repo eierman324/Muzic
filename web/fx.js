@@ -274,8 +274,11 @@ export const active = () => fx.speed !== 1 || fx.pitch !== 0 || fx.reverb > 0 ||
 
 // ---------- Crossfade (as in Riff: the old song plays on in a second element and fades out) ----------
 let fading = false;
+// The current stream allows no second element (e.g. Spotify: one stream at a time), so no crossfade
+let exclusive = false;
+export const setExclusive = (on) => (exclusive = on);
 function crossfadeTick() {
-  const x = fx.crossfade;
+  const x = exclusive ? 0 : fx.crossfade;
   const dur = audio.duration;
   if (!g || !x || fading || audio.paused || audio.loop || !isFinite(dur) || dur < Math.max(2 * x, 20) || audio.currentTime < dur - x) return;
   fading = true;
