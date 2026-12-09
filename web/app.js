@@ -98,7 +98,7 @@ function toggleSaved(item) {
     toast(tr("Removed from library"));
   } else {
     lib.saved.unshift({ ...slim(item), addedAt: Date.now() });
-    toast(tr("Saved"));
+    toast(tr("Saved to library"));
   }
   saveLib();
 }
@@ -548,7 +548,7 @@ async function pageHome() {
                 return lib.songs.slice(0, 8).map((s, i) => row(s, { lead: pad2(i + 1), list: L, pos: i, tag: false })).join("");
               })()
             : `<div class="empty"><b>${tr("No favorites yet")}</b>${tr("Click the heart on a song.")}</div>`
-        }<div class="foot"><a href="#/saved">${tr("View all saved songs")}</a></div></div>
+        }<div class="foot"><a href="#/library">${tr("View whole library")}</a></div></div>
       </div>
     </div>`
         : ""
@@ -615,53 +615,40 @@ async function pageBrowse(ref) {
   view.innerHTML = html;
 }
 
-const tabBar = (base, tab, tabs) => `<div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/${base}/${k}">${esc(t)}</button>`).join("")}</div>`;
-const savedOf = (type) => lib.saved.filter((s) => s.type === type);
-
-// "Saved" (#74): favorite songs, saved albums and saved artists, as in the desktop app
-function pageSaved(tab = "songs") {
+function pageLibrary(tab = "songs") {
   const tabs = [
     ["songs", `Songs (${lib.songs.length})`],
-    ["albums", tr("Albums ({n})", { n: savedOf("album").length })],
-    ["artists", tr("Artists ({n})", { n: savedOf("artist").length })],
+    ["playlists", `Playlists (${lib.playlists.length})`],
+    ["saved", tr("Albums & playlists ({n})", { n: lib.saved.filter((s) => s.type !== "artist").length })],
+    ["artists", tr("Artists ({n})", { n: lib.saved.filter((s) => s.type === "artist").length })],
+    ["history", tr("History")],
   ];
-  let body;
-  if (tab === "albums" || tab === "artists") {
-    const items = savedOf(tab === "albums" ? "album" : "artist");
-    body = items.length
-      ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
-      : `<section class="panel flat"><div class="empty"><b>${tab === "albums" ? tr("No saved albums yet") : tr("No saved artists yet")}</b>${tab === "albums" ? tr("Album pages have a “Save” button.") : tr("Artist pages have a “Save” button.")}</div></section>`;
-  } else
+  let body = "";
+  if (tab === "songs")
     body = lib.songs.length
       ? `<div class="btnrow"><button class="cta" data-act="playall" data-l="${regList(lib.songs)}">${icon("play")}${tr("Play all")}</button><button class="cta ghost" data-act="shuffleall" data-l="${regList(lib.songs)}">${icon("shuffle")}${tr("Shuffle")}</button></div>` +
         listPanel(lib.songs, { cols: 1, thumbs: true, limit: 500 })
       : `<section class="panel flat"><div class="empty"><b>${tr("No favorite songs yet")}</b>${tr("Click the heart on a song and it lands here. It is only saved in this browser.")}</div></section>`;
-  view.innerHTML = `<section class="block">${tabBar("saved", tab, tabs)}${body}</section>`;
-  markAvailability();
-}
-
-// "Library": own and saved playlists, history
-function pageLibrary(tab = "playlists") {
-  const tabs = [
-    ["playlists", `Playlists (${lib.playlists.length + savedOf("playlist").length})`],
-    ["history", tr("History")],
-  ];
-  let body = "";
-  if (tab === "playlists")
+  else if (tab === "playlists")
     body =
       `<div class="btnrow"><button class="cta plplus" data-act="plplus" aria-haspopup="menu" title="${tr("New playlist or import")}" aria-label="${tr("New playlist or import")}">${icon("add")}</button></div>` +
-      (lib.playlists.length || savedOf("playlist").length
+      (lib.playlists.length
         ? `<div class="libgrid">${lib.playlists
             .map(
               (p) => `<div class="card sm" data-go="#/playlist/${esc(p.uid)}" tabindex="0">
           <div class="cv">${plCover(p)}</div>
           <b class="ell">${esc(p.name)}</b><span class="ell">${tr("{n} songs", { n: p.songs.length })}</span></div>`,
             )
-            .join("")}${savedOf("playlist").map((it) => card(it)).join("")}</div>`
+            .join("")}</div>`
         : `<section class="panel flat"><div class="empty"><b>${tr("No playlists yet")}</b>${tr("Create one, or add songs with the list button next to a song.")}</div></section>`);
-  else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">${tr("Clear history")}</button></div>` : "");
+  else if (tab === "saved" || tab === "artists") {
+    const items = lib.saved.filter((s) => (tab === "artists" ? s.type === "artist" : s.type !== "artist"));
+    body = items.length
+      ? `<div class="libgrid">${items.map((it) => card(it)).join("")}</div>`
+      : `<section class="panel flat"><div class="empty"><b>${tr("Nothing saved yet")}</b>${tr("Album, playlist and artist pages have a “Save” button.")}</div></section>`;
+  } else body = historyPanel(500) + (lib.history.length ? `<div style="text-align:center;margin-top:14px"><button class="cta ghost" data-act="clearhistory">${tr("Clear history")}</button></div>` : "");
   const file = `<div class="libfile"><span>${tr("Favorites, playlists, saved pages and history as a file, e.g. for another browser or the desktop app.")}</span><button class="cta ghost" data-act="libexport">${icon("dl")}${tr("Export")}</button><button class="cta ghost" data-act="libimport">${icon("up")}${tr("Import")}</button></div>`;
-  view.innerHTML = `<section class="block">${tabBar("library", tab, tabs)}${body}${file}</section>`;
+  view.innerHTML = `<section class="block"><div class="tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-go="#/library/${k}">${esc(t)}</button>`).join("")}</div>${body}${file}</section>`;
   markAvailability();
 }
 
@@ -1342,16 +1329,9 @@ async function route() {
   toggleMenu(false);
   window.scrollTo(0, 0);
 
-  // Old links: songs, albums and artists moved from "Library" to "Saved" (#74)
-  const moved = { songs: "songs", saved: "albums", artists: "artists" };
-  if (page === "library" && moved[arg]) return location.replace(`#/saved/${moved[arg]}`);
-  if (page === "saved") {
-    document.title = `${tr("Saved")} – MuzicStream`;
-    return pageSaved(arg || "songs");
-  }
   if (page === "library") {
-    document.title = `${tr("Playlists")} – MuzicStream`;
-    return pageLibrary(arg || "playlists");
+    document.title = `${tr("Library")} – MuzicStream`;
+    return pageLibrary(arg || "songs");
   }
   if (page === "playlist") return pagePlaylist(arg);
   if (page === "sources") {
