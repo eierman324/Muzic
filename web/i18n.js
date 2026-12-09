@@ -262,6 +262,7 @@ const DE = {
   "Shuffle on": "Zufallswiedergabe an",
   "Shuffle off": "Zufallswiedergabe aus",
   "{from} stopped, switching to {to}": "{from} hat abgebrochen, wechsle zu {to}",
+  "{src} now plays in another player": "{src} spielt jetzt in einem anderen Player",
   "no source could play it": "keine Quelle konnte ihn abspielen",
 
   // sources.js

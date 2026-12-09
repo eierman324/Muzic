@@ -72,6 +72,8 @@ pub struct PlayerUi {
     errors: u32,
     /// The current stream allows no crossfade (`Stream::exclusive`).
     exclusive: bool,
+    /// Another player took the (exclusive) source: paused, and play asks the source again.
+    taken: bool,
     pub volume: f64,
     pub shuffle: bool,
     pub repeat: Repeat,
@@ -1375,6 +1377,7 @@ impl MuzicApp {
         };
         self.pl.token += 1;
         let token = self.pl.token;
+        self.pl.taken = false;
         self.pl.loading = true;
         let start_at = std::mem::take(&mut self.pl.resume_at);
         self.pl.pos = start_at;
@@ -1458,9 +1461,19 @@ impl MuzicApp {
                     Some("seek") => Some(C::SeekTo(v["position"].as_f64().unwrap_or(0.0))),
                     _ => None,
                 };
+                let taken = v["type"] == "taken";
                 let go = this.update_in(cx, |this, window, cx| {
                     if this.pl.token != token {
                         return false;
+                    }
+                    if taken {
+                        if !this.pl.paused {
+                            this.on_os_command(C::Pause, window, cx);
+                        }
+                        this.pl.taken = true;
+                        let name = this.pl.src.as_ref().map(|s| s.1.clone()).unwrap_or_default();
+                        window.push_notification(t!("{} now plays in another player", name), cx);
+                        cx.notify();
                     }
                     if let Some(c) = c {
                         this.on_os_command(c, window, cx);
@@ -1542,6 +1555,11 @@ impl MuzicApp {
         if self.pl.index.is_none() {
             return;
         }
+        if self.pl.taken {
+            // Another player took the source: ask it again at the same position
+            self.pl.resume_at = self.pl.pos;
+            return self.load_current(None, window, cx);
+        }
         if self.pl.loading || self.pl.src.is_some() {
             if let Some(p) = &self.player {
                 let _ = p.toggle_pause();
@@ -1593,6 +1611,8 @@ impl MuzicApp {
                 let v = if self.pl.dur > 0.0 { (p / self.pl.dur * 1000.0) as f32 } else { 0.0 };
                 self.seek.update(cx, |s, cx| s.set_value(v, window, cx));
             }
+            // Cut off because another player took the source: stay paused
+            PlayerEvent::Ended | PlayerEvent::Failed(_) if self.pl.taken => {}
             PlayerEvent::Ended => {
                 // End: next song, otherwise load radio based on the last song
                 let last = self.pl.index.is_some_and(|i| i + 1 >= self.pl.queue.len());

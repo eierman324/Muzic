@@ -786,7 +786,11 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         /// Starts `id` at `position_ms` in the hidden player; capturing starts before, so nothing is missed.
         pub async fn play(id: &str, position_ms: u64) -> Result<Session> {
             let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-            *ACTIVE.lock().unwrap() = None;
+            let before = ACTIVE.lock().unwrap().take();
+            // Another song ends the one playing: tell its player, so it pauses instead of failing or skipping
+            if let Some(old) = before.filter(|a| a.id != id) {
+                announce(&old.id, vec![Remote::Taken]);
+            }
             let pid = ensure_browser()?;
             let ready = wait_for(40, |s| s.device.is_some() || s.error.is_some()).await.ok_or_else(|| Error::upstream("Spotify player did not start in Edge"))?;
             if let Some(e) = ready.error.filter(|_| ready.device.is_none()) {
@@ -828,6 +832,8 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             Play,
             Next,
             Seek(u64),
+            /// Another player started a song here, so this one's stream ended.
+            Taken,
         }
 
         /// The song this source plays right now and the player's last report about it.
@@ -852,6 +858,11 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             let Some(a) = active.as_mut() else { return };
             let events = changes(&a.last, now, a.last.at.map_or(0, |t| t.elapsed().as_millis() as u64));
             a.last = now.clone();
+            announce(&a.id, events);
+        }
+
+        /// Hands actions for song `id` to the waiting `/events` requests.
+        fn announce(id: &str, events: Vec<Remote>) {
             if events.is_empty() {
                 return;
             }
@@ -859,7 +870,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             for e in events {
                 log.0 += 1;
                 let n = log.0;
-                log.1.push_back((n, a.id.clone(), e));
+                log.1.push_back((n, id.to_string(), e));
                 if log.1.len() > 32 {
                     log.1.pop_front();
                 }
@@ -884,7 +895,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             out
         }
 
-        /// `GET /events/{id}`: server-sent events for song `id`, `{"type": "pause" | "play" | "next" | "seek", "position": s}`.
+        /// `GET /events/{id}`: server-sent events for song `id`, `{"type": "pause" | "play" | "next" | "seek" | "taken", "position": s}`.
         /// Each answer ends after the first actions or 20 s and the client reconnects with `Last-Event-ID`:
         /// Cloudflare quick tunnels do not pass on a stream that stays open.
         pub async fn events(id: &str, after: Option<u64>) -> Resp {
@@ -911,6 +922,7 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                     Remote::Play => json!({ "type": "play" }),
                     Remote::Next => json!({ "type": "next" }),
                     Remote::Seek(ms) => json!({ "type": "seek", "position": ms as f64 / 1000.0 }),
+                    Remote::Taken => json!({ "type": "taken" }),
                 };
                 body += &format!("data: {v}
 

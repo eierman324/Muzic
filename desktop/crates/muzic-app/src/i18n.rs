@@ -143,6 +143,7 @@ const DE: &[(&str, &str)] = &[
     ("Favorites, saved pages, playlists and history on all your devices. No password: you get a code by mail.", "Favoriten, gespeicherte Seiten, Playlists und Verlauf auf allen deinen Geräten. Kein Passwort: Du bekommst einen Code per Mail."),
     ("Send code", "Code schicken"),
     ("Backend", "Backend"),
+    ("{} now plays in another player", "{} spielt jetzt in einem anderen Player"),
     ("Backend address (empty = off)", "Backend-Adresse (leer = aus)"),
     ("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.", "Findet Songs und ihre Daten über Spotify; die Quellen spielen sie dann nur ab. Ohne Backend kommt alles aus den Quellen."),
     ("Off – search and song data come from the sources", "Aus – Suche und Songdaten kommen aus den Quellen"),
