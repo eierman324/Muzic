@@ -288,8 +288,9 @@ const DE: &[(&str, &str)] = &[
     ("Finding the songs in your sources …", "Suche die Songs in deinen Quellen …"),
     ("No song in this playlist matches the search.", "Kein Song in dieser Playlist passt zur Suche."),
     // Import, lyrics, effects, host sources (0.1.5)
-    ("Album pages have a “Save” button.", "Albumseiten haben einen „Speichern“-Button."),
-    ("Artist pages have a “Save” button.", "Künstlerseiten haben einen „Speichern“-Button."),
+    ("No saved albums yet. Album pages have a “Save” button.", "Noch keine Alben gespeichert. Albumseiten haben einen „Speichern“-Button."),
+    ("No saved artists yet. Artist pages have a “Save” button.", "Noch keine Künstler gespeichert. Künstlerseiten haben einen „Speichern“-Button."),
+    ("Songs", "Songs"),
     ("Copy address", "Adresse kopieren"),
     ("Create one with + or import a playlist from another service.", "Erstelle eine mit + oder importiere eine Playlist von einem anderen Dienst."),
     ("Crossfade", "Überblenden"),

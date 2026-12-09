@@ -381,7 +381,7 @@ impl MuzicApp {
             .child(item("nav-src", Lucide::Globe, "Sources", Page::Sources, *page == Page::Sources, cx))
             .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
-            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), *page == Page::Library(LibraryTab::Saved), cx))
+            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), matches!(page, Page::Library(LibraryTab::Saved | LibraryTab::Albums | LibraryTab::Artists)), cx))
             .child(tile(
                 "nav-lib",
                 Lucide::Library,
@@ -389,7 +389,7 @@ impl MuzicApp {
                 0x047857,
                 0x0e7490,
                 Page::Library(LibraryTab::Playlists),
-                matches!(page, Page::Library(LibraryTab::Playlists | LibraryTab::Albums | LibraryTab::Artists) | Page::Playlist(_)),
+                matches!(page, Page::Library(LibraryTab::Playlists) | Page::Playlist(_)),
                 cx,
             ))
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
@@ -947,13 +947,18 @@ impl MuzicApp {
             )
     }
 
-    /// The "Library" tile (#64): own and saved playlists, saved albums, saved artists.
-    fn render_collection(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = h_flex()
+    /// Songs / Albums / Artists switch of the "Saved" tile (#74).
+    fn saved_tabs(&self, tab: LibraryTab, cx: &mut Context<Self>) -> Div {
+        h_flex()
             .gap_3()
-            .child(pill("tab-lists", t!("Playlists"), tab == LibraryTab::Playlists, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Playlists), cx))))
+            .child(pill("tab-songs", t!("Songs"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
             .child(pill("tab-albums", t!("Albums"), tab == LibraryTab::Albums, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Albums), cx))))
             .child(pill("tab-artists", t!("Artists"), tab == LibraryTab::Artists, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Artists), cx))))
+    }
+
+    /// Tile grid: the "Library" tile (#64, own and saved playlists) or saved albums / artists under "Saved" (#74).
+    fn render_collection(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = if tab == LibraryTab::Playlists { h_flex() } else { self.saved_tabs(tab, cx) }
             .when(tab == LibraryTab::Playlists, |el| {
                 let app = cx.entity().downgrade();
                 el.child(div().flex_1()).child(
@@ -1004,13 +1009,13 @@ impl MuzicApp {
             grid = grid.child(self.card_tile(c, ("saved-card", ix), cx));
         }
         let empty = match tab {
-            LibraryTab::Albums => t!("Album pages have a “Save” button."),
-            LibraryTab::Artists => t!("Artist pages have a “Save” button."),
+            LibraryTab::Albums => t!("No saved albums yet. Album pages have a “Save” button."),
+            LibraryTab::Artists => t!("No saved artists yet. Artist pages have a “Save” button."),
             _ => t!("Create one with + or import a playlist from another service."),
         };
         v_flex()
             .gap_8()
-            .child(page_title(t!("Library")))
+            .child(page_title(if tab == LibraryTab::Playlists { t!("Library") } else { t!("Saved") }))
             .child(tabs)
             .child(if n == 0 { self.render_empty(t!("Empty"), empty, cx) } else { grid.into_any_element() })
             .into_any_element()
@@ -1068,6 +1073,7 @@ impl MuzicApp {
                         el.child(div().flex_1()).child(Button::new("hist-clear").ghost().icon(Lucide::Trash).label(t!("Clear history")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_history(cx))))
                     }),
             )
+            .when(tab == LibraryTab::Saved, |el| el.child(self.saved_tabs(tab, cx)))
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
             .into_any_element()
     }
