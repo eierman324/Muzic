@@ -15,7 +15,7 @@ use muzic_player::{Event as PlayerEvent, Player};
 use crate::rt::run;
 use crate::t;
 
-actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward]);
+actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward, ToggleFullscreen]);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {

@@ -70,6 +70,7 @@ fn main() {
                 KeyBinding::new("ctrl-k", FocusSearch, Some("MuzicStream")),
                 KeyBinding::new("alt-left", GoBack, Some("MuzicStream")),
                 KeyBinding::new("alt-right", GoForward, Some("MuzicStream")),
+                KeyBinding::new("f11", ToggleFullscreen, Some("MuzicStream")),
                 KeyBinding::new("escape", GoBack, Some("MuzicStream && !Input")),
             ]);
 
