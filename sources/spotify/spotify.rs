@@ -29,6 +29,8 @@ pub mod manifest {
     pub const VARS: &[&str] = &[];
     /// Default port when started on its own.
     pub const PORT: u16 = 8091;
+    /// Page to set the source up on, opened from the desktop app's settings (optional constant).
+    pub const SETUP: &str = "/login";
 }
 
 // ==== 2. CATALOG ====

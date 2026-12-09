@@ -221,6 +221,7 @@ const DE: &[(&str, &str)] = &[
     ("No player available", "Kein Player verfügbar"),
     ("Playback failed: {}", "Wiedergabe fehlgeschlagen: {}"),
     ("{}: {} – trying next source", "{}: {} – versuche nächste Quelle"),
+    ("Set up …", "Einrichten …"),
     ("Several songs in a row failed – check your sources", "Mehrere Songs hintereinander fehlgeschlagen – prüfe deine Quellen"),
     ("Added “{}”", "„{}“ hinzugefügt"),
     ("Copied", "Kopiert"),

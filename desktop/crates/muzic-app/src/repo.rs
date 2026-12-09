@@ -522,6 +522,13 @@ impl MuzicApp {
         if let Some(err) = e.and_then(|e| e.error.clone()) {
             card = card.child(div().text_sm().text_color(theme.danger).line_clamp(3).child(err));
         }
+        if running
+            && let Some(page) = def.setup.as_deref()
+            && let Some(src) = e.and_then(|e| e.source.as_ref())
+        {
+            let url = format!("{}{}", src.local_url(), page.trim_start_matches('/'));
+            card = card.child(Button::new(("repo-setup", ix)).icon(Lucide::ExternalLink).label(t!("Set up …")).on_click(move |_, _, cx| cx.open_url(&url)));
+        }
         if running {
             card = card.child(
                 h_flex()

@@ -76,7 +76,8 @@
     "cloudflare": false,
     "folder": false,
     "vars": [],
-    "port": 8091
+    "port": 8091,
+    "setup": "/login"
   },
   {
     "id": "youtube-direct",

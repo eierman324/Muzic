@@ -32,6 +32,9 @@ pub struct SourceDef {
     /// Download address of the release's `THIRD-PARTY.txt` (older releases have none).
     #[serde(default)]
     pub licenses_url: Option<String>,
+    /// Path of the source's setup page (manifest `SETUP`), e.g. `/login`.
+    #[serde(default)]
+    pub setup: Option<String>,
     /// Executable built locally (see [`local_sources`]), used instead of a download.
     #[serde(skip)]
     pub local_exe: Option<PathBuf>,
@@ -95,6 +98,7 @@ fn local_sources() -> Vec<SourceDef> {
                 version: "local".into(),
                 exe_url: None,
                 licenses_url: None,
+                setup: m["setup"].as_str().map(str::to_string),
                 local_exe: Some(exe),
             })
         })
@@ -136,6 +140,7 @@ async fn fetch(known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
             exe_url: rel.assets.iter().find(|a| a.name == exe).map(|a| a.browser_download_url.clone()),
             licenses_url: rel.assets.iter().find(|a| a.name == LICENSES).map(|a| a.browser_download_url.clone()),
             local_exe: None,
+            setup: m["setup"].as_str().map(str::to_string),
             id,
             version,
         });

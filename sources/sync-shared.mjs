@@ -75,6 +75,7 @@ function manifestOf(name) {
     folder: raw("FOLDER") === "true",
     vars: strs("VARS"),
     port: Number(raw("PORT")),
+    ...(/pub const SETUP:/.test(block) && { setup: JSON.parse(raw("SETUP")) }),
   };
 }
 
