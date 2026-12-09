@@ -1059,7 +1059,9 @@ impl MuzicApp {
         v_flex()
             .gap_8()
             .child(self.library_header(tab == LibraryTab::History))
-            .child(
+            // Tabs right under the header and no empty button row, so nothing moves when switching tabs
+            .when(tab == LibraryTab::Saved, |el| el.child(self.saved_tabs(tab, cx)))
+            .when(!songs.is_empty(), |el| el.child(
                 h_flex()
                     .gap_3()
                     .when(!all.is_empty(), |el| {
@@ -1076,8 +1078,7 @@ impl MuzicApp {
                     .when(tab == LibraryTab::History && !songs.is_empty(), |el| {
                         el.child(div().flex_1()).child(Button::new("hist-clear").ghost().icon(Lucide::Trash).label(t!("Clear history")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_history(cx))))
                     }),
-            )
-            .when(tab == LibraryTab::Saved, |el| el.child(self.saved_tabs(tab, cx)))
+            ))
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
             .into_any_element()
     }
