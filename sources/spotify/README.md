@@ -21,7 +21,7 @@ The source starts a hidden Microsoft Edge with a profile of its own (no extensio
 ## Settings
 
 - `DATA_DIR`: folder for the login and the Edge profile, default `./spotify-data`. The desktop app sets it itself. To log out, delete the folder.
-- The shared ones: `SOURCE_NAME`, `SOURCE_SHORT`, `SOURCE_PASSWORD`, `PUBLIC_URL`, `SIGNING_SECRET`, `SOURCE_CONTACT`, `PORT` (see [`youtube-music/`](../youtube-music/README.md#settings)).
+- The shared ones: `SOURCE_NAME`, `SOURCE_SHORT`, `SOURCE_PASSWORD`, `PUBLIC_URL`, `SIGNING_SECRET`, `SOURCE_CONTACT`, `PORT` (see [`youtube-direct/`](../youtube-direct/README.md#settings)).
 
 ## Legal
 

@@ -33,7 +33,7 @@ Diese Quellen laufen als Cloudflare Worker im kostenlosen Plan, ohne eigenen Ser
 | [Musopen](sources/musopen/) (klassische Musik, gemeinfrei) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
 | [Audius](sources/audius/) (unabhängige Künstler) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
 
-[YouTube Music](sources/youtube-music/) und [eigene Audiodateien](sources/library/) brauchen einen eigenen Rechner (Docker oder die Desktop-App), siehe [`sources/`](sources/).
+[YouTube Music](sources/youtube-direct/) und [eigene Audiodateien](sources/library/) brauchen einen eigenen Rechner (Docker oder die Desktop-App), siehe [`sources/`](sources/).
 
 Website, Standard und Quellen liegen bewusst in einem Repo: Ändert sich der Standard, werden Website und Quellen im selben Commit angepasst.
 
@@ -58,4 +58,4 @@ Siehe [`sources/README.de.md`](sources/README.de.md).
 
 ## Lizenz
 
-[MIT](LICENSE) – gilt für Website, Standard und Quellen in diesem Repo. Die Quelle „YouTube Music“ installiert beim Bauen zusätzlich yt-dlp (Unlicense) und bgutil-ytdlp-pot-provider (GPL-3.0) und nutzt das Docker-Image von bgutil; deren Lizenzen gelten für diese Teile.
+[MIT](LICENSE) – gilt für Website, Standard und Quellen in diesem Repo.

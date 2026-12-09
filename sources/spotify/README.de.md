@@ -21,7 +21,7 @@ Die Quelle startet ein unsichtbares Microsoft Edge mit eigenem Profil (ohne Erwe
 ## Einstellungen
 
 - `DATA_DIR`: Ordner für Anmeldung und Edge-Profil, Standard `./spotify-data`. Die Desktop-App setzt ihn selbst. Zum Abmelden den Ordner löschen.
-- Die gemeinsamen: `SOURCE_NAME`, `SOURCE_SHORT`, `SOURCE_PASSWORD`, `PUBLIC_URL`, `SIGNING_SECRET`, `SOURCE_CONTACT`, `PORT` (siehe [`youtube-music/`](../youtube-music/README.de.md#einstellungen)).
+- Die gemeinsamen: `SOURCE_NAME`, `SOURCE_SHORT`, `SOURCE_PASSWORD`, `PUBLIC_URL`, `SIGNING_SECRET`, `SOURCE_CONTACT`, `PORT` (siehe [`youtube-direct/`](../youtube-direct/README.de.md#einstellungen)).
 
 ## Rechtliches
 

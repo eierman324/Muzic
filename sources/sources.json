@@ -81,9 +81,9 @@
   },
   {
     "id": "youtube-direct",
-    "name": "YouTube Music (direct)",
-    "short": "YTD",
-    "description": "Music from YouTube Music, played through this source. Needs no yt-dlp: asks YouTube's player API directly (approach from Riff).",
+    "name": "YouTube Music",
+    "short": "YTM",
+    "description": "Music from YouTube Music, played through this source. Asks YouTube's player API directly, nothing to install (approach from Riff).",
     "features": [
       "search",
       "home",
@@ -98,31 +98,5 @@
     "folder": false,
     "vars": [],
     "port": 8081
-  },
-  {
-    "id": "youtube-music",
-    "name": "YouTube Music",
-    "short": "YTM",
-    "description": "Music from YouTube Music, played through this source (yt-dlp + bgutil).",
-    "features": [
-      "search",
-      "home",
-      "album",
-      "artist",
-      "playlist",
-      "radio",
-      "suggest",
-      "lookup"
-    ],
-    "cloudflare": false,
-    "folder": false,
-    "vars": [
-      "YTDLP",
-      "BGUTIL_URL",
-      "AUDIO_FORMAT",
-      "PATH",
-      "DATA_DIR"
-    ],
-    "port": 8080
   }
 ]
