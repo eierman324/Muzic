@@ -534,6 +534,10 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
         Err(Error::new(501, "this source runs on Windows only"))
     }
 
+    /// Audio held back before the first bytes go out: 3 s.
+    #[cfg(windows)]
+    const PREBUFFER: usize = (RATE * 4 * 3) as usize;
+
     #[cfg(windows)]
     async fn play(resp: Resp, id: &str, start: u64, wanted: Option<(u64, Option<u64>)>) -> Result<Resp> {
         // Frame the playback starts at; bytes before `start` in that frame are dropped
@@ -568,6 +572,9 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
             if !first.is_empty() && !send(std::mem::take(&mut first), &mut left) {
                 return session.stop();
             }
+            // The first seconds go out at once, so the player keeps them as a lead against hiccups
+            let mut held = Vec::new();
+            let mut primed = false;
             session.capture(|mut pcm: Vec<u8>| {
                 if let Some(r) = rec.as_mut() {
                     r.push(&pcm);
@@ -578,8 +585,19 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 let s = skip.min(pcm.len());
                 pcm.drain(..s);
                 skip -= s;
+                if !primed {
+                    held.extend_from_slice(&pcm);
+                    if held.len() < PREBUFFER {
+                        return true;
+                    }
+                    primed = true;
+                    pcm = std::mem::take(&mut held);
+                }
                 send(pcm, &mut left) && left > 0
             });
+            if !held.is_empty() {
+                send(held, &mut left);
+            }
             if let Some(r) = rec {
                 r.finish();
             }

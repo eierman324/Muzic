@@ -160,7 +160,7 @@ fn merge_cards(items: Vec<Card>) -> Vec<Card> {
 type Hit = (Alt, Option<String>);
 
 /// How long an exclusive stream needs to start, for "fastest source".
-const EXCLUSIVE_START: Duration = Duration::from_secs(3);
+const EXCLUSIVE_START: Duration = Duration::from_secs(6);
 
 fn lookup_key(src: &str, t: &Song) -> String {
     format!(

@@ -531,7 +531,7 @@ export async function prepare(items) {
 
 /** true = available in an active source, false = certainly not, null = unknown */
 /** How long an exclusive stream needs to start, for "fastest source". */
-const EXCLUSIVE_START = 3000;
+const EXCLUSIVE_START = 6000;
 
 export function availability(t) {
   const act = active();
