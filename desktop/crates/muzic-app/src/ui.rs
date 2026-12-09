@@ -1787,11 +1787,11 @@ impl MuzicApp {
             .w(px(side_w))
             .flex_shrink_0()
             .h_full()
-            .opacity(eased)
             .gap_3()
-            .child(h_flex().gap_2().child(tab("np-tab-q", "Up next", !self.np_lyrics, false, cx)).child(tab("np-tab-l", "Lyrics", self.np_lyrics, true, cx)))
+            // Tabs sit on the right, so they stay usable while the lyrics load and the column is still closed
+            .child(h_flex().justify_end().gap_2().child(tab("np-tab-q", "Up next", !self.np_lyrics, false, cx)).child(tab("np-tab-l", "Lyrics", self.np_lyrics, true, cx)))
             .child(if self.np_lyrics {
-                self.render_lyrics(window, cx)
+                v_flex().flex_1().min_h_0().opacity(eased).child(self.render_lyrics(window, cx)).into_any_element()
             } else {
                 div()
                     .id("np-next-list")
@@ -1820,16 +1820,16 @@ impl MuzicApp {
                     .items_center()
                     .child(div().flex_1())
                     .child(left)
+                    .child(div().flex_1())
+                    // Opens from the right edge; its content stays anchored there (negative margin) while it grows
                     .child(
                         h_flex()
                             .w(px((GAP + side_w) * eased))
                             .flex_shrink_0()
                             .h_full()
-                            .overflow_hidden()
-                            .child(div().w(px(GAP)).flex_shrink_0())
+                            .child(div().w(px(GAP)).ml(px((GAP + side_w) * (eased - 1.))).flex_shrink_0())
                             .child(right),
-                    )
-                    .child(div().flex_1()),
+                    ),
             )
             .into_any_element()
     }
@@ -1838,7 +1838,6 @@ impl MuzicApp {
 impl MuzicApp {
     /// Lyrics beside “Now playing” (#31): the current line (and word) lights up, a click seeks there.
     fn render_lyrics(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let dim = gpui_kit::white().opacity(0.38);
         let msg = |text: String| div().flex_1().pt_10().text_lg().text_color(gpui_kit::white().opacity(0.6)).child(text).into_any_element();
         let l = match &self.lyrics {
             Load::Ready(Some(l)) => l,
@@ -1873,9 +1872,22 @@ impl MuzicApp {
         let ms = self.pos_ms();
         let active = l.lines.iter().rposition(|x| x.t <= ms + 150.0);
         self.glide_lyrics(active, window);
+        // Opacities fade smoothly, worked out from the position alone: upcoming 38 %, current 100 %, past 55 %
+        let fade = |x: f64, len: f64| {
+            let f = (x / len.max(1.0)).clamp(0.0, 1.0) as f32;
+            f * f * (3. - 2. * f)
+        };
+        let m = ms + 150.0;
         for (i, line) in l.lines.iter().enumerate() {
             let on = Some(i) == active;
-            let past = active.is_some_and(|a| i < a);
+            let next = l.lines.get(i + 1).map_or(f64::INFINITY, |n| n.t);
+            let op = if m < line.t {
+                0.38
+            } else if m < next {
+                0.38 + 0.62 * fade(m - line.t, 350.0)
+            } else {
+                1. - 0.45 * fade(m - next, 350.0)
+            };
             let t = line.t;
             let mut p = h_flex()
                 .id(("lyr", i))
@@ -1885,14 +1897,15 @@ impl MuzicApp {
                 .text_size(px(38.))
                 .line_height(px(48.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(if on { gpui_kit::white() } else if past { gpui_kit::white().opacity(0.55) } else { dim })
+                .text_color(gpui_kit::white().opacity(op))
                 .hover(|s| s.text_color(gpui_kit::white().opacity(0.75)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, _| this.seek_ms(t)));
             if !line.words.is_empty() {
-                // Word sync: each word lights up as a whole once it is sung
-                for w in &line.words {
-                    let sung = on && ms >= w.t;
-                    p = p.child(div().whitespace_nowrap().when(on, |el| el.text_color(if sung { gpui_kit::white() } else { dim })).child(w.text.clone()));
+                // Word sync: each word lights up as a whole, fading in for as long as it is sung
+                for (k, w) in line.words.iter().enumerate() {
+                    let until = line.words.get(k + 1).map(|x| x.t).or(w.end).unwrap_or(w.t + 300.0);
+                    let wop = 0.38 + 0.62 * fade(ms - w.t, until - w.t);
+                    p = p.child(div().whitespace_nowrap().when(on, |el| el.text_color(gpui_kit::white().opacity(wop))).child(w.text.clone()));
                 }
             } else {
                 // One child per word, so long lines wrap instead of being cut off

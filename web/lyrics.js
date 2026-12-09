@@ -84,7 +84,7 @@ function render() {
   box.innerHTML =
     `<div class="lyr ${data.sync}"${dir}>` +
     data.lines
-      .map((l) => `<p data-t="${l.t}">${l.words?.length ? l.words.map((w) => `<span data-w="${w.t}">${esc(w.text)}</span>`).join("") : esc(l.text) || "♪"}</p>`)
+      .map((l) => `<p data-t="${l.t}">${l.words?.length ? l.words.map((w, k) => `<span data-w="${w.t}" style="--d:${Math.max(0, (l.words[k + 1]?.t ?? w.end ?? w.t + 300) - w.t)}ms">${esc(w.text)}</span>`).join("") : esc(l.text) || "♪"}</p>`)
       .join("") +
     `</div>${foot}`;
   active = -1;

@@ -673,18 +673,22 @@ body.legalpage{padding-bottom:0}
   /* Lyrics get a wide column; while they load the player sits centred, then slides aside */
   .fsp-body:has(#fsLyrics:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);transition:grid-template-columns .6s cubic-bezier(.3,.7,.2,1),column-gap .6s}
   .fsp-body:has(#fsLyrics.wait:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,0fr);column-gap:0}
-  .fsp-body:has(#fsLyrics:not([hidden])) .fsp-queue{overflow:hidden;transition:opacity .6s}
-  .fsp-body:has(#fsLyrics.wait:not([hidden])) .fsp-queue{opacity:0}
+  /* tabs on the right: they stay usable (overflowing leftwards) while the column is still closed */
+  .fsp-tabs{justify-content:flex-end}
+  #fsLyrics{transition:opacity .6s}
+  #fsLyrics.wait{opacity:0;visibility:hidden}
   /* final column width, so the text does not reflow while the column opens */
   #fsLyrics{min-width:calc((100vw - 2 * var(--gutter) - 54px) / 2.6 * 1.6)}
 }
-.lyr p{margin:0;padding:10px 0;font-size:clamp(28px,2.6vw,40px);font-weight:700;line-height:1.25;color:rgba(255,255,255,.38);cursor:pointer;transition:color .25s,transform .25s;transform-origin:left center}
+.lyr p{margin:0;padding:10px 0;font-size:clamp(28px,2.6vw,40px);font-weight:700;line-height:1.25;color:rgba(255,255,255,.38);cursor:pointer;transition:color .35s,transform .35s;transform-origin:left center}
 .lyr[dir=rtl] p{transform-origin:right center}
 .lyr p:hover{color:rgba(255,255,255,.7)}
 .lyr p.past{color:rgba(255,255,255,.55)}
 .lyr p.on{color:#fff;transform:scale(1.03)}
 .lyr.word p.on{color:rgba(255,255,255,.38)}
-.lyr.word p.on span.sung{color:#fff}
+.lyr.word span{transition:color .35s}
+/* a word fades in for as long as it is sung (--d) */
+.lyr.word p.on span.sung{color:#fff;transition:color var(--d) linear}
 .lyr.plain{white-space:normal;font-size:20px;font-weight:600;line-height:1.6;color:rgba(255,255,255,.85)}
 .lyr-empty{padding:40px 12px;color:rgba(255,255,255,.6);font-size:17px;text-align:center}
 .lyr-foot{margin-top:24px;font-size:13px;color:rgba(255,255,255,.5)}
