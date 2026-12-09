@@ -555,9 +555,40 @@ p,li{{color:#c8d2df}}code{{background:#121a26;padding:2px 6px;border-radius:5px}
                 .map_err(|e| Error::new(500, format!("starting Edge: {e}")))?;
             let job = kill_on_close(&child).map_err(|e| Error::new(500, format!("Edge job: {e}")))?;
             let pid = child.id();
+            // Take the window off the taskbar as soon as Edge creates it
+            std::thread::spawn(move || {
+                for _ in 0..150 {
+                    hide_windows(pid);
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            });
             state().send_replace(State::default());
             *b = Some(Browser { child, _job: job });
             Ok(pid)
+        }
+
+        /// Takes every visible top-level window of process `pid` off the taskbar and Alt+Tab.
+        fn hide_windows(pid: u32) {
+            use windows::Win32::Foundation::{HWND, LPARAM};
+            use windows::Win32::UI::WindowsAndMessaging::*;
+            use windows::core::BOOL;
+            unsafe extern "system" fn each(hwnd: HWND, pid: LPARAM) -> BOOL {
+                let mut owner = 0u32;
+                unsafe {
+                    GetWindowThreadProcessId(hwnd, Some(&mut owner));
+                    let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                    if owner == pid.0 as u32 && IsWindowVisible(hwnd).as_bool() && ex & WS_EX_TOOLWINDOW.0 as isize == 0 {
+                        // A hidden window makes Edge go silent; a tool window stays "visible" but has no taskbar button
+                        let _ = ShowWindow(hwnd, SW_HIDE);
+                        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize));
+                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    }
+                }
+                true.into()
+            }
+            unsafe {
+                let _ = EnumWindows(Some(each), LPARAM(pid as isize));
+            }
         }
 
         /// Closes Edge, e.g. after a new login; the next song starts it again.
