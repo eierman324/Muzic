@@ -50,7 +50,7 @@
       </nav>
       <div class="legal-content">
     <h1>Urheberrecht</h1>
-    <p class="updated">Zuletzt aktualisiert: 10. Dezember 2026, 19:20 Uhr</p>
+    <p class="updated">Zuletzt aktualisiert: 10. Dezember 2026, 21:40 Uhr</p>
     <p class="lead">Hinweise zu Inhalten, Quellen und zur Meldung von Rechtsverletzungen (auch „DMCA“ / Notice and Takedown)</p>
 
     <div class="box">
@@ -68,18 +68,18 @@
     <p>Web-Player und Desktop-App können einen Song als Datei speichern, so wie die Quelle ihn liefert. Das ist nur für den privaten Gebrauch gedacht. Ob eine Kopie erlaubt ist, hängt von der Quelle und ihren Bedingungen ab (z. B. § 53 UrhG für Privatkopien aus rechtmäßigen Quellen); dafür ist jeder Nutzer selbst verantwortlich.</p>
 
     <h2 id="s2">2. Quellen und ihre Betreiber</h2>
-    <p>Eine Quelle ist ein eigenständiger Webdienst. Die meisten Quellen betreiben andere; drei betreibt MuzicStream selbst (Abschnitt 3). Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; die Website leitet dabei nichts weiter.</p>
+    <p>Eine Quelle ist ein eigenständiger Webdienst. Die meisten Quellen betreiben andere; drei betreibt MuzicStream selbst (Abschnitt 3). Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; die Website leitet dabei nichts weiter. Ausnahme sind die festen Adressen <code>source.muzic.stream/user/…</code> selbst gehosteter Quellen: Hier leitet unser Server an den Computer des Betreibers der Quelle weiter; die Inhalte selbst laufen nicht über unseren Server.</p>
     <ul>
       <li><strong>Jeder Quellen-Betreiber ist dafür verantwortlich</strong>, dass er die Rechte an den Inhalten hat, die seine Quelle anbietet. Für die drei vorgeschlagenen Quellen ist das der Betreiber von MuzicStream.</li>
-      <li>Der <a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Standard für Quellen</a> sieht vor, dass jede Quelle einen Kontakt zu ihrem Betreiber angibt. In MuzicStream steht er unter „Quellen“ bei der jeweiligen Quelle.</li>
-      <li>Inhalte fremder Quellen kann MuzicStream weder entfernen noch sperren, weil sie nicht über MuzicStream laufen.</li>
+      <li>Der <a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Standard für Quellen</a> sieht vor, dass eine Quelle freiwillig einen Kontakt zu ihrem Betreiber angeben kann. Gibt sie einen an, steht er in MuzicStream unter „Quellen“ bei der jeweiligen Quelle.</li>
+      <li>Inhalte fremder Quellen kann MuzicStream nicht entfernen, weil sie nicht über MuzicStream laufen. Eine feste Adresse unter <code>source.muzic.stream/user/…</code> können wir abschalten.</li>
     </ul>
 
     <h2 id="s2b">3. Vorgeschlagene Quellen</h2>
     <p>Der Betreiber von MuzicStream betreibt drei öffentliche Quellen, die MuzicStream vorschlägt. Ihr <a href="https://github.com/eierman324/MuzicStream/tree/main/sources" target="_blank" rel="noopener">Quellcode</a> liegt im Repository. Keine von ihnen speichert Musik: Sie suchen in einem öffentlichen Katalog und geben die Adresse der Audiodatei beim Katalog zurück. Die Musik lädt dein Browser direkt von dort.</p>
     <ul>
       <li><strong>Wikimedia Commons</strong> (<code>source.muzic.stream/wikimedia</code>) und <strong>Musopen</strong> (<code>source.muzic.stream/musopen</code>): nur Aufnahmen, die auf Wikimedia Commons als <strong>gemeinfrei</strong> (Public Domain) oder unter <strong>CC0</strong> gekennzeichnet sind. Alles mit anderen Lizenzen (z. B. CC BY, CC BY-SA) filtert die Quelle heraus. Jeder Titel verlinkt auf seine Seite bei Wikimedia Commons mit Urheber- und Lizenzangaben. Den Lizenzstatus übernimmt die Quelle aus den Angaben auf Wikimedia Commons; ist dort etwas falsch eingetragen, bitte melden (Abschnitt 7).</li>
-      <li><strong>Audius</strong> (<code>source.muzic.stream/audius</code>): <strong>nicht gemeinfrei</strong>. Die Rechte bleiben bei den Künstlern, die ihre Musik selbst auf Audius hochladen. Abgespielt wird über die öffentliche <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius-API</a>, die Audius ausdrücklich für fremde Apps anbietet, und nur, was dort frei abspielbar ist; gesperrte und kostenpflichtige Titel filtert die Quelle heraus. Es gelten die <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Nutzungsbedingungen von Audius</a>.</li>
+      <li><strong>Audius</strong> (<code>source.muzic.stream/audius</code>): <strong>nicht gemeinfrei</strong>. Die Rechte bleiben bei den Künstlern, die ihre Musik selbst auf Audius hochladen. Abgespielt wird über die öffentliche <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius-API</a>, die Audius ausdrücklich für fremde Apps anbietet, und nur, was dort frei abspielbar ist; gesperrte und kostenpflichtige Titel filtert die Quelle heraus. Es gelten die <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Nutzungsbedingungen von Audius</a> und die <a href="https://audius.co/documents/ApiTerms.pdf" target="_blank" rel="noopener">API-Bedingungen von Audius</a>.</li>
     </ul>
 
     <h2 id="s3">4. Private Quellen mit Passwort</h2>
@@ -106,6 +106,8 @@
     <p>Schreib uns außerdem an <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> mit den unten genannten Angaben und dem Link zum Titel. Ist die Meldung berechtigt und der Titel noch abrufbar, nehmen wir die <strong>ganze betroffene Quelle</strong> vom Netz, bis der Katalog den Titel entfernt hat.</p>
     <h3>Songtexte</h3>
     <p>MuzicStream zeigt keine eigenen Songtexte an. Songtexte kommen nur aus Quellen, die Nutzer selbst hinzufügen; melde sie bitte an den Betreiber der jeweiligen Quelle (Kontakt in MuzicStream unter „Quellen“).</p>
+    <h3>Feste Adressen selbst gehosteter Quellen</h3>
+    <p>Bietet eine Quelle unter <code>source.muzic.stream/user/…</code> rechtsverletzende Inhalte an, schreib uns an <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> mit der Adresse und den unten genannten Angaben. Ist die Meldung berechtigt, schalten wir die Adresse ab, notfalls durch Löschen des zugehörigen Kontos.</p>
     <h3>Inhalte aus anderen Quellen</h3>
     <p>Wende dich bitte direkt an den Betreiber der Quelle (Kontakt siehe Abschnitt 2). Nur er kann die Inhalte entfernen.</p>
     <h3>Inhalte auf dieser Website oder im Repository</h3>
@@ -135,7 +137,7 @@
       </nav>
       <div class="legal-content">
     <h1>Copyright</h1>
-    <p class="updated">Last updated: December 10, 2026, 19:20 (CET)</p>
+    <p class="updated">Last updated: December 10, 2026, 21:40 (CET)</p>
     <p class="lead">Notes on content, sources and how to report infringements (including “DMCA” / notice and takedown)</p>
     <p><em>This is a translation for convenience. Only the German version is legally binding.</em></p>
 
@@ -154,18 +156,18 @@
     <p>The web player and the desktop app can save a song as a file, as the source delivers it. This is meant for private use only. Whether a copy is allowed depends on the source and its terms (e.g. § 53 UrhG for private copies from lawful sources); each user is responsible for that.</p>
 
     <h2 id="en-s2">2. Sources and their operators</h2>
-    <p>A source is an independent web service. Most sources are run by others; three are run by MuzicStream itself (section 3). Whoever adds a source connects their browser directly to its server; the website does not relay anything.</p>
+    <p>A source is an independent web service. Most sources are run by others; three are run by MuzicStream itself (section 3). Whoever adds a source connects their browser directly to its server; the website does not relay anything. The exception are the fixed addresses <code>source.muzic.stream/user/…</code> of self-hosted sources: here our server redirects to the computer of the source's operator; the content itself does not pass through our server.</p>
     <ul>
       <li><strong>Every source operator is responsible</strong> for holding the rights to the content their source offers. For the three suggested sources, that is the operator of MuzicStream.</li>
-      <li>The <a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">standard for sources</a> requires every source to state a contact for its operator. In MuzicStream, it is shown under “Sources” for each source.</li>
-      <li>MuzicStream can neither remove nor block content of third-party sources, because it does not pass through MuzicStream.</li>
+      <li>The <a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">standard for sources</a> lets a source state a contact for its operator voluntarily. If it states one, MuzicStream shows it under “Sources” for that source.</li>
+      <li>MuzicStream cannot remove content of third-party sources, because it does not pass through MuzicStream. We can switch off a fixed address under <code>source.muzic.stream/user/…</code>.</li>
     </ul>
 
     <h2 id="en-s2b">3. Suggested sources</h2>
     <p>The operator of MuzicStream runs three public sources that MuzicStream suggests. Their <a href="https://github.com/eierman324/MuzicStream/tree/main/sources" target="_blank" rel="noopener">source code</a> is in the repository. None of them stores music: they search a public catalog and return the address of the audio file at the catalog. Your browser loads the music directly from there.</p>
     <ul>
       <li><strong>Wikimedia Commons</strong> (<code>source.muzic.stream/wikimedia</code>) and <strong>Musopen</strong> (<code>source.muzic.stream/musopen</code>): only recordings marked on Wikimedia Commons as <strong>public domain</strong> or <strong>CC0</strong>. The source filters out everything with other licenses (e.g. CC BY, CC BY-SA). Every track links to its page on Wikimedia Commons with author and license information. The source takes the license status from the information on Wikimedia Commons; if something is wrong there, please report it (section 7).</li>
-      <li><strong>Audius</strong> (<code>source.muzic.stream/audius</code>): <strong>not public domain</strong>. The rights remain with the artists who upload their music to Audius themselves. Playback uses the public <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius API</a>, which Audius explicitly offers for third-party apps, and only what is freely playable there; the source filters out blocked and paid tracks. The <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Audius terms of use</a> apply.</li>
+      <li><strong>Audius</strong> (<code>source.muzic.stream/audius</code>): <strong>not public domain</strong>. The rights remain with the artists who upload their music to Audius themselves. Playback uses the public <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius API</a>, which Audius explicitly offers for third-party apps, and only what is freely playable there; the source filters out blocked and paid tracks. The <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Audius terms of use</a> and the <a href="https://audius.co/documents/ApiTerms.pdf" target="_blank" rel="noopener">Audius API terms</a> apply.</li>
     </ul>
 
     <h2 id="en-s3">4. Private sources with a password</h2>
@@ -192,6 +194,8 @@
     <p>Also write to us at <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> with the details listed below and the link to the track. If the report is justified and the track is still available, we take the <strong>entire affected source</strong> offline until the catalog has removed the track.</p>
     <h3>Lyrics</h3>
     <p>MuzicStream shows no lyrics of its own. Lyrics come only from sources that users add themselves; please report them to that source's operator (contact in MuzicStream under “Sources”).</p>
+    <h3>Fixed addresses of self-hosted sources</h3>
+    <p>If a source under <code>source.muzic.stream/user/…</code> offers infringing content, write to us at <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> with the address and the details listed below. If the report is justified, we switch the address off, if necessary by deleting the account it belongs to.</p>
     <h3>Content from other sources</h3>
     <p>Please contact the operator of the source directly (for the contact, see section 2). Only they can remove the content.</p>
     <h3>Content on this website or in the repository</h3>
