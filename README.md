@@ -4,7 +4,7 @@
 
 An ad-free music player in the browser that **brings no music of its own**. The songs come from **sources** that everyone adds themselves – their own or other people's. Each source is hosted by its operator, who is responsible for its content.
 
-To get started, MuzicStream suggests three public sources of its own ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons and Musopen (public domain/CC0) and Audius (rights stay with the artists). They are only added with a click and are ordinary sources after that. The list lives in [`web/suggested-sources.json`](web/suggested-sources.json).
+To get started, MuzicStream suggests four public sources of its own ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/), [`lrclib`](sources/lrclib/)): Wikimedia Commons and Musopen (public domain/CC0), Audius (rights stay with the artists) and lyrics from LRCLIB. They are only added with a click and are ordinary sources after that. The list lives in [`web/suggested-sources.json`](web/suggested-sources.json).
 
 - **Several sources at once:** search results are merged, duplicate songs are shown only once.
 - **Ranking by drag & drop:** you decide which source is preferred.
@@ -21,7 +21,7 @@ To get started, MuzicStream suggests three public sources of its own ([`commons`
 | [`docs/SOURCE-API.md`](docs/SOURCE-API.md) | **The standard:** what a source has to look like |
 | [`sources/`](sources/) | Ready-made sources for self-hosting and a guide to creating your own. Each source is a single Rust file, all built the same way. |
 | [`desktop/`](desktop/) | The desktop app (Rust); it can also start the sources from `sources/` with one click |
-| [`backend/`](backend/) | The backend (TypeScript): song search and metadata from Spotify, later accounts and sync. API: [`docs/BACKEND-API.md`](docs/BACKEND-API.md). Not used by the players yet. |
+| [`backend/`](backend/) | The backend (TypeScript): accounts and sync of the library. API: [`docs/BACKEND-API.md`](docs/BACKEND-API.md). |
 
 ## Your own source with one click
 
@@ -32,8 +32,11 @@ These sources run as Cloudflare Workers on the free plan, without a server of yo
 | [Wikimedia Commons](sources/commons/) (public domain/CC0) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/commons) |
 | [Musopen](sources/musopen/) (classical music, public domain) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
 | [Audius](sources/audius/) (independent artists) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
+| [LRCLIB](sources/lrclib/) (lyrics, no music) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/lrclib) |
 
-[YouTube Music](sources/youtube-direct/) and [your own audio files](sources/library/) need a machine of your own (Docker or the desktop app), see [`sources/`](sources/).
+[Your own audio files](sources/library/) need a machine of your own (Docker or the desktop app), see [`sources/`](sources/).
+
+The Spotify metadata, the lyrics providers and the YouTube sources were removed. MuzicStream only contains sources with free or your own music; anyone can connect further sources through the open source standard.
 
 Website, standard and sources live in one repo on purpose: when the standard changes, website and sources are updated in the same commit.
 

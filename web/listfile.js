@@ -1,7 +1,5 @@
-// Song lists from M3U and CSV files (#13), as items for the backend's `/v1/match`.
+// Song lists from M3U and CSV files (#13), as items for matching in the sources (`lookup`).
 // Same rules as desktop/crates/muzic-core/src/listfile.rs.
-
-const trackLink = (id) => `https://open.spotify.com/track/${id}`;
 
 /** Items `{title, artist, album?, dur?, isrc?, link?}` of an M3U or CSV file (recognized by content). */
 export function parseList(text) {
@@ -78,15 +76,13 @@ function parseCsv(text) {
   const ms = col(["duration (ms)", "track duration (ms)", "duration_ms"]);
   const secs = col(["duration", "length", "dauer", "länge"]);
   const isrc = col(["isrc"]);
-  const link = col(["spotify - id", "track uri", "uri", "link", "url", "spotify track uri"]);
+  const link = col(["link", "url", "track uri", "uri"]);
   return lines.slice(1).flatMap((l) => {
     const f = fields(l, sep);
     const get = (i) => (i === undefined ? undefined : f[i] || undefined);
     const t = get(title);
     if (!t) return [];
-    let lk = get(link);
-    if (lk?.startsWith("spotify:track:")) lk = trackLink(lk.slice(14));
-    else if (lk && /^[A-Za-z0-9]{22}$/.test(lk)) lk = trackLink(lk);
+    const lk = get(link);
     const dur = get(ms) ? Number(get(ms)) / 1000 : get(secs) ? parseDur(get(secs)) : undefined;
     const it = { title: t, artist: get(artist) || "" };
     if (get(album)) it.album = get(album);

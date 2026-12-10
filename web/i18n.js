@@ -308,6 +308,8 @@ const DE = {
   "Studio recordings of classical music by the non-profit organization Musopen":
     "Studio-Aufnahmen klassischer Musik der gemeinnützigen Organisation Musopen",
   "Current music by independent artists via the open Audius API": "Aktuelle Musik unabhängiger Künstler über die offene Audius-API",
+  "Synced lyrics from the open LRCLIB database, for every source": "Synchronisierte Songtexte aus der offenen LRCLIB-Datenbank, für alle Quellen",
+  "lyrics only, no music": "nur Songtexte, keine Musik",
   "public domain / CC0": "gemeinfrei / CC0",
   "not public domain, rights remain with the artists": "nicht gemeinfrei, Rechte bei den Künstlern",
 
