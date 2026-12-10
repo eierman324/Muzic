@@ -20,7 +20,7 @@ export const PRESETS = {
   "Hip-hop": [5, 4.5, 1.5, 3, -1, -1, 1.5, -0.5, 1.5, 3],
   Loudness: [5, 3.5, 0, 0, -2, 0, -1, -3, 4, 1],
 };
-// The current stream comes in real time, one at a time (e.g. Spotify): no crossfade, no other tempo
+// The current stream comes in real time, one at a time (e.g. a source that streams in real time): no crossfade, no other tempo
 let exclusive = false;
 const DEFAULT = { eq: PRESETS.Flat, preset: "Flat", custom: [], normalize: false, crossfade: 0, speed: 1, pitch: 0, reverb: 0, echo: 0, distortion: 0, mono: false, boost: false };
 

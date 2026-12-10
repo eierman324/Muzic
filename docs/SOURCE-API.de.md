@@ -48,7 +48,8 @@ Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
 | `short` | nein | Kurzname (max. 6 Zeichen) für das Kennzeichen in Songlisten. Fehlt er, bildet der Player ihn aus dem Namen. |
 | `description` | nein | Kurztext |
 | `auth` | ja | `"none"` oder `"password"` (siehe Abschnitt 6) |
-| `features` | ja | Welche optionalen Endpunkte die Quelle anbietet. `search` ist Pflicht. |
+| `features` | ja | Welche optionalen Endpunkte die Quelle anbietet. `search` ist Pflicht für Quellen, die abspielen. |
+| `play` | nein | `false`: Die Quelle liefert nur Daten (einen Katalog, Songtexte, eine Startseite) und spielt selbst nichts ab, siehe Abschnitt 4. Standard `true`. |
 | `formats` | nein | Typische Audioformate (Info für den Nutzer) |
 | `contact` | SOLL | Impressum / Kontakt des Betreibers |
 
@@ -105,6 +106,8 @@ Für Start- und Künstlerseiten.
 
 ## 4. Pflicht-Endpunkte
 
+Für Quellen, die abspielen. Eine Quelle mit `"play": false` bietet weder `/track` noch `/stream` an, und `/search` nur mit dem Feature `search`. Ihre Songs spielt der Player über die abspielenden Quellen ab, die er per `lookup` findet (Abschnitt 5).
+
 ### `GET /search?q={text}`
 ```json
 { "tracks": [Track], "albums": [Album], "artists": [Artist], "playlists": [Playlist] }
@@ -130,9 +133,9 @@ Die Audio-URL MUSS:
 - **Range-Anfragen** unterstützen (`Accept-Ranges: bytes`, Antwort `206`), sonst kann man nicht spulen,
 - CORS-Header senden (der Player misst damit im Modus „Schnellste Quelle“, wer zuerst Daten liefert).
 
-Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. `sources/spotify`, die in Echtzeit abspielt). Der Player schaltet dann für diesen Song Überblenden und Tempo aus, öffnet also nie einen zweiten Stream und spielt in Echtzeit.
+Optional: `"exclusive": true` sagt, dass von der Quelle immer nur ein Stream gleichzeitig laufen kann (z. B. eine Quelle, die eine Desktop-App in Echtzeit aufnimmt). Der Player schaltet dann für diesen Song Überblenden und Tempo aus, öffnet also nie einen zweiten Stream und spielt in Echtzeit.
 
-Optional: `"events": "https://…"` ist eine URL mit [Server-Sent Events](https://developer.mozilla.org/de/docs/Web/API/Server-sent_events) (signiert wie die Audio-URL, mit CORS), solange der Song läuft. Die Daten jedes Ereignisses sind JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` oder `{"type": "seek", "position": 42.5}` (Sekunden). `{"type": "taken"}` heißt, ein anderer Player hat in dieser Quelle einen Song gestartet und dieser Stream ist zu Ende: Der Player pausiert ohne Fehler und fragt neu an, wenn man Play drückt. Der Player macht dasselbe, so lässt sich ein Song woanders steuern, z. B. bei `sources/spotify` in einer anderen Spotify-App. Startet ein anderer Song, schließt der Player die Verbindung. Eine Quelle darf jede Antwort beenden (Cloudflare Quick Tunnels geben keinen offenen Stream weiter); der Player verbindet sich dann wie Browser mit `Last-Event-ID` neu, damit die Quelle Verpasstes nachliefern kann.
+Optional: `"events": "https://…"` ist eine URL mit [Server-Sent Events](https://developer.mozilla.org/de/docs/Web/API/Server-sent_events) (signiert wie die Audio-URL, mit CORS), solange der Song läuft. Die Daten jedes Ereignisses sind JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` oder `{"type": "seek", "position": 42.5}` (Sekunden). `{"type": "taken"}` heißt, ein anderer Player hat in dieser Quelle einen Song gestartet und dieser Stream ist zu Ende: Der Player pausiert ohne Fehler und fragt neu an, wenn man Play drückt. Der Player macht dasselbe, so lässt sich ein Song woanders steuern, z. B. in der App, die eine Quelle aufnimmt. Startet ein anderer Song, schließt der Player die Verbindung. Eine Quelle darf jede Antwort beenden (Cloudflare Quick Tunnels geben keinen offenen Stream weiter); der Player verbindet sich dann wie Browser mit `Last-Event-ID` neu, damit die Quelle Verpasstes nachliefern kann.
 
 ---
 
@@ -149,6 +152,8 @@ Nur anbieten, wenn das entsprechende Feature im Manifest steht.
 | `playlist` | `GET /playlist/{id}` | `{ "playlist": Playlist, "tracks": [Track] }` |
 | `radio` | `GET /radio/{trackId}` | `{ "tracks": [Track] }` – ähnliche Songs für „Als Nächstes“ |
 | `lookup` | `POST /lookup` | siehe unten |
+| `lyrics` | `GET /lyrics?…` | siehe unten |
+| `import` | `GET /import?link={link}` | siehe unten |
 
 ### `POST /lookup`
 Prüft für mehrere Songs auf einmal, ob die Quelle sie hat. Der Player nutzt das für Favoriten und Verlauf (Songs, die keine aktive Quelle hat, werden ausgegraut). Ohne `lookup` fällt der Player auf `/search` zurück, was langsamer ist.
@@ -156,13 +161,35 @@ Prüft für mehrere Songs auf einmal, ob die Quelle sie hat. Der Player nutzt da
 ```json
 { "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
-`link` ist der normalisierte Link des Songs (z. B. seine Spotify-Seite). Eine Quelle, die nur abspielt, wie `sources/spotify`, kann allein daraus antworten und die übrigen Felder zurückgeben.
+`link` ist der normalisierte Link des Songs (docs/SONG-FORMAT.de.md). Eine Quelle, deren Katalog der hinter diesem Link ist, kann allein daraus antworten und die übrigen Felder zurückgeben.
 
 Höchstens 25 Einträge pro Anfrage. Antwort in gleicher Reihenfolge, `null` für „nicht vorhanden“:
 ```json
 { "results": [ Track, null ] }
 ```
 Die Quelle MUSS dabei die Abgleich-Regeln aus Abschnitt 7 anwenden.
+
+### `GET /lyrics?title=…&artist=…&album=…&dur=…&isrc=…&link=…&n=…`
+Songtext eines Songs. `title` und `artist` (der erste Künstler) kommen immer, der Rest, wenn bekannt: `dur` in Sekunden, `link` der normalisierte Link des Songs.
+
+```json
+{ "provider": "lrclib", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
+  "lines": [{ "t": 27395, "end": 28960, "text": "I been tryna call", "words": [{ "t": 27395, "end": 27549, "text": "I " }, { "t": 27549, "end": 27740, "text": "been " }] }] }
+{ "provider": "lrclib", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
+```
+
+- Zeiten in Millisekunden. `sync`: `word` (Zeilen mit `words`; die Wörter ergeben zusammen den Zeilentext), `line` (Zeilen ohne `words`) oder `none` (nur `plain`, keine `lines`).
+- `provider`: woher der Text kommt, wird im Player angezeigt. `candidates`: wie viele verschiedene Texte die Quelle für den Song hat; `n` (Standard 0) wählt einen davon, so kann der Player „Falscher Text, nächsten zeigen“ anbieten. `rtl`: Der Text läuft von rechts nach links.
+- 404, wenn die Quelle keinen Text für den Song hat, auch bei Instrumentals.
+
+### `GET /import?link={link}`
+Die Songs hinter einem Link, den die Quelle versteht: eine Playlist, ein Album oder ein Song, aus dem eigenen Katalog oder von einem anderen Dienst.
+
+```json
+{ "title": "Road Trip", "cover": "https://…", "tracks": [Track], "truncated": false }
+```
+
+404, wenn die Quelle den Link nicht versteht. `truncated`: Die Quelle hat eine lange Liste gekürzt. Der Player fragt alle Quellen mit `import` und nimmt die Antwort der am höchsten eingestuften.
 
 ---
 
@@ -210,7 +237,8 @@ Eine Referenz-Umsetzung steht in `web/match.js`.
 - **Manuelle Wahl:** Beim Abspielen kann man die Quelle für den aktuellen Song wechseln.
 - **Ausfall:** Bricht eine Quelle mitten im Song ab, versucht der Player die nächste an derselben Stelle.
 - **Favoriten und Verlauf** speichert der Player selbst (im Browser) mit Titel, Künstlern, Dauer und IDs – unabhängig von der Quelle.
-- **Mit Backend** ([BACKEND-API.de.md](BACKEND-API.de.md)): Suche, Alben, Künstler und Playlists kommen von Spotify, der Player findet jeden Song per `lookup` (Titel, Künstler, Dauer, ISRC). Quellen, deren Songs eine `ytId` haben (Katalog von YouTube), spielen dann nur ab: Ihre Suchtreffer werden den passenden Spotify-Songs zugeordnet, der Rest ihrer Ergebnisse wird nicht gezeigt. Andere Quellen (z. B. Wikimedia Commons, Audius) werden weiter durchsucht und wie bisher angezeigt. `search` und `home` bleiben Pflicht, weil der Player ohne Backend wie bisher arbeitet.
+- **Quellen, die nicht abspielen** (`"play": false`): Ihre Suchtreffer, Seiten und Importe werden wie alle anderen gezeigt; zum Abspielen eines ihrer Songs fragt der Player die abspielenden Quellen per `lookup` (Titel, Künstler, Dauer, ISRC, Link). Listen aus Dateien (CSV, M3U) gleicht er genauso ab: zuerst per `lookup` der Quellen, die nicht abspielen, dann der abspielenden.
+- **Songtexte** kommen von der am höchsten eingestuften Quelle mit `lyrics`, die den Song hat.
 
 ---
 

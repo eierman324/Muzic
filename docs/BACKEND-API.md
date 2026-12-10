@@ -2,122 +2,21 @@
 
 # MuzicStream Backend API – Version 1 (draft)
 
-A **backend** gives the players song search and metadata from Spotify, accounts and sync of the library. It plays no music: playback stays with the [sources](SOURCE-API.md). The official instance is **MuzicStream Hub** at `https://hub.muzic.stream`; anyone can run their own (see [`backend/`](../backend/)).
+A **backend** gives the players accounts and sync of the library. It plays no music and finds no songs: search, metadata, lyrics and playback come from the [sources](SOURCE-API.md). The official instance is **MuzicStream Hub** at `https://hub.muzic.stream`; anyone can run their own (see [`backend/`](../backend/)).
 
-Songs use the format of [SONG-FORMAT.md](SONG-FORMAT.md). Artists and albums carry a Spotify `link` instead of a `ref`, as long as the players have no backend pages for them.
+Songs use the format of [SONG-FORMAT.md](SONG-FORMAT.md).
 
-All answers are JSON, CORS is open. Errors: `{"error": "…"}` with status 400 (wrong input), 404 (Spotify does not know the link), 429 (more than 60 requests per minute, see `Retry-After`) or 502 (Spotify or Deezer failed). A player that gets 502 or cannot reach the backend falls back to searching its sources.
+All answers are JSON, CORS is open. Errors: `{"error": "…"}` with status 400 (wrong input), 401 (not logged in), 404 (not found) or 429 (more than 60 requests per minute, see `Retry-After`).
 
 ---
 
 ## `GET /`
 
 ```json
-{ "muzicBackend": 1, "name": "MuzicStream Hub", "version": "0.1.0", "features": ["search", "meta", "resolve", "import", "lyrics"], "contact": "https://…" }
+{ "muzicBackend": 1, "name": "MuzicStream Hub", "version": "0.2.0", "features": ["accounts", "sync"], "contact": "https://…" }
 ```
 
-`features` lists what the backend offers: `accounts` and `sync` only with a database (see below), `youtube` only with a YouTube key. `contact` may be `null`.
-
-## `GET /v1/search?q=…&type=…&limit=…`
-
-Spotify search. `type` is a comma list of `songs`, `albums`, `artists`, `playlists` (default: all), `limit` 1–50 per type (default 20).
-
-```jsonc
-{
-  "songs": [ /* Song, with album, dur, thumb, explicit */ ],
-  "albums": [{ "link": "https://open.spotify.com/album/…", "title": "…", "artists": [{ "name": "…", "link": "…" }], "thumb": "…", "year": 1987 }],
-  "artists": [{ "link": "https://open.spotify.com/artist/…", "name": "…", "thumb": "…" }],
-  "playlists": [{ "link": "https://open.spotify.com/playlist/…", "title": "…", "owner": "…", "thumb": "…" }]
-}
-```
-
-## `GET /v1/meta?link=…`
-
-Metadata for a Spotify link (`open.spotify.com/…` or `spotify:…`) of a track, album, artist or playlist. The answer depends on the kind:
-
-```jsonc
-{ "type": "song", "song": { /* Song */ }, "year": 1987 }
-{ "type": "album", "link": "…", "title": "…", "artists": [{ "name": "…", "link": "…" }], "thumb": "…", "year": 1987, "songs": [ /* Song */ ] }
-{ "type": "artist", "link": "…", "name": "…", "thumb": "…", "songs": [ /* top songs */ ],
-  "albums": [{ "link": "https://open.spotify.com/album/…", "title": "…", "thumb": "…", "year": 1987, "type": "album" }],
-  "related": [{ "link": "https://open.spotify.com/artist/…", "name": "…", "thumb": "…" }] }
-{ "type": "playlist", "link": "…", "title": "…", "owner": "…", "thumb": "…", "songs": [ /* Song */ ], "truncated": false }
-```
-
-- Albums and artists come from the Spotify web player: songs have every artist with `link`, album songs the album cover as `thumb`, top songs their album's cover. `albums` are the newest releases of each kind (`type` is `album`, `single`, `ep` or `compilation`; Spotify sends about 10 per kind), `related` are similar artists.
-- If the web player fails, the backend falls back to the embed page: then album artists and the artists of album and artist songs are one text without links (`[{ "name": "A, B" }]`), and `albums` and `related` are missing. Playlist songs always look like that and have no `thumb`.
-- `truncated: true`: the playlist has more than the 100 songs listed.
-
-## `GET /v1/tracks?ids=…`
-
-Up to 50 Spotify track IDs, separated by commas (e.g. songs copied in the Spotify app). Answer: `{"songs": [Song, …], "missing": ["<id>", …]}`, songs in the order of `ids`; `missing` lists IDs Spotify does not know or that failed.
-
-## `GET /v1/import?link=…`
-
-Feature `import`. Songs of a playlist, album or song on another service, so a player can bring them over: first read the list, then find its songs on Spotify with `POST /v1/match`. Supported links (others get 400):
-
-| `source` | Links |
-|---|---|
-| `youtube` | `youtube.com` / `music.youtube.com` playlists (`?list=`, not mixes) and videos, `youtu.be` |
-| `apple` | `music.apple.com` playlists, albums, songs (`/song/…` or `/album/…?i=…`) |
-| `deezer` | `deezer.com` playlists, albums, tracks; short links `link.deezer.com`, `deezer.page.link` |
-| `soundcloud` | `soundcloud.com/<user>/<track>`, `soundcloud.com/<user>/sets/<set>`; short links `on.soundcloud.com` |
-| `spotify` | the links of `/v1/meta` |
-
-```jsonc
-{
-  "title": "…", "owner": "…", "thumb": "…", "source": "deezer", "truncated": false,
-  "items": [{ "title": "Never Gonna Give You Up", "artist": "Rick Astley", "album": "…", "dur": 213, "isrc": "GBARL9300135", "link": "https://www.deezer.com/track/…" }]
-}
-```
-
-- `owner`, `thumb` and per item `album`, `dur`, `isrc`, `link` are optional; `link` is the item on its service. `artist` may be several names in one text.
-- YouTube items are videos: `title` is the video title (often "Artist - Title (Official Video)"), `artist` the channel (without " - Topic").
-- `truncated: true`: the list has more songs than were read. At most 500 items; YouTube playlists give their first 100 videos, Apple Music playlists the songs on the page, SoundCloud sets only their first ~5 tracks (the rest needs SoundCloud's internal API), Spotify playlists the songs of `/v1/meta`.
-- 404 when the list does not exist or is empty. Answers are kept 1 hour.
-
-## `POST /v1/match`
-
-Feature `import`. `{"items": [item, …]}` with up to 20 items of `/v1/import` → `{"songs": [Song | null, …]}` in the same order. Each item is searched on Spotify: by `isrc` if given, then by title and artist; the best hit needs the same title (or one containing the other, as in "Artist - Title (Official Video)"), one of its artists in the item's `artist` or title, and a close duration counts extra (texts compared as in [SOURCE-API.md](SOURCE-API.md), section 7). A Spotify `link` is taken directly. `null`: nothing fits well enough or Spotify failed. Hits are kept 7 days, misses 1 day. A player sends a long list 20 items at a time.
-
-## `GET /v1/resolve?link=…`
-
-External IDs for a Spotify track, so the player can find the song in its sources with `lookup` (title, artists, duration and ISRC).
-
-```json
-{ "id": "b3Blbi5zcG90aWZ5…", "link": "https://open.spotify.com/track/…", "isrc": "GBARL9300135", "deezer": "https://www.deezer.com/track/…" }
-```
-
-`isrc` and `deezer` are missing when Deezer does not find the song.
-
-## `GET /v1/youtube?link=…`
-
-Only with the feature `youtube` (the operator set `YOUTUBE_API_KEY`). The YouTube video of a Spotify track, found the way [idonthavespotify](https://github.com/sjdonado/idonthavespotify) finds it: a YouTube Data API search for title and artists, best match by text similarity. Players ask only for songs none of their sources found, then run `lookup` again with `ytId`, which YouTube sources play directly.
-
-```json
-{ "ytId": "dQw4w9WgXcQ" }
-```
-
-404 when nothing similar enough was found, 501 without a key. Each search costs 100 of the key's 10,000 daily quota units, so the backend keeps hits 30 days and misses 1 day.
-
-## `GET /v1/lyrics?link=…&n=…`
-
-Only with the feature `lyrics`. Lyrics of a Spotify track; without a Spotify link also `?title=…&artist=…&album=…&dur=…` (`dur` in seconds, `album` and `dur` optional). The backend asks all providers of [Riff](https://github.com/rootscripts/riff) at once (lrclib, Musixmatch, LyricsPlus, Apple Music TTML from the AMLL database, QQ Music, Kugou, Netease, Genius), drops songs whose title or artist don't match, and ranks the rest: word sync (karaoke) before line sync before plain text, within that by title, artist and duration as Riff does. The same text from two providers is listed once.
-
-```json
-{ "provider": "lrclib", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
-  "lines": [{ "t": 27395, "end": 28960, "text": "I been tryna call", "words": [{ "t": 27395, "end": 27549, "text": "I " }, { "t": 27549, "end": 27740, "text": "been " }] }] }
-{ "provider": "genius", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
-```
-
-- Times in milliseconds. `sync`: `word` (lines with `words`; the word texts add up to the line text), `line` (lines without `words`) or `none` (only `plain`, no `lines`).
-- `candidates`: how many different lyrics were found; `n` (default 0) picks one of them, so a player can offer "wrong lyrics, show the next". `rtl`: the text runs right to left (Arabic, Hebrew …).
-- 404 when nothing matching was found, also for instrumentals.
-- These are unofficial endpoints of the providers; any of them can stop working. Musixmatch currently refuses anonymous clients: the operator can set a user token of the Musixmatch desktop app as `MUSIXMATCH_TOKEN`.
-
-## Caching
-
-The backend keeps answers for all its users: search 1 hour, metadata 3 days (playlists 1 hour), resolve 7 days (without ISRC 1 hour), lyrics 7 days (none found: 1 day; the ranked list, so `n` costs nothing). The answers carry a matching `Cache-Control`. Players additionally keep metadata and resolve answers per song, and resolve the next 3 songs of the queue in advance.
+`features` lists what the backend offers: `accounts` and `sync` only with a database (see below). `contact` may be `null`.
 
 ## Accounts
 

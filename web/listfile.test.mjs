@@ -10,8 +10,8 @@ test("m3u", () => {
 });
 
 test("csv", () => {
-  const [a] = parseList('Track URI,Track Name,Artist Name(s),Album Name,Duration (ms),ISRC\nspotify:track:4uLU6hMCjMI75M1A2tKUQC,"Never Gonna Give You Up",Rick Astley,Whenever You Need Somebody,213573,GBARL9300135\n');
-  assert.equal(a.link, "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC");
+  const [a] = parseList('Link,Track Name,Artist Name(s),Album Name,Duration (ms),ISRC\nhttps://www.deezer.com/track/3135556,"Never Gonna Give You Up",Rick Astley,Whenever You Need Somebody,213573,GBARL9300135\n');
+  assert.equal(a.link, "https://www.deezer.com/track/3135556");
   assert.equal(a.isrc, "GBARL9300135");
   assert.ok(Math.abs(a.dur - 213.573) < 0.01);
   const [b] = parseList('Titel;Interpret;Dauer\n"Song; mit Semikolon";Band;3:35\n');

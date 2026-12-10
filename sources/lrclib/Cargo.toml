@@ -1,24 +1,20 @@
 [package]
-name = "muzic-source-spotify"
+name = "muzic-source-lrclib"
 version = "1.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
 
-# The whole source is the single file spotify.rs: a library and a binary (`cargo run`) from the same file.
+# The whole source is the single file lrclib.rs: a library (Cloudflare Worker as Wasm,
+# embedded in the desktop app) and a binary (`cargo run`) from the same file.
 [lib]
-name = "muzic_source_spotify"
-path = "spotify.rs"
+name = "muzic_source_lrclib"
+path = "lrclib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "muzic-spotify"
-path = "spotify.rs"
-
-# Capturing the browser's audio, only for this source and only on Windows.
-[target.'cfg(windows)'.dependencies]
-wasapi = "0.28"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+name = "muzic-lrclib"
+path = "lrclib.rs"
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }

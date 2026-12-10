@@ -51,6 +51,9 @@ pub struct RepoSettings {
     /// ID of each source at the backend's source index (fixed address), different per device
     #[serde(default)]
     pub index_ids: HashMap<String, String>,
+    /// Addresses of the added source lists (besides the built-in one), loaded at app start
+    #[serde(default)]
+    pub lists: Vec<String>,
     /// Old: YouTube Music password (now in `passwords`).
     #[serde(default, skip_serializing)]
     ytm_password: Option<String>,
@@ -95,6 +98,15 @@ pub struct RepoUi {
     pub passwords: HashMap<&'static str, Entity<InputState>>,
     /// Why the list of sources could not be loaded (no internet at the first start).
     pub sources_error: Option<String>,
+    /// Address field for a new source list, checking it, and why it was refused.
+    pub list_input: Entity<InputState>,
+    pub list_busy: bool,
+    pub list_error: Option<String>,
+}
+
+/// The saved source list addresses, for `muzic_host::sources::load` at app start.
+pub fn source_lists(core: &Muzic) -> Vec<String> {
+    core.store().get::<RepoSettings>(KEY_REPO).map(|s| s.lists).unwrap_or_default()
 }
 
 impl RepoUi {
@@ -116,7 +128,8 @@ impl RepoUi {
                 (def.id.as_str(), input)
             })
             .collect();
-        RepoUi { settings, entries: sources().iter().map(|d| (d.id.as_str(), RepoEntry::default())).collect(), passwords, sources_error }
+        let list_input = cx.new(|cx| InputState::new(window, cx).placeholder("https://…/sources.json"));
+        RepoUi { settings, entries: sources().iter().map(|d| (d.id.as_str(), RepoEntry::default())).collect(), passwords, sources_error, list_input, list_busy: false, list_error: None }
     }
 
     /// What is missing for `def` to start (None = ready).
@@ -155,6 +168,46 @@ async fn register(core: Muzic, existing: Option<String>, url: String, password: 
 impl MuzicApp {
     fn save_repo_settings(&self) {
         let _ = self.core.store().set(KEY_REPO, &self.repo.settings);
+    }
+
+    /// Adds the source list in the address field after loading it once to check it (used from the next start on).
+    fn repo_add_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = self.repo.list_input.read(cx).value().trim().to_string();
+        if url.is_empty() || self.repo.list_busy {
+            return;
+        }
+        if self.repo.settings.lists.contains(&url) {
+            self.repo.list_error = Some(t!("This list is already added.").into());
+            cx.notify();
+            return;
+        }
+        self.repo.list_busy = true;
+        self.repo.list_error = None;
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let u = url.clone();
+            let res = run(async move { muzic_host::sources::fetch_list(&u).await }).await;
+            this.update_in(cx, |this, window, cx| {
+                this.repo.list_busy = false;
+                match res {
+                    Ok(_) => {
+                        this.repo.settings.lists.push(url);
+                        this.save_repo_settings();
+                        this.repo.list_input.update(cx, |st, cx| st.set_value("", window, cx));
+                    }
+                    Err(e) => this.repo.list_error = Some(e.to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn repo_remove_list(&mut self, url: &str, cx: &mut Context<Self>) {
+        self.repo.settings.lists.retain(|l| l != url);
+        self.save_repo_settings();
+        cx.notify();
     }
 
     /// On app start: restart what ran last; detect crashed processes.
@@ -498,7 +551,37 @@ impl MuzicApp {
         for (ix, def) in sources().iter().enumerate() {
             grid = grid.child(self.render_repo_card(ix, def, cx));
         }
-        col.child(grid).into_any_element()
+        col.child(grid).child(self.render_source_lists(cx)).into_any_element()
+    }
+
+    /// The built-in source list (fixed) and the added ones, with a field to add more.
+    fn render_source_lists(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let (muted, danger) = (theme.muted_foreground, theme.danger);
+        let row = |label: String| h_flex().gap_2().min_h(px(32.)).child(div().flex_1().min_w_0().truncate().text_sm().child(label));
+        let mut col = v_flex()
+            .gap_2()
+            .pt_4()
+            .max_w(px(760.))
+            .child(div().font_semibold().child(t!("Source lists")))
+            .child(div().text_sm().text_color(theme.warning).child(t!("Only add lists you trust: their sources run as programs on this computer.")))
+            .child(div().text_sm().text_color(muted).child(t!("Changes apply after restarting the app.")))
+            .child(row(t!("Built-in (MuzicStream repo)").into()).child(div().text_xs().text_color(muted).child(t!("fixed"))));
+        for (ix, url) in self.repo.settings.lists.iter().enumerate() {
+            let u = url.clone();
+            col = col.child(row(url.clone()).child(Button::new(("repo-list-rm", ix)).ghost().small().icon(Lucide::Trash).tooltip(t!("Remove")).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.repo_remove_list(&u, cx)))));
+        }
+        for e in muzic_host::sources::list_errors() {
+            col = col.child(div().text_sm().text_color(danger).line_clamp(2).child(t!("Could not load list {}", e)));
+        }
+        col.child(
+            h_flex()
+                .gap_2()
+                .child(div().flex_1().child(Input::new(&self.repo.list_input)))
+                .child(Button::new("repo-list-add").icon(Lucide::Plus).label(t!("Add")).loading(self.repo.list_busy).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.repo_add_list(w, cx)))),
+        )
+        .when_some(self.repo.list_error.clone(), |el, e| el.child(div().text_sm().text_color(danger).child(e)))
+        .into_any_element()
     }
 
     fn render_repo_card(&self, ix: usize, def: &'static SourceDef, cx: &mut Context<Self>) -> AnyElement {
@@ -561,6 +644,7 @@ impl MuzicApp {
                             })),
                     ),
             )
+            .when_some(def.list.clone(), |el, l| el.child(div().text_xs().text_color(theme.muted_foreground).truncate().child(t!("from {}", l))))
             .child(div().h(px(40.)).text_sm().text_color(theme.muted_foreground).line_clamp(2).child(short))
             .child(h_flex().gap_2().text_sm().child(div().size(px(8.)).rounded_full().bg(status.0)).child(status.1));
         if def.folder && missing.is_some() {

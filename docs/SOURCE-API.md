@@ -48,7 +48,8 @@ Required. Accessible without a password. This is how the player recognizes the s
 | `short` | no | Short name (max. 6 characters) for the badge in song lists. If missing, the player derives it from the name. |
 | `description` | no | Short text |
 | `auth` | yes | `"none"` or `"password"` (see section 6) |
-| `features` | yes | Which optional endpoints the source offers. `search` is required. |
+| `features` | yes | Which optional endpoints the source offers. `search` is required for sources that play. |
+| `play` | no | `false`: the source only provides data (a catalog, lyrics, a home page) and plays nothing itself, see section 4. Default `true`. |
 | `formats` | no | Typical audio formats (info for the user) |
 | `contact` | SHOULD | Operator's imprint / contact |
 
@@ -105,6 +106,8 @@ For home and artist pages.
 
 ## 4. Required endpoints
 
+For sources that play. A source with `"play": false` offers neither `/track` nor `/stream`, and `/search` only with the feature `search`. The player plays its songs through the sources that do play, found with `lookup` (section 5).
+
 ### `GET /search?q={text}`
 ```json
 { "tracks": [Track], "albums": [Album], "artists": [Artist], "playlists": [Playlist] }
@@ -130,9 +133,9 @@ The audio URL MUST:
 - support **range requests** (`Accept-Ranges: bytes`, response `206`), otherwise seeking does not work,
 - send CORS headers (in “Fastest source” mode the player uses them to measure who delivers data first).
 
-Optional: `"exclusive": true` says that only one stream of the source can play at a time (e.g. `sources/spotify`, which plays in real time). The player then turns crossfade and tempo changes off for this song, so it never opens a second stream and plays in real time.
+Optional: `"exclusive": true` says that only one stream of the source can play at a time (e.g. a source that records a desktop app in real time). The player then turns crossfade and tempo changes off for this song, so it never opens a second stream and plays in real time.
 
-Optional: `"events": "https://…"` is a URL of [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (signed like the audio URL, with CORS) for while the song plays. Each event's data is JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` or `{"type": "seek", "position": 42.5}` (seconds). `{"type": "taken"}` says another player started a song in this source, so this stream ended: the player pauses without an error and asks again when the user presses play. The player does the same, so a song can be controlled elsewhere, e.g. in another Spotify app for `sources/spotify`. The player closes the connection when another song starts. A source may end each answer (Cloudflare quick tunnels pass on no open stream); the player then reconnects with `Last-Event-ID`, as browsers do, so the source can send what it missed.
+Optional: `"events": "https://…"` is a URL of [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (signed like the audio URL, with CORS) for while the song plays. Each event's data is JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` or `{"type": "seek", "position": 42.5}` (seconds). `{"type": "taken"}` says another player started a song in this source, so this stream ended: the player pauses without an error and asks again when the user presses play. The player does the same, so a song can be controlled elsewhere, e.g. in the app a source records. The player closes the connection when another song starts. A source may end each answer (Cloudflare quick tunnels pass on no open stream); the player then reconnects with `Last-Event-ID`, as browsers do, so the source can send what it missed.
 
 ---
 
@@ -149,6 +152,8 @@ Only offer them if the matching feature is listed in the manifest.
 | `playlist` | `GET /playlist/{id}` | `{ "playlist": Playlist, "tracks": [Track] }` |
 | `radio` | `GET /radio/{trackId}` | `{ "tracks": [Track] }` – similar songs for “Up next” |
 | `lookup` | `POST /lookup` | see below |
+| `lyrics` | `GET /lyrics?…` | see below |
+| `import` | `GET /import?link={link}` | see below |
 
 ### `POST /lookup`
 Checks for several songs at once whether the source has them. The player uses this for favorites and history (songs no active source has are greyed out). Without `lookup` the player falls back to `/search`, which is slower.
@@ -156,13 +161,35 @@ Checks for several songs at once whether the source has them. The player uses th
 ```json
 { "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
-`link` is the song's normalized link (e.g. its Spotify page). A source that only plays, like `sources/spotify`, can answer from it alone and echo the other fields.
+`link` is the song's normalized link (docs/SONG-FORMAT.md). A source whose catalog is the one behind that link can answer from it alone and echo the other fields.
 
 At most 25 entries per request. Response in the same order, `null` for “not available”:
 ```json
 { "results": [ Track, null ] }
 ```
 The source MUST apply the matching rules from section 7.
+
+### `GET /lyrics?title=…&artist=…&album=…&dur=…&isrc=…&link=…&n=…`
+Lyrics of a song. `title` and `artist` (the first artist) are always sent, the rest when known: `dur` in seconds, `link` the song's normalized link.
+
+```json
+{ "provider": "lrclib", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
+  "lines": [{ "t": 27395, "end": 28960, "text": "I been tryna call", "words": [{ "t": 27395, "end": 27549, "text": "I " }, { "t": 27549, "end": 27740, "text": "been " }] }] }
+{ "provider": "lrclib", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
+```
+
+- Times in milliseconds. `sync`: `word` (lines with `words`; the word texts add up to the line text), `line` (lines without `words`) or `none` (only `plain`, no `lines`).
+- `provider`: where the text comes from, shown in the player. `candidates`: how many different lyrics the source has for the song; `n` (default 0) picks one, so the player can offer "wrong lyrics, show the next". `rtl`: the text runs right to left.
+- 404 when the source has no lyrics for the song, also for instrumentals.
+
+### `GET /import?link={link}`
+The songs behind a link the source understands: a playlist, album or song, of its own catalog or of another service.
+
+```json
+{ "title": "Road Trip", "cover": "https://…", "tracks": [Track], "truncated": false }
+```
+
+404 when the source does not understand the link. `truncated`: the source cut a long list. The player asks all sources with `import` and takes the answer of the highest-ranked one.
 
 ---
 
@@ -212,7 +239,8 @@ A reference implementation is in `web/match.js`.
 - **Manual choice:** While playing, you can switch the source for the current song.
 - **Failure:** If a source drops out in the middle of a song, the player tries the next one at the same position.
 - **Favorites and history** are stored by the player itself (in the browser) with title, artists, duration and IDs – independent of the source.
-- **With a backend** ([BACKEND-API.md](BACKEND-API.md)): search, albums, artists and playlists come from Spotify, and the player finds each song with `lookup` (title, artists, duration, ISRC). Sources whose songs carry a `ytId` (YouTube's catalog) then only play: their search hits join the matching Spotify songs, the rest of their results is not shown. Other sources (e.g. Wikimedia Commons, Audius) are still searched and shown as before. `search` and `home` stay required, because without a backend the player works as before.
+- **Sources that do not play** (`"play": false`): their search hits, pages and imports are shown like any others; to play one of their songs, the player asks the playing sources with `lookup` (title, artists, duration, ISRC, link). Lists from files (CSV, M3U) are matched the same way: first with `lookup` of the sources that do not play, then of the playing ones.
+- **Lyrics** come from the highest-ranked source with `lyrics` that has the song.
 
 ---
 

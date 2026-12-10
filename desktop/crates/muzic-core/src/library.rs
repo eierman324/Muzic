@@ -8,10 +8,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::backend::{SPOTIFY, SPOTIFY_URL};
 use crate::model::{Alt, Card, Ref, Song, SourceConfig};
 use crate::store::{Store, now};
-use crate::{Error, fx, songid, spotify};
+use crate::{Error, fx, songid};
 
 const VERSION: u64 = 1;
 
@@ -85,8 +84,7 @@ struct Map<'a> {
 
 impl<'a> Map<'a> {
     fn new(sources: &'a [SourceConfig]) -> Self {
-        // Spotify refs come from the backend, not from a source, so they are added here
-        let pairs = || sources.iter().map(|s| (s.id.as_str(), s.url.as_str())).chain([(SPOTIFY, SPOTIFY_URL)]);
+        let pairs = || sources.iter().map(|s| (s.id.as_str(), s.url.as_str()));
         Map { by_id: pairs().collect(), by_url: pairs().map(|(i, u)| (u, i)).collect() }
     }
 
@@ -380,12 +378,8 @@ pub fn apply(store: &Store, sources: &[SourceConfig], changes: Vec<Change>, merg
 /// source's track address here, since the old data does not have `origin`.
 pub fn upgrade(song: &Song, sources: &[SourceConfig]) -> Option<Song> {
     let (src, id) = song.key.split_once('~')?;
-    let link = if src == "spotify" {
-        spotify::track_link(id)
-    } else {
-        let url = &sources.iter().find(|s| s.id == src)?.url;
-        songid::song_link(url, id, None, song.yt_id.as_deref())
-    };
+    let url = &sources.iter().find(|s| s.id == src)?.url;
+    let link = songid::song_link(url, id, None, song.yt_id.as_deref());
     let mut s = song.clone();
     s.key = songid::id_of(&link);
     s.link = link;
@@ -486,16 +480,6 @@ mod tests {
     }
 
     #[test]
-    fn spotify_refs_survive() {
-        let map = Map::new(&[]);
-        let mut s = song("s1", "1");
-        s.artists[0].r#ref = Some(Ref { kind: RefKind::Artist, src: SPOTIFY.into(), id: "0gxyHStUsqpMadRV0Di1Qt".into() });
-        let out = song_out(&map, &s);
-        assert_eq!(out["artists"][0]["ref"], "artist~https://open.spotify.com/~0gxyHStUsqpMadRV0Di1Qt");
-        assert_eq!(map.song(&map.song(&s, true), false).artists[0].r#ref, s.artists[0].r#ref);
-    }
-
-    #[test]
     fn upgrades_old_keys() {
         let sources = [src("s1", "https://x.org/")];
         let mut old = song("s1", "7");
@@ -503,8 +487,6 @@ mod tests {
         old.link.clear();
         let new = upgrade(&old, &sources).unwrap();
         assert_eq!(new.link, "https://x.org/track/7");
-        old.key = "spotify~abc".into();
-        assert_eq!(upgrade(&old, &sources).unwrap().link, "https://open.spotify.com/track/abc");
         old.key = "s5~1".into();
         assert_eq!(upgrade(&old, &sources), None);
 

@@ -411,7 +411,7 @@ impl MuzicApp {
                 v_flex()
                     .gap_2()
                     .child(section_title(t!("Backend")).pt_4())
-                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Finds songs and their data on Spotify; the sources then only play them. Without a backend, everything comes from the sources.")))
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(t!("Keeps your account and syncs your library between devices. Music comes only from your sources.")))
                     .child(
                         h_flex()
                             .gap_2()
@@ -1130,7 +1130,7 @@ impl MuzicApp {
         });
     }
 
-    /// Dialog: import a playlist from a link, copied songs or a file (#13).
+    /// Dialog: import a playlist from a link or a file (#13).
     pub fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (link, name, app) = (self.import_url.clone(), self.new_playlist.clone(), cx.entity().downgrade());
         let first = std::cell::Cell::new(true);
@@ -1146,7 +1146,7 @@ impl MuzicApp {
                     v_flex()
                         .gap_3()
                         .child(div().text_sm().text_color(MUTED).child(t!(
-                            "Link to a playlist, album or song from Spotify, YouTube Music, Apple Music, Deezer or SoundCloud, or songs copied in the Spotify app (Ctrl+A, Ctrl+C). MuzicStream only takes title, artist and length and finds the songs in your sources."
+                            "Paste a link to a playlist, album or song; sources with the import feature read it. MuzicStream finds the songs in your sources."
                         )))
                         .child(Input::new(&link))
                         .child(div().text_sm().font_semibold().child(t!("Name (optional)")))
@@ -1163,7 +1163,7 @@ impl MuzicApp {
                         .child(div().flex_1())
                         .child(Button::new("dlg-import").primary().icon(Lucide::Download).label(t!("Import")).on_click(move |_, w, cx| {
                             w.close_dialog(cx);
-                            b.update(cx, |this, cx| this.import_spotify(w, cx)).ok();
+                            b.update(cx, |this, cx| this.import_link(w, cx)).ok();
                         })),
                 )
         });
@@ -1245,7 +1245,7 @@ impl MuzicApp {
                     })
                     // Attribution for imported playlists: link back to the original
                     .when_some(origin, |el, url| {
-                        el.child(Button::new("pl-origin").ghost().icon(Lucide::ExternalLink).label(t!("Open on Spotify")).on_click(move |_, _, cx| cx.open_url(&url)))
+                        el.child(Button::new("pl-origin").ghost().icon(Lucide::ExternalLink).label(t!("Open original")).on_click(move |_, _, cx| cx.open_url(&url)))
                     })
                     .child(div().flex_1())
                     .child(Button::new("pl-rename").ghost().icon(Lucide::Pencil).label(t!("Rename")).on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.start_rename(name.clone(), w, cx))))

@@ -50,6 +50,21 @@
     "port": 8090
   },
   {
+    "id": "lrclib",
+    "name": "LRCLIB lyrics",
+    "short": "LRC",
+    "description": "Synced lyrics from LRCLIB, an open database anyone can add to. Plays no music.",
+    "features": [
+      "lyrics"
+    ],
+    "cloudflare": true,
+    "folder": false,
+    "vars": [
+      "LYRICS_BLOCK"
+    ],
+    "port": 8787
+  },
+  {
     "id": "musopen",
     "name": "Musopen (public domain)",
     "short": "MUSO",
@@ -63,40 +78,5 @@
     "folder": false,
     "vars": [],
     "port": 8787
-  },
-  {
-    "id": "spotify",
-    "name": "Spotify",
-    "short": "SPOT",
-    "description": "Plays Spotify songs with your own Spotify account (Premium), Windows only. Needs a backend for search. Set up at /login on the computer running it.",
-    "features": [
-      "search",
-      "lookup"
-    ],
-    "cloudflare": false,
-    "folder": false,
-    "vars": [],
-    "port": 8091,
-    "setup": "/login"
-  },
-  {
-    "id": "youtube-direct",
-    "name": "YouTube Music",
-    "short": "YTM",
-    "description": "Music from YouTube Music, played through this source. Asks YouTube's player API directly, nothing to install (approach from Riff).",
-    "features": [
-      "search",
-      "home",
-      "album",
-      "artist",
-      "playlist",
-      "radio",
-      "suggest",
-      "lookup"
-    ],
-    "cloudflare": false,
-    "folder": false,
-    "vars": [],
-    "port": 8081
   }
 ]

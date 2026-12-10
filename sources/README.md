@@ -20,8 +20,7 @@ By hand:
    | [`musopen/`](musopen/) | Musopen, classical music, public domain | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
    | [`audius/`](audius/) | Audius, current music by independent artists (not public domain) | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
    | [`library/`](library/) | Your own audio files from a folder (tags are read) | local only | |
-   | [`spotify/`](spotify/) | Plays Spotify songs with your own account (Premium) through Spotify's player in a hidden Edge; needs the Hub for search | Windows only | |
-   | [`youtube-direct/`](youtube-direct/) | YouTube Music with home page, albums, artists, radio; audio straight from YouTube's player API, nothing to install (approach from Riff) | local only | |
+   | [`lrclib/`](lrclib/) | Lyrics from LRCLIB for every song (plays no music, `"play": false`) | Cloudflare or local | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/lrclib) |
 
 2. **Start it** (see the README in its folder)
 3. **Put HTTPS in front** (included on Cloudflare). Required, otherwise the browser blocks the source. Options: a reverse proxy with Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
@@ -32,7 +31,7 @@ By hand:
 Every source is **a single Rust file** (`<name>/<name>.rs`), and they all share the same layout:
 
 1. `mod manifest`: profile with name, short name, description, `FEATURES`, `FORMATS`, whether it runs on Cloudflare, whether it serves a folder (`FOLDER`, see below), its own environment variables, port
-2. `mod catalog`: **the only part that differs between sources:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`. Whatever a source can't do returns `Err(Error::unsupported())` and is left out of `FEATURES`.
+2. `mod catalog`: **the only part that differs between sources:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`, `lyrics`, `import`. Whatever a source can't do returns `Err(Error::unsupported())` and is left out of `FEATURES`.
 3. `mod shared`: from `// ==== SHARED ====` to the end, **identical in every file:** HTTP types, CORS, router following the [standard](../docs/SOURCE-API.md), password and signed links, cache, matching (`same_track`), license filter, startup as a Cloudflare Worker (Wasm) or local server
 
 Next to it are only the files the tools require: `Cargo.toml`/`Cargo.lock`, plus `wrangler.toml` and `package.json` for Cloudflare sources (for the deploy button). Each folder stands on its own because the deploy button copies just that one folder. That's why the shared part is in every file; `node sources/sync-shared.mjs` copies it (and the dependencies in `Cargo.toml`) from `commons/` into all the others, and CI checks this with `--check`.
@@ -76,6 +75,16 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-from-strea
 ## Releases
 
 Every source is also released as a standalone executable, one GitHub release per source and version (tag `<id>-v<version>`), for Windows, macOS and Linux on x86_64 and aarch64 ([workflow](../.github/workflows/source-releases.yml)). To release a new version, raise `version` in the source's `Cargo.toml`; after the merge the release is built automatically. The executable starts the source on `PORT` (and `HOST`, default all interfaces) and reads all settings from the environment.
+
+## Source lists
+
+The desktop app offers this repo's sources for one-click hosting (the built-in list). Other repos can offer theirs too: in the app, under "Host sources", the user adds a source list, a JSON file at an https URL:
+
+```json
+{ "name": "My sources", "repos": ["owner/repo"] }
+```
+
+Every repo listed publishes GitHub releases exactly like this repo's source releases ([workflow](../.github/workflows/source-releases.yml) as the reference): one release per source and version with the tag `<id>-v<version>` and the assets `source.json` (the manifest), `muzic-<id>-<os>-<arch>` (`.exe` on Windows; `os` is `windows`, `macos` or `linux`, `arch` is `x86_64` or `aarch64`) and `THIRD-PARTY.txt` (licenses). The app loads the newest release of each source at start; if two sources share an id, the first one wins (built-in, then the lists in order).
 
 ## Password
 

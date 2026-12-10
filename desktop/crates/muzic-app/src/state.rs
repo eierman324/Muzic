@@ -191,7 +191,7 @@ pub struct MuzicApp {
     /// “Now playing” shows the lyrics instead of the queue (#31, kept)
     pub np_lyrics: bool,
     /// Lyrics of `lyrics_for` (song key, candidate)
-    pub lyrics: Load<Option<muzic_core::backend::Lyrics>>,
+    pub lyrics: Load<Option<muzic_core::api::Lyrics>>,
     pub lyrics_for: Option<(String, u32)>,
     /// Chosen candidate per song ("wrong lyrics" → next one)
     pub lyrics_pick: std::collections::HashMap<String, u32>,
@@ -236,7 +236,7 @@ impl MuzicApp {
         let acct_code = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Code from the mail")));
         let (np_lyrics, lyrics_pick) = (core.store().get(KEY_NP_LYRICS).unwrap_or(false), core.store().get(KEY_LYRICS_PICK).unwrap_or_default());
         let new_playlist = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Name of the new playlist")));
-        let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Link or copied songs")));
+        let import_url = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Link to a playlist, album or song")));
         let pl_filter = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search in playlist")));
         let pl_name = cx.new(|cx| InputState::new(window, cx));
         let boost: bool = core.store().get(KEY_BOOST).unwrap_or(false);
@@ -298,7 +298,7 @@ impl MuzicApp {
         }));
         subs.push(cx.subscribe_in(&import_url, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
-                this.import_spotify(window, cx);
+                this.import_link(window, cx);
             }
         }));
         subs.push(cx.subscribe_in(&pl_name, window, |this, _, ev: &InputEvent, _, cx| {
@@ -460,7 +460,7 @@ impl MuzicApp {
 
         // The hostable sources: newest releases from GitHub, otherwise the list from the last start
         let sources_dir = muzic_core::Store::default_dir().unwrap_or_else(std::env::temp_dir).join("sources");
-        let sources_err = crate::rt::rt().block_on(muzic_host::sources::load(&sources_dir)).err().map(|e| e.to_string());
+        let sources_err = crate::rt::rt().block_on(muzic_host::sources::load(&sources_dir, &crate::repo::source_lists(&core))).err().map(|e| e.to_string());
         let repo = crate::repo::RepoUi::new(&core, sources_err, window, cx);
         let update_check = crate::update::enabled(core.store());
 
@@ -1058,14 +1058,14 @@ impl MuzicApp {
         // A new song starts at the top
         self.lyrics_scroll.set_offset(point(px(0.), px(0.)));
         self.lyrics_glide.set((0.0, None, Instant::now()));
-        if !self.core.backend().usable() {
-            self.lyrics = Load::Failed(t!("Lyrics need a backend (Settings)").into());
+        if !self.core.has("lyrics") {
+            self.lyrics = Load::Failed(t!("No source with lyrics").into());
             return;
         }
         self.lyrics = Load::Loading;
         let core = self.core.clone();
         cx.spawn(async move |this, cx| {
-            let r = run(async move { core.backend().lyrics(&song, n).await }).await;
+            let r = run(async move { core.lyrics(&song, n).await }).await;
             this.update(cx, |this, cx| {
                 if this.lyrics_for.as_ref() == Some(&want) {
                     this.lyrics = match r {
@@ -1106,33 +1106,26 @@ impl MuzicApp {
         }
     }
 
-    pub fn import_spotify(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Playlist from a link that a source with the import feature understands.
+    pub fn import_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let link = self.import_url.read(cx).value().trim().to_string();
         if link.is_empty() || self.importing {
             return;
         }
-        use muzic_core::spotify;
-        // Songs copied in the Spotify app (Ctrl+A, Ctrl+C) instead of a playlist link
-        let tracks = if spotify::playlist_id(&link).is_none() { spotify::track_ids(&link) } else { Vec::new() };
-        let name = Some(self.new_playlist.read(cx).value().trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| t!("Spotify import").to_string());
+        let name = Some(self.new_playlist.read(cx).value().trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| t!("Import").to_string());
         self.importing = true;
         cx.notify();
-        let http = self.core.http().clone();
         let core = self.core.clone();
         cx.spawn_in(window, async move |this, cx| {
             let res = run(async move {
-                // With a backend: songs with cover, album and ISRC (like the web player)
-                if let Some(r) = backend_import(&core, &link, &tracks, &name).await {
-                    return r;
+                let mut p = core.import(&link).await?;
+                if p.name.is_empty() {
+                    p.name = name;
                 }
-                if tracks.is_empty() {
-                    return spotify::import_playlist(&http, &link).await.map(|p| (p, 0));
+                if p.songs.is_empty() {
+                    return Err(muzic_core::Error::Invalid("No songs found in it".into()));
                 }
-                let (songs, failed) = spotify::import_tracks(&http, tracks).await;
-                if songs.is_empty() {
-                    return Err(muzic_core::Error::Invalid("Couldn't read the songs from Spotify".into()));
-                }
-                Ok((spotify::Imported { name, thumb: None, url: String::new(), songs, maybe_truncated: false }, failed))
+                Ok((p, 0))
             })
             .await;
             this.update_in(cx, |this, window, cx| this.finish_import(res, window, cx)).ok();
@@ -1142,10 +1135,6 @@ impl MuzicApp {
 
     /// Playlist from an M3U or CSV file (#13).
     pub fn import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.core.backend().usable() {
-            window.push_notification(t!("Importing needs a backend (Settings)"), cx);
-            return;
-        }
         let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("Import").into()) });
         let core = self.core.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -1161,7 +1150,7 @@ impl MuzicApp {
                 let text = std::fs::read(&path).map_err(|e| muzic_core::Error::Store(e.to_string()))?;
                 let items = muzic_core::listfile::parse(&String::from_utf8_lossy(&text));
                 let (songs, failed) = songs_of_items(&core, &items).await?;
-                Ok::<_, muzic_core::Error>((muzic_core::spotify::Imported { name, thumb: None, url: String::new(), songs, maybe_truncated: false }, failed))
+                Ok::<_, muzic_core::Error>((muzic_core::Imported { name, thumb: None, url: String::new(), songs, truncated: false }, failed))
             })
             .await;
             this.update_in(cx, |this, window, cx| this.finish_import(res, window, cx)).ok();
@@ -1170,8 +1159,7 @@ impl MuzicApp {
     }
 
     /// Saves an imported playlist and opens it.
-    fn finish_import(&mut self, res: Result<(muzic_core::spotify::Imported, usize), muzic_core::Error>, window: &mut Window, cx: &mut Context<Self>) {
-        use muzic_core::spotify;
+    fn finish_import(&mut self, res: Result<(muzic_core::Imported, usize), muzic_core::Error>, window: &mut Window, cx: &mut Context<Self>) {
         self.importing = false;
         let store = self.core.store().clone();
         let saved = res.and_then(|(p, failed)| {
@@ -1183,8 +1171,8 @@ impl MuzicApp {
         match saved {
             Ok((id, p, failed)) => {
                 let mut msg = t!("Imported “{}” with {} songs", p.name, p.songs.len());
-                if p.maybe_truncated {
-                    msg = format!("{msg}. {}", t!("Spotify only shows the first {} songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.", spotify::EMBED_LIMIT));
+                if p.truncated {
+                    msg = format!("{msg}. {}", t!("The source only read the first songs of the list."));
                 }
                 if failed > 0 {
                     msg = format!("{msg}. {}", t!("{} songs couldn't be read.", failed));
@@ -1445,7 +1433,7 @@ impl MuzicApp {
         .detach();
     }
 
-    /// Carries out what the source reports for the current stream (pause or skip in another Spotify app),
+    /// Carries out what the source reports for the current stream (pause or skip in the app it records),
     /// until another song starts.
     fn follow_events(&mut self, url: String, token: u64, window: &mut Window, cx: &mut Context<Self>) {
         let (tx, rx) = async_channel::unbounded::<serde_json::Value>();
@@ -1757,7 +1745,7 @@ impl MuzicApp {
 
     pub fn check_backend(&mut self, cx: &mut Context<Self>) {
         if self.core.backend().url().is_empty() {
-            self.backend_msg = Some(t!("Off – search and song data come from the sources").into());
+            self.backend_msg = Some(t!("Off – no account and sync").into());
             self.acct_available = None;
             cx.notify();
             return;
@@ -1835,7 +1823,7 @@ impl MuzicApp {
     /// Switches the UI language; inputs keep their text, only placeholders change.
     pub fn set_language(&mut self, german: bool, window: &mut Window, cx: &mut Context<Self>) {
         crate::i18n::set_german(self.core.store(), german);
-        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.acct_email, t!("Email address")), (&self.acct_code, t!("Code from the mail")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Link or copied songs")), (&self.pl_filter, t!("Search in playlist"))] {
+        for (input, text) in [(&self.search, t!("Search songs, albums, artists")), (&self.add_url, t!("Source address, e.g. music.example.org")), (&self.add_pw, t!("Password (if needed)")), (&self.backend_url, t!("Backend address (empty = off)")), (&self.acct_email, t!("Email address")), (&self.acct_code, t!("Code from the mail")), (&self.new_playlist, t!("Name of the new playlist")), (&self.import_url, t!("Link to a playlist, album or song")), (&self.pl_filter, t!("Search in playlist"))] {
             input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
         }
         for input in self.repo.passwords.values() {
@@ -1987,53 +1975,17 @@ pub fn songs_of(items: &[Item]) -> Rc<Vec<Song>> {
     )
 }
 
-/// Spotify import through the backend; `None` without a usable backend or if it fails
-/// (then the songs come straight from Spotify's embed pages, without covers).
-async fn backend_import(core: &Muzic, link: &str, tracks: &[String], name: &str) -> Option<Result<(muzic_core::spotify::Imported, usize), muzic_core::Error>> {
-    use muzic_core::{Ref, RefKind, spotify::Imported};
-    let back = core.backend();
-    if !back.usable() {
-        return None;
-    }
-    if !tracks.is_empty() {
-        let (songs, failed) = back.tracks(tracks).await.ok()?;
-        return (!songs.is_empty()).then(|| Ok((Imported { name: name.to_string(), thumb: None, url: String::new(), songs, maybe_truncated: false }, failed)));
-    }
-    if !link.contains("open.spotify.com/") && !link.starts_with("spotify:") {
-        // Other services (#13): the backend reads the list, then finds each song on Spotify
-        return Some(async {
-            let list = back.import_list(link).await?;
-            let (songs, failed) = songs_of_items(core, &list.items).await?;
-            let name = if list.title.is_empty() { name.to_string() } else { list.title };
-            Ok((Imported { name, thumb: list.thumb, url: link.to_string(), songs, maybe_truncated: list.truncated }, failed))
-        }
-        .await);
-    }
-    let (kind, id) = ["playlist", "album"].into_iter().find_map(|k| {
-        let rest = link.split(&format!("/{k}/")).nth(1)?;
-        let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-        (!id.is_empty()).then(|| (if k == "album" { RefKind::Album } else { RefKind::Playlist }, id))
-    })?;
-    let page = back.page(&Ref { kind, src: muzic_core::backend::SPOTIFY.into(), id: id.clone() }).await.ok()?;
-    let songs: Vec<Song> = page.sections.into_iter().flat_map(|s| s.items).filter_map(|i| if let Item::Song(s) = i { Some(s) } else { None }).collect();
-    if songs.is_empty() {
-        return None;
-    }
-    let url = format!("https://open.spotify.com/{}/{id}", kind.as_str());
-    Some(Ok((Imported { name: page.header.title, thumb: page.header.thumb, url, songs, maybe_truncated: false }, 0)))
-}
-
-/// Spotify songs for imported items: by link where there is one, otherwise found by the backend.
+/// Songs for the items of a list file, found with the sources' `lookup`.
 /// Returns the songs found and how many were not.
 async fn songs_of_items(core: &Muzic, items: &[muzic_core::listfile::ImportItem]) -> Result<(Vec<Song>, usize), muzic_core::Error> {
     if items.is_empty() {
         return Err(muzic_core::Error::Invalid("No songs found in it".into()));
     }
-    let found = core.backend().match_items(items).await?;
+    let found = core.match_items(items).await;
     let failed = found.iter().filter(|s| s.is_none()).count();
     let songs: Vec<Song> = found.into_iter().flatten().collect();
     if songs.is_empty() {
-        return Err(muzic_core::Error::Invalid("None of the songs were found on Spotify".into()));
+        return Err(muzic_core::Error::Invalid("None of the songs were found in the sources".into()));
     }
     Ok((songs, failed))
 }

@@ -1,7 +1,7 @@
-// Lyrics in the full-screen player (#31), from the backend (`/v1/lyrics`, ported from Riff).
+// Lyrics in the full-screen player (#31), from sources with the `lyrics` feature (docs/SOURCE-API.md).
 // Word-synced lyrics light up word by word, line-synced line by line; a click on a line seeks there.
 
-import * as B from "./backend.js";
+import * as S from "./sources.js";
 import { t as tr } from "./i18n.js";
 
 const KEY = "ms:lyricsPick"; // chosen candidate per song ("wrong lyrics" → next one)
@@ -41,11 +41,11 @@ export async function show(s) {
   active = -1;
   const my = ++token;
   if (!s) return (box.innerHTML = "");
-  if (!B.url()) return msg(tr("Lyrics need a backend (Settings)"));
+  if (!S.has("lyrics")) return msg(tr("Lyrics need a source with the lyrics feature"));
   msg(tr("Loading lyrics …"));
   box.classList.add("wait"); // the player stays centred until they are there
   try {
-    const r = await B.lyrics(s, picks[s.key] || 0);
+    const r = await S.lyrics(s, picks[s.key] || 0);
     if (my !== token) return;
     data = r;
   } catch {

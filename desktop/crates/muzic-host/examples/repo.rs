@@ -1,12 +1,14 @@
 //! Downloads all repo sources from their releases, starts them and checks `/muzic.json`, a search
 //! and the first stream. `cargo run -p muzic-host --example repo [<id from sources/> …]`
+//! Source lists to load as well: `MUZIC_SOURCE_LISTS=<url>,<url>`.
 
 use muzic_host::{RepoOptions, RepoSource, SourceDef, sources};
 
 #[tokio::main]
 async fn main() {
     let dir = std::env::temp_dir().join("muzic-host-example");
-    for s in muzic_host::sources::load(&dir).await.expect("source list") {
+    let lists: Vec<String> = std::env::var("MUZIC_SOURCE_LISTS").unwrap_or_default().split(',').filter(|u| !u.is_empty()).map(str::to_string).collect();
+    for s in muzic_host::sources::load(&dir, &lists).await.expect("source list") {
         println!("{} {} ({})", s.id, s.version, s.exe_url.as_deref().unwrap_or("no build for this system"));
     }
     let kinds: Vec<&'static SourceDef> = {

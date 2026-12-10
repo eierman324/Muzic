@@ -192,7 +192,7 @@ mod tests {
 
     #[tokio::test]
     async fn folder_source_needs_its_folder() {
-        let lib: &'static SourceDef = Box::leak(Box::new(SourceDef { id: "library".into(), name: "My music".into(), description: String::new(), folder: true, version: "1.0.0".into(), exe_url: None, licenses_url: None, local_exe: None, setup: None }));
+        let lib: &'static SourceDef = Box::leak(Box::new(SourceDef { id: "library".into(), name: "My music".into(), description: String::new(), folder: true, version: "1.0.0".into(), exe_url: None, licenses_url: None, local_exe: None, setup: None, list: None, list_url: None }));
         let err = RepoSource::start(lib, RepoOptions::default()).await.err().unwrap();
         assert!(err.to_string().contains("Folder"), "{err}");
         let opts = RepoOptions { folder: Some("/does/not/exist".into()), ..Default::default() };

@@ -3,6 +3,9 @@
 //! Each release has `source.json` (name, description …), one executable per system and
 //! `THIRD-PARTY.txt` (licenses), which is saved next to the executable.
 //! Without internet the list from the last start is used, and the executables downloaded then.
+//!
+//! Besides this repo (the built-in list), the user can add source lists: a JSON file at an https URL,
+//! `{ "name": "My sources", "repos": ["owner/repo", …] }`, whose repos publish releases the same way.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -12,7 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
-const RELEASES: &str = "https://api.github.com/repos/eierman324/MuzicStream/releases?per_page=100";
+/// The built-in list: this repo.
+const BUILTIN_REPO: &str = "eierman324/MuzicStream";
 const CATALOG: &str = "catalog.json";
 const LICENSES: &str = "THIRD-PARTY.txt";
 
@@ -35,12 +39,24 @@ pub struct SourceDef {
     /// Path of the source's setup page (manifest `SETUP`), e.g. `/login`.
     #[serde(default)]
     pub setup: Option<String>,
+    /// Name of the source list it comes from (None: built-in).
+    #[serde(default)]
+    pub list: Option<String>,
+    /// Address of that source list (for the offline fallback).
+    #[serde(default)]
+    pub list_url: Option<String>,
     /// Executable built locally (see [`local_sources`]), used instead of a download.
     #[serde(skip)]
     pub local_exe: Option<PathBuf>,
 }
 
 static SOURCES: OnceLock<(PathBuf, Vec<SourceDef>)> = OnceLock::new();
+static LIST_ERRORS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Source lists that could not be loaded by [`load`], as `"<url>: <error>"` (their sources from the last start are used).
+pub fn list_errors() -> &'static [String] {
+    LIST_ERRORS.get().map(Vec::as_slice).unwrap_or_default()
+}
 
 /// The sources loaded by [`load`] (empty before).
 pub fn sources() -> &'static [SourceDef] {
@@ -59,25 +75,109 @@ pub(crate) fn http() -> &'static reqwest::Client {
     })
 }
 
-/// Fetches the newest release of every source and keeps the list for this app run.
-/// Falls back to the list saved in `dir` at the last start. Call once, at app start.
-pub async fn load(dir: &Path) -> Result<&'static [SourceDef], Error> {
-    let saved: Option<Vec<SourceDef>> = std::fs::read(dir.join(CATALOG)).ok().and_then(|b| serde_json::from_slice(&b).ok());
-    let fetched = tokio::time::timeout(Duration::from_secs(8), fetch(saved.as_deref().unwrap_or_default())).await.unwrap_or_else(|_| Err(Error::Server("timed out".into())));
-    let list = match fetched {
-        Ok(list) => {
-            let _ = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(dir.join(CATALOG), serde_json::to_vec_pretty(&list).unwrap_or_default()));
-            list
+/// Fetches the newest release of every source of the built-in repo and of each source list in `lists`
+/// (URLs) and keeps them for this app run. If two sources share an id, the first wins (built-in, then
+/// the lists in order). A part that fails falls back to its sources saved in `dir` at the last start;
+/// failed lists are in [`list_errors`]. Err only when the built-in sources are missing. Call once, at app start.
+pub async fn load(dir: &Path, lists: &[String]) -> Result<&'static [SourceDef], Error> {
+    let saved: Vec<SourceDef> = std::fs::read(dir.join(CATALOG)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let known = |url: Option<&str>| saved.iter().filter(|s| s.list_url.as_deref() == url).cloned().collect::<Vec<_>>();
+    let wait = Duration::from_secs(8);
+    let timed_out = || Err(Error::Server("timed out".into()));
+    // The lists in parallel to the built-in repo, each within the same 8 s
+    let tasks: Vec<_> = lists
+        .iter()
+        .map(|url| {
+            let (url, known) = (url.clone(), known(Some(url)));
+            tokio::spawn(async move { tokio::time::timeout(wait, fetch_from_list(&url, &known)).await.unwrap_or_else(|_| timed_out()) })
+        })
+        .collect();
+    let mut all = Vec::new();
+    let mut error = None;
+    match tokio::time::timeout(wait, fetch(BUILTIN_REPO, &known(None))).await.unwrap_or_else(|_| timed_out()) {
+        Ok(list) => all.extend(list),
+        Err(e) => {
+            let old = known(None);
+            if old.is_empty() {
+                error = Some(Error::Server(format!("source list: {e}")));
+            }
+            all.extend(old);
         }
-        Err(e) => saved.ok_or_else(|| Error::Server(format!("source list: {e}")))?,
-    };
-    let mut list = list;
+    }
+    let mut errors = Vec::new();
+    for (url, task) in lists.iter().zip(tasks) {
+        match task.await.unwrap_or_else(|e| Err(Error::Server(e.to_string()))) {
+            Ok(list) => all.extend(list),
+            Err(e) => {
+                errors.push(format!("{url}: {e}"));
+                all.extend(known(Some(url)));
+            }
+        }
+    }
+    // Contains the fallbacks too, so nothing saved gets lost
+    let _ = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(dir.join(CATALOG), serde_json::to_vec_pretty(&all).unwrap_or_default()));
+    let mut list: Vec<SourceDef> = Vec::new();
+    for s in all {
+        if !list.iter().any(|l| l.id == s.id) {
+            list.push(s);
+        }
+    }
     for local in local_sources() {
         list.retain(|s| s.id != local.id);
         list.push(local);
     }
     let _ = SOURCES.set((dir.to_path_buf(), list));
-    Ok(sources())
+    let _ = LIST_ERRORS.set(errors);
+    match error {
+        Some(e) => Err(e),
+        None => Ok(sources()),
+    }
+}
+
+/// A source list: `{ "name": "My sources", "repos": ["owner/repo", …] }`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SourceList {
+    pub name: String,
+    pub repos: Vec<String>,
+}
+
+/// Parses a source list and checks every repo, as it goes into a URL.
+fn parse_list(body: &[u8]) -> Result<SourceList, String> {
+    let list: SourceList = serde_json::from_slice(body).map_err(|e| format!("not a source list: {e}"))?;
+    if list.name.trim().is_empty() {
+        return Err("the list has no name".into());
+    }
+    static REPO: OnceLock<regex::Regex> = OnceLock::new();
+    let re = REPO.get_or_init(|| regex::Regex::new(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").unwrap());
+    match list.repos.iter().find(|r| !re.is_match(r) || r.split('/').any(|p| p.chars().all(|c| c == '.'))) {
+        Some(bad) => Err(format!("invalid repo \"{bad}\" (expected owner/repo)")),
+        None => Ok(list),
+    }
+}
+
+/// Downloads and checks the source list at `url` (https only).
+pub async fn fetch_list(url: &str) -> Result<SourceList, Error> {
+    if !url.starts_with("https://") {
+        return Err(Error::Server("the address must start with https://".into()));
+    }
+    let fail = |e: reqwest::Error| Error::Server(e.to_string());
+    let body = http().get(url).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
+    parse_list(&body).map_err(Error::Server)
+}
+
+/// The sources of every repo in the list at `url`; one failing repo fails the whole list (it then falls back).
+async fn fetch_from_list(url: &str, known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
+    let list = fetch_list(url).await?;
+    let mut out = Vec::new();
+    for repo in &list.repos {
+        let mut defs = fetch(repo, known).await.map_err(|e| Error::Server(format!("{repo}: {e}")))?;
+        for d in &mut defs {
+            d.list = Some(list.name.clone());
+            d.list_url = Some(url.to_string());
+        }
+        out.extend(defs);
+    }
+    Ok(out)
 }
 
 /// For development: with `MUZIC_LOCAL_SOURCES` set to a `sources/` folder, every source listed in its
@@ -99,6 +199,8 @@ fn local_sources() -> Vec<SourceDef> {
                 exe_url: None,
                 licenses_url: None,
                 setup: m["setup"].as_str().map(str::to_string),
+                list: None,
+                list_url: None,
                 local_exe: Some(exe),
             })
         })
@@ -119,11 +221,13 @@ struct Asset {
     browser_download_url: String,
 }
 
-/// The newest release of every source. `known` (the list from the last start) saves downloading
-/// `source.json` again for versions already seen.
-async fn fetch(known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
+/// The newest release of every source in `repo` (`owner/repo`). `known` (the list from the last start) saves
+/// downloading `source.json` again for versions already seen.
+// shortcut: `known` matches by id and version only, so two repos of one list with the same id and version could mix up; fine while ids are unique
+async fn fetch(repo: &str, known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
     let fail = |e: reqwest::Error| Error::Server(e.to_string());
-    let releases: Vec<Release> = http().get(RELEASES).header("Accept", "application/vnd.github+json").send().await.and_then(|r| r.error_for_status()).map_err(fail)?.json().await.map_err(fail)?;
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=100");
+    let releases: Vec<Release> = http().get(&url).header("Accept", "application/vnd.github+json").send().await.and_then(|r| r.error_for_status()).map_err(fail)?.json().await.map_err(fail)?;
     let mut out = Vec::new();
     for (id, version, rel) in newest(&releases) {
         if let Some(k) = known.iter().find(|k| k.id == id && k.version == version) {
@@ -141,6 +245,8 @@ async fn fetch(known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
             licenses_url: rel.assets.iter().find(|a| a.name == LICENSES).map(|a| a.browser_download_url.clone()),
             local_exe: None,
             setup: m["setup"].as_str().map(str::to_string),
+            list: None,
+            list_url: None,
             id,
             version,
         });
@@ -221,15 +327,24 @@ mod tests {
     #[test]
     fn newest_release_per_source() {
         let rels = [
-            rel("youtube-direct-v1.0.0", &["source.json"]),
-            rel("youtube-direct-v1.10.0", &["source.json"]),
-            rel("youtube-direct-v1.9.0", &["source.json"]),
+            rel("my-source-v1.0.0", &["source.json"]),
+            rel("my-source-v1.10.0", &["source.json"]),
+            rel("my-source-v1.9.0", &["source.json"]),
             rel("audius-v2.0.0", &["source.json"]),
             rel("desktop-v0.1.0", &["muzic.msi"]),
         ];
         let mut got: Vec<_> = newest(&rels).into_iter().map(|(i, v, _)| format!("{i} {v}")).collect();
         got.sort();
-        assert_eq!(got, ["audius 2.0.0", "youtube-direct 1.10.0"]);
+        assert_eq!(got, ["audius 2.0.0", "my-source 1.10.0"]);
         assert!(exe_name("audius").starts_with("muzic-audius-"));
+    }
+
+    #[test]
+    fn source_list_parsing() {
+        let l = parse_list(br#"{ "name": "My sources", "repos": ["some-one/muzic.sources", "A_b/c-1"] }"#).unwrap();
+        assert_eq!((l.name.as_str(), l.repos.len()), ("My sources", 2));
+        for bad in [r#"{"name":"x","repos":["a/b/c"]}"#, r#"{"name":"x","repos":["a"]}"#, r#"{"name":"x","repos":["../.."]}"#, r#"{"name":"x","repos":["a/b?x=1"]}"#, r#"{"name":"","repos":[]}"#, r#"{"repos":[]}"#, "[]"] {
+            assert!(parse_list(bad.as_bytes()).is_err(), "{bad}");
+        }
     }
 }

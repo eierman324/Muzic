@@ -20,8 +20,7 @@ Von Hand:
    | [`musopen/`](musopen/README.de.md) | Musopen, klassische Musik, gemeinfrei | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
    | [`audius/`](audius/README.de.md) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
    | [`library/`](library/README.de.md) | Deine eigenen Audiodateien aus einem Ordner (Tags werden gelesen) | nur lokal | |
-   | [`spotify/`](spotify/README.de.md) | Spielt Spotify-Songs mit deinem eigenen Konto (Premium) über Spotifys Player in einem unsichtbaren Edge; Suche über den Hub | nur Windows | |
-   | [`youtube-direct/`](youtube-direct/README.de.md) | YouTube Music mit Startseite, Alben, Künstlern, Radio; Audio direkt aus der Player-API von YouTube, nichts zu installieren (Vorgehen aus Riff) | nur lokal | |
+   | [`lrclib/`](lrclib/README.de.md) | Songtexte von LRCLIB für alle Songs (spielt keine Musik, `"play": false`) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/lrclib) |
 
 2. **Starten** (siehe README im jeweiligen Ordner)
 3. **HTTPS davor** (bei Cloudflare schon dabei) – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
@@ -32,7 +31,7 @@ Von Hand:
 Jede Quelle ist **eine einzige Rust-Datei** (`<name>/<name>.rs`), und alle sind gleich aufgebaut:
 
 1. `mod manifest` – Steckbrief: Name, Kurzname, Beschreibung, `FEATURES`, `FORMATS`, ob sie auf Cloudflare läuft, ob sie einen Ordner ausliefert (`FOLDER`, siehe unten), eigene Umgebungsvariablen, Port
-2. `mod catalog` – **der einzige Teil, der sich zwischen den Quellen unterscheidet:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`. Was eine Quelle nicht kann, liefert `Err(Error::unsupported())` und fehlt in `FEATURES`.
+2. `mod catalog` – **der einzige Teil, der sich zwischen den Quellen unterscheidet:** `search`, `suggest`, `home`, `track`, `stream`, `album`, `artist`, `playlist`, `radio`, `lookup`, `lyrics`, `import`. Was eine Quelle nicht kann, liefert `Err(Error::unsupported())` und fehlt in `FEATURES`.
 3. `mod shared` – ab `// ==== SHARED ====` bis zum Ende, **in allen Dateien gleich:** HTTP-Typen, CORS, Router nach dem [Standard](../docs/SOURCE-API.de.md), Passwort und signierte Links, Cache, Abgleich (`same_track`), Lizenzfilter, Start als Cloudflare Worker (Wasm) oder lokaler Server
 
 Daneben liegen nur die Dateien, die die Werkzeuge verlangen: `Cargo.toml`/`Cargo.lock`, bei Cloudflare-Quellen dazu `wrangler.toml` und `package.json` (für den Deploy-Button). Jeder Ordner ist eigenständig, weil der Deploy-Button nur diesen einen Ordner kopiert. Deshalb steht der gemeinsame Teil in jeder Datei; `node sources/sync-shared.mjs` kopiert ihn (und die Abhängigkeiten in der `Cargo.toml`) aus `commons/` in alle anderen, die CI prüft das mit `--check`.
@@ -76,6 +75,16 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-aus-stream
 ## Releases
 
 Jede Quelle gibt es auch als eigenständiges Programm, ein GitHub-Release pro Quelle und Version (Tag `<id>-v<version>`), für Windows, macOS und Linux auf x86_64 und aarch64 ([Workflow](../.github/workflows/source-releases.yml)). Für eine neue Version `version` in der `Cargo.toml` der Quelle erhöhen; nach dem Merge wird das Release automatisch gebaut. Das Programm startet die Quelle auf `PORT` (und `HOST`, Standard: alle Schnittstellen) und liest alle Einstellungen aus der Umgebung.
+
+## Quellen-Listen
+
+Die Desktop-App bietet die Quellen dieses Repos zum Hosten mit einem Klick an (die eingebaute Liste). Andere Repos können ihre auch anbieten: In der App fügt man unter „Quellen hosten“ eine Quellen-Liste hinzu, eine JSON-Datei unter einer https-Adresse:
+
+```json
+{ "name": "Meine Quellen", "repos": ["owner/repo"] }
+```
+
+Jedes aufgeführte Repo veröffentlicht GitHub-Releases genau wie die Quellen-Releases dieses Repos ([Workflow](../.github/workflows/source-releases.yml) als Vorlage): ein Release pro Quelle und Version mit dem Tag `<id>-v<version>` und den Dateien `source.json` (das Manifest), `muzic-<id>-<os>-<arch>` (`.exe` unter Windows; `os` ist `windows`, `macos` oder `linux`, `arch` ist `x86_64` oder `aarch64`) und `THIRD-PARTY.txt` (Lizenzen). Die App lädt beim Start das neueste Release jeder Quelle; haben zwei Quellen dieselbe ID, gilt die erste (eingebaut, dann die Listen der Reihe nach).
 
 ## Passwort
 

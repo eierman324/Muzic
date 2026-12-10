@@ -12,7 +12,6 @@ pub mod matching;
 pub mod songid;
 pub mod model;
 pub mod sources;
-pub mod spotify;
 pub mod store;
 
 pub use model::*;

@@ -19,5 +19,12 @@
     "what": "Current music by independent artists via the open Audius API",
     "license": "not public domain, rights remain with the artists",
     "formats": "MP3 320k"
+  },
+  {
+    "url": "https://source.muzic.stream/lrclib/",
+    "name": "LRCLIB",
+    "what": "Synced lyrics from the open LRCLIB database, for every source",
+    "license": "lyrics only, no music",
+    "formats": "–"
   }
 ]
