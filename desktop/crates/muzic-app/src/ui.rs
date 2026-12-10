@@ -204,7 +204,7 @@ impl Render for MuzicApp {
             }
         }
         let body = if self.now_playing && self.pl.current().is_some() {
-            self.render_now_playing(song_tint.unwrap_or(fallback), window.viewport_size().height.as_f32(), cx).into_any_element()
+            self.render_now_playing(song_tint.unwrap_or(fallback), window, cx).into_any_element()
         } else {
             v_flex()
                 .flex_1()
@@ -254,6 +254,7 @@ impl Render for MuzicApp {
             .on_action(cx.listener(|this, _: &PrevTrack, w, cx| this.advance(-1, true, w, cx)))
             .on_action(cx.listener(|this, _: &GoBack, _, cx| this.go_back(cx)))
             .on_action(cx.listener(|this, _: &GoForward, _, cx| this.go_forward(cx)))
+            .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| window.toggle_fullscreen()))
             .on_action(cx.listener(|this, _: &FocusSearch, w, cx| this.search.update(cx, |s, cx| s.focus(w, cx))))
             .child(self.render_title_bar(song_tint.unwrap_or(fallback), cx))
             .child(body)
@@ -380,15 +381,15 @@ impl MuzicApp {
             .child(item("nav-src", Lucide::Globe, "Sources", Page::Sources, *page == Page::Sources, cx))
             .child(item("nav-host", Lucide::Server, "Host sources", Page::MySource, *page == Page::MySource, cx))
             .child(div().w(px(28.)).h(px(1.)).my_1().bg(ACTIVE))
-            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), *page == Page::Library(LibraryTab::Saved), cx))
+            .child(tile("nav-saved", Lucide::Heart, "Saved", 0x4f46e5, 0x9333ea, Page::Library(LibraryTab::Saved), matches!(page, Page::Library(LibraryTab::Saved | LibraryTab::Albums | LibraryTab::Artists)), cx))
             .child(tile(
                 "nav-lib",
-                Lucide::Library,
-                "Library",
+                Lucide::ListMusic,
+                "Playlists",
                 0x047857,
                 0x0e7490,
                 Page::Library(LibraryTab::Playlists),
-                matches!(page, Page::Library(LibraryTab::Playlists | LibraryTab::Albums | LibraryTab::Artists) | Page::Playlist(_)),
+                matches!(page, Page::Library(LibraryTab::Playlists) | Page::Playlist(_)),
                 cx,
             ))
             .child(tile("nav-hist", Lucide::Clock, "Recently played", 0xc2410c, 0x7c2d12, Page::Library(LibraryTab::History), *page == Page::Library(LibraryTab::History), cx))
@@ -946,13 +947,46 @@ impl MuzicApp {
             )
     }
 
-    /// The "Library" tile (#64): own and saved playlists, saved albums, saved artists.
-    fn render_collection(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = h_flex()
+    /// Cover, title and song count of "Saved" (the same on its three tabs) or "Recently played".
+    fn library_header(&self, history: bool) -> Div {
+        let songs = if history { &self.history } else { &self.favorites };
+        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let (from, to, icon, title) = if history { (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")) } else { (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")) };
+        h_flex()
+            .gap_8()
+            .items_end()
+            .child(
+                div()
+                    .size(px(200.))
+                    .flex_shrink_0()
+                    .rounded(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(linear_gradient(135., linear_color_stop(hex(from), 0.), linear_color_stop(hex(to), 1.)))
+                    .child(Icon::new(icon).size(px(72.)).text_color(gpui_kit::white())),
+            )
+            .child(
+                v_flex()
+                    .gap_3()
+                    .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Library")))
+                    .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).child(title))
+                    .child(div().text_color(MUTED).child(meta)),
+            )
+    }
+
+    /// Songs / Albums / Artists switch of the "Saved" tile (#74).
+    fn saved_tabs(&self, tab: LibraryTab, cx: &mut Context<Self>) -> Div {
+        h_flex()
             .gap_3()
-            .child(pill("tab-lists", t!("Playlists"), tab == LibraryTab::Playlists, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Playlists), cx))))
+            .child(pill("tab-songs", t!("Songs"), tab == LibraryTab::Saved, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Saved), cx))))
             .child(pill("tab-albums", t!("Albums"), tab == LibraryTab::Albums, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Albums), cx))))
             .child(pill("tab-artists", t!("Artists"), tab == LibraryTab::Artists, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Library(LibraryTab::Artists), cx))))
+    }
+
+    /// Tile grid: the "Library" tile (#64, own and saved playlists) or saved albums / artists under "Saved" (#74).
+    fn render_collection(&self, tab: LibraryTab, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = if tab == LibraryTab::Playlists { h_flex() } else { self.saved_tabs(tab, cx) }
             .when(tab == LibraryTab::Playlists, |el| {
                 let app = cx.entity().downgrade();
                 el.child(div().flex_1()).child(
@@ -1003,13 +1037,13 @@ impl MuzicApp {
             grid = grid.child(self.card_tile(c, ("saved-card", ix), cx));
         }
         let empty = match tab {
-            LibraryTab::Albums => t!("Album pages have a “Save” button."),
-            LibraryTab::Artists => t!("Artist pages have a “Save” button."),
+            LibraryTab::Albums => t!("No saved albums yet. Album pages have a “Save” button."),
+            LibraryTab::Artists => t!("No saved artists yet. Artist pages have a “Save” button."),
             _ => t!("Create one with + or import a playlist from another service."),
         };
         v_flex()
             .gap_8()
-            .child(page_title(t!("Library")))
+            .child(if tab == LibraryTab::Playlists { page_title(t!("Playlists")).into_any_element() } else { self.library_header(false).into_any_element() })
             .child(tabs)
             .child(if n == 0 { self.render_empty(t!("Empty"), empty, cx) } else { grid.into_any_element() })
             .into_any_element()
@@ -1022,34 +1056,12 @@ impl MuzicApp {
         let (songs, empty) = if tab == LibraryTab::History { (&self.history, t!("Nothing played yet.")) } else { (&self.favorites, t!("Nothing saved yet. Tap the heart on a song.")) };
         let items: Vec<Item> = songs.iter().cloned().map(Item::Song).collect();
         let all: Rc<Vec<Song>> = Rc::new(songs.clone());
-        let meta = [Some(t!("{} songs", songs.len())), total_minutes(songs)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-        let (from, to, icon, title) = if tab == LibraryTab::History { (0xc2410c, 0x7c2d12, Lucide::Clock, t!("Recently played")) } else { (0x4f46e5, 0x9333ea, Lucide::Heart, t!("Saved")) };
         v_flex()
             .gap_8()
-            .child(
-                h_flex()
-                    .gap_8()
-                    .items_end()
-                    .child(
-                        div()
-                            .size(px(200.))
-                            .flex_shrink_0()
-                            .rounded(px(14.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(linear_gradient(135., linear_color_stop(hex(from), 0.), linear_color_stop(hex(to), 1.)))
-                            .child(Icon::new(icon).size(px(72.)).text_color(gpui_kit::white())),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_3()
-                            .child(div().text_sm().font_semibold().text_color(MUTED).child(t!("Library")))
-                            .child(div().text_size(px(56.)).line_height(px(60.)).font_weight(FontWeight::EXTRA_BOLD).child(title))
-                            .child(div().text_color(MUTED).child(meta)),
-                    ),
-            )
-            .child(
+            .child(self.library_header(tab == LibraryTab::History))
+            // Tabs right under the header and no empty button row, so nothing moves when switching tabs
+            .when(tab == LibraryTab::Saved, |el| el.child(self.saved_tabs(tab, cx)))
+            .when(!songs.is_empty(), |el| el.child(
                 h_flex()
                     .gap_3()
                     .when(!all.is_empty(), |el| {
@@ -1066,7 +1078,7 @@ impl MuzicApp {
                     .when(tab == LibraryTab::History && !songs.is_empty(), |el| {
                         el.child(div().flex_1()).child(Button::new("hist-clear").ghost().icon(Lucide::Trash).label(t!("Clear history")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_history(cx))))
                     }),
-            )
+            ))
             .child(if items.is_empty() { self.render_empty(t!("Empty"), empty, cx) } else { self.render_song_list(&items, ("lib", 0), true, cx) })
             .into_any_element()
     }
@@ -1688,7 +1700,8 @@ impl MuzicApp {
     }
 
     /// Full-screen “Now playing”: big cover, controls, up next.
-    fn render_now_playing(&self, tint: Hsla, view_h: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_now_playing(&self, tint: Hsla, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = window.viewport_size();
         let Some(song) = self.pl.current().cloned() else { return div().into_any_element() };
         let fav = self.is_favorite(&song);
         let fav_song = song.clone();
@@ -1697,7 +1710,20 @@ impl MuzicApp {
         let upcoming: Vec<(usize, Song)> = self.pl.queue.iter().cloned().enumerate().skip(start + 1).take(30).collect();
         let src_name = self.pl.src.as_ref().map(|(_, n)| n.clone());
         // Cover as big as possible while title and controls still fit the window
-        let art = (view_h - 400.).clamp(220., 520.);
+        let art = (view.height.as_f32() - 400.).clamp(220., 520.);
+        // While lyrics load the player sits centred, then slides aside for them
+        const GAP: f32 = 72.;
+        let side_w = (view.width.as_f32() - 3. * GAP - art).max(240.);
+        let loading = self.np_lyrics && matches!(self.lyrics, Load::Idle | Load::Loading);
+        let (slide, last) = self.np_slide.get();
+        let now = std::time::Instant::now();
+        let step = (now - last).as_secs_f32().min(0.1) / 0.55;
+        let slide = if loading { (slide - step).max(0.) } else { (slide + step).min(1.) };
+        self.np_slide.set((slide, now));
+        if slide > 0. && slide < 1. {
+            window.request_animation_frame();
+        }
+        let eased = slide * slide * (3. - 2. * slide);
 
         let left = v_flex()
             .w(px(art))
@@ -1770,13 +1796,14 @@ impl MuzicApp {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_np_lyrics(lyrics, cx)))
         };
         let right = v_flex()
-            .flex_1()
-            .min_w_0()
+            .w(px(side_w))
+            .flex_shrink_0()
             .h_full()
             .gap_3()
-            .child(h_flex().gap_2().child(tab("np-tab-q", "Up next", !self.np_lyrics, false, cx)).child(tab("np-tab-l", "Lyrics", self.np_lyrics, true, cx)))
+            // Tabs sit on the right, so they stay usable while the lyrics load and the column is still closed
+            .child(h_flex().justify_end().gap_2().child(tab("np-tab-q", "Up next", !self.np_lyrics, false, cx)).child(tab("np-tab-l", "Lyrics", self.np_lyrics, true, cx)))
             .child(if self.np_lyrics {
-                self.render_lyrics(cx)
+                v_flex().flex_1().min_h_0().opacity(eased).child(self.render_lyrics(window, cx)).into_any_element()
             } else {
                 div()
                     .id("np-next-list")
@@ -1800,12 +1827,21 @@ impl MuzicApp {
             .child(
                 h_flex()
                     .size_full()
-                    .px(px(72.))
+                    .px(px(GAP))
                     .py_10()
-                    .gap(px(72.))
                     .items_center()
+                    .child(div().flex_1())
                     .child(left)
-                    .child(right),
+                    .child(div().flex_1())
+                    // Opens from the right edge; its content stays anchored there (negative margin) while it grows
+                    .child(
+                        h_flex()
+                            .w(px((GAP + side_w) * eased))
+                            .flex_shrink_0()
+                            .h_full()
+                            .child(div().w(px(GAP)).ml(px((GAP + side_w) * (eased - 1.))).flex_shrink_0())
+                            .child(right),
+                    ),
             )
             .into_any_element()
     }
@@ -1813,8 +1849,7 @@ impl MuzicApp {
 
 impl MuzicApp {
     /// Lyrics beside “Now playing” (#31): the current line (and word) lights up, a click seeks there.
-    fn render_lyrics(&self, cx: &mut Context<Self>) -> AnyElement {
-        let dim = gpui_kit::white().opacity(0.38);
+    fn render_lyrics(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let msg = |text: String| div().flex_1().pt_10().text_lg().text_color(gpui_kit::white().opacity(0.6)).child(text).into_any_element();
         let l = match &self.lyrics {
             Load::Ready(Some(l)) => l,
@@ -1848,39 +1883,78 @@ impl MuzicApp {
         }
         let ms = self.pos_ms();
         let active = l.lines.iter().rposition(|x| x.t <= ms + 150.0);
-        if let Some(a) = active.filter(|_| self.lyrics_line.get() != active) {
-            self.lyrics_line.set(active);
-            // Keep the current line a few lines below the top
-            self.lyrics_scroll.scroll_to_top_of_item(a.saturating_sub(3));
-        }
+        self.glide_lyrics(active, window);
+        // Opacities fade smoothly, worked out from the position alone: upcoming 38 %, current 100 %, past 55 %
+        let fade = |x: f64, len: f64| {
+            let f = (x / len.max(1.0)).clamp(0.0, 1.0) as f32;
+            f * f * (3. - 2. * f)
+        };
+        let m = ms + 150.0;
         for (i, line) in l.lines.iter().enumerate() {
             let on = Some(i) == active;
-            let past = active.is_some_and(|a| i < a);
+            let next = l.lines.get(i + 1).map_or(f64::INFINITY, |n| n.t);
+            let op = if m < line.t {
+                0.38
+            } else if m < next {
+                0.38 + 0.62 * fade(m - line.t, 350.0)
+            } else {
+                1. - 0.45 * fade(m - next, 350.0)
+            };
             let t = line.t;
             let mut p = h_flex()
                 .id(("lyr", i))
                 .flex_wrap()
-                .py_1p5()
+                .py_2()
                 .cursor_pointer()
-                .text_size(px(26.))
-                .line_height(px(34.))
+                .text_size(px(38.))
+                .line_height(px(48.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(if on { gpui_kit::white() } else if past { gpui_kit::white().opacity(0.55) } else { dim })
+                .text_color(gpui_kit::white().opacity(op))
                 .hover(|s| s.text_color(gpui_kit::white().opacity(0.75)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, _| this.seek_ms(t)));
-            if on && !line.words.is_empty() {
-                // Word sync: words light up as they are sung
-                for w in &line.words {
-                    let end = w.end.unwrap_or(w.t + 300.0);
-                    let f = ((ms - w.t) / (end - w.t).max(1.0)).clamp(0.0, 1.0) as f32;
-                    p = p.child(div().whitespace_nowrap().text_color(gpui_kit::white().opacity(0.38 + 0.62 * f)).child(w.text.clone()));
+            if !line.words.is_empty() {
+                // Word sync: each word lights up as a whole, fading in for as long as it is sung
+                for (k, w) in line.words.iter().enumerate() {
+                    let until = line.words.get(k + 1).map(|x| x.t).or(w.end).unwrap_or(w.t + 300.0);
+                    let wop = 0.38 + 0.62 * fade(ms - w.t, until - w.t);
+                    p = p.child(div().whitespace_nowrap().when(on, |el| el.text_color(gpui_kit::white().opacity(wop))).child(w.text.clone()));
                 }
             } else {
-                p = p.child(if line.text.trim().is_empty() { "♪".to_string() } else { line.text.clone() });
+                // One child per word, so long lines wrap instead of being cut off
+                let text = if line.text.trim().is_empty() { "♪" } else { line.text.as_str() };
+                for word in text.split_inclusive(' ') {
+                    p = p.child(div().whitespace_nowrap().child(word.to_string()));
+                }
             }
             col = col.child(p);
         }
         col.child(foot).into_any_element()
+    }
+}
+
+impl MuzicApp {
+    /// Glides the lyrics so the current line sits in the upper third; pauses for a moment after the user scrolls.
+    fn glide_lyrics(&self, active: Option<usize>, window: &mut Window) {
+        let (last, user_at, frame) = self.lyrics_glide.get();
+        let now = std::time::Instant::now();
+        let dt = (now - frame).as_secs_f32().min(0.1);
+        let mut y = self.lyrics_scroll.offset().y.as_f32();
+        let user_at = if (y - last).abs() > 1. { Some(now) } else { user_at };
+        let resting = user_at.is_some_and(|t| now - t < std::time::Duration::from_secs(3));
+        if let (Some(item), false) = (active.and_then(|a| self.lyrics_scroll.bounds_for_item(a)), resting) {
+            let view = self.lyrics_scroll.bounds();
+            // Child bounds are unscrolled, so this is independent of the current offset
+            let target = (view.top() - item.top()).as_f32() + view.size.height.as_f32() * 0.3;
+            let target = target.clamp(-self.lyrics_scroll.max_offset().y.as_f32(), 0.);
+            y += (target - y) * (1. - (-dt * 7.).exp());
+            if (target - y).abs() < 0.5 {
+                y = target;
+            } else {
+                window.request_animation_frame();
+            }
+            self.lyrics_scroll.set_offset(point(px(0.), px(y)));
+        }
+        self.lyrics_glide.set((y, user_at, now));
     }
 }
 

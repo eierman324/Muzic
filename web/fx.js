@@ -20,6 +20,8 @@ export const PRESETS = {
   "Hip-hop": [5, 4.5, 1.5, 3, -1, -1, 1.5, -0.5, 1.5, 3],
   Loudness: [5, 3.5, 0, 0, -2, 0, -1, -3, 4, 1],
 };
+// The current stream comes in real time, one at a time (e.g. Spotify): no crossfade, no other tempo
+let exclusive = false;
 const DEFAULT = { eq: PRESETS.Flat, preset: "Flat", custom: [], normalize: false, crossfade: 0, speed: 1, pitch: 0, reverb: 0, echo: 0, distortion: 0, mono: false, boost: false };
 
 export let fx = { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
@@ -217,7 +219,8 @@ export function apply() {
   // Pitch as in Riff: playback faster/slower without keeping the pitch
   const shift = Math.pow(2, fx.pitch / 12);
   audio.preservesPitch = fx.pitch === 0;
-  audio.playbackRate = fx.speed * shift;
+  // An exclusive stream comes in real time: it cannot play faster or slower
+  audio.playbackRate = exclusive ? 1 : fx.speed * shift;
   if (!g && needsGraph()) build();
   if (!g) return;
   const t = g.ctx.currentTime;
@@ -274,8 +277,12 @@ export const active = () => fx.speed !== 1 || fx.pitch !== 0 || fx.reverb > 0 ||
 
 // ---------- Crossfade (as in Riff: the old song plays on in a second element and fades out) ----------
 let fading = false;
+export const setExclusive = (on) => {
+  exclusive = on;
+  apply();
+};
 function crossfadeTick() {
-  const x = fx.crossfade;
+  const x = exclusive ? 0 : fx.crossfade;
   const dur = audio.duration;
   if (!g || !x || fading || audio.paused || audio.loop || !isFinite(dur) || dur < Math.max(2 * x, 20) || audio.currentTime < dur - x) return;
   fading = true;

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Downloads the desktop app's runtime files for macOS/Linux to desktop/vendor/ (not in Git).
 #   - cloudflared (Quick Tunnel, Apache-2.0) from github.com/cloudflare/cloudflared
-# Deno, yt-dlp and bgutil (YouTube Music source) are downloaded by the app on first use.
 # libmpv comes from the system here: macOS `brew install mpv`, Linux `apt install libmpv2`
 # (or libmpv-dev for building). Windows: scripts/fetch-vendor.ps1.
 set -euo pipefail

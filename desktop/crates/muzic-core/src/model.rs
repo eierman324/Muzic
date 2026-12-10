@@ -424,6 +424,10 @@ pub struct Stream {
     pub codec: Option<String>,
     pub bitrate: Option<f64>,
     pub expires: Option<f64>,
+    /// See `StreamResponse::exclusive`.
+    pub exclusive: bool,
+    /// See `StreamResponse::events`.
+    pub events: Option<String>,
     pub src: String,
     pub src_name: String,
     pub id: String,

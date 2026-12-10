@@ -160,6 +160,12 @@ pub struct StreamResponse {
     pub bitrate: Option<f64>,
     #[serde(default, deserialize_with = "de_opt_num")]
     pub expires: Option<f64>,
+    /// Only one stream of the source plays at a time: no crossfade, no overlap.
+    #[serde(default)]
+    pub exclusive: bool,
+    /// Server-sent events for this stream (e.g. pause or skip in another Spotify app).
+    #[serde(default)]
+    pub events: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -205,6 +211,9 @@ pub struct LookupQuery {
     pub isrc: Option<String>,
     #[serde(rename = "ytId", skip_serializing_if = "Option::is_none")]
     pub yt_id: Option<String>,
+    /// The song's normalized link (e.g. an open.spotify.com track), for sources that only play.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

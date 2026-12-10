@@ -1,7 +1,6 @@
 # Downloads the desktop app's runtime files to desktop/vendor/ (not in Git):
 #   - libmpv-2.dll  (playback, LGPL)  from github.com/shinchiro/mpv-winbuild-cmake
 #   - cloudflared.exe (Quick Tunnel, Apache-2.0) from github.com/cloudflare/cloudflared
-# Deno, yt-dlp and bgutil (YouTube Music source) are downloaded by the app on first use.
 # Versions are pinned so builds stay reproducible.
 
 $ErrorActionPreference = 'Stop'

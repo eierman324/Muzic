@@ -15,7 +15,7 @@ use muzic_player::{Event as PlayerEvent, Player};
 use crate::rt::run;
 use crate::t;
 
-actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward]);
+actions!(muzic, [PlayPause, NextTrack, PrevTrack, FocusSearch, GoBack, GoForward, ToggleFullscreen]);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
@@ -68,6 +68,12 @@ pub struct PlayerUi {
     pub loading: bool,
     pub src: Option<(String, String)>, // (source ID, name)
     pub failed: Vec<String>,
+    /// Songs in a row that could not be loaded; playback stops at 3.
+    errors: u32,
+    /// The current stream allows no crossfade (`Stream::exclusive`).
+    exclusive: bool,
+    /// Another player took the (exclusive) source: paused, and play asks the source again.
+    taken: bool,
     pub volume: f64,
     pub shuffle: bool,
     pub repeat: Repeat,
@@ -190,8 +196,10 @@ pub struct MuzicApp {
     /// Chosen candidate per song ("wrong lyrics" → next one)
     pub lyrics_pick: std::collections::HashMap<String, u32>,
     pub lyrics_scroll: ScrollHandle,
-    /// Line last scrolled to
-    pub lyrics_line: std::cell::Cell<Option<usize>>,
+    /// Lyrics auto-scroll: offset last set, when the user last scrolled, last frame
+    pub lyrics_glide: std::cell::Cell<(f32, Option<Instant>, Instant)>,
+    /// “Now playing” layout: 0 = player centred (lyrics loading), 1 = beside lyrics or queue; last frame
+    pub np_slide: std::cell::Cell<(f32, Instant)>,
     /// When `pl.pos` was last set, to move the lyrics on between position events
     pub pos_at: std::time::Instant,
     pub forward: Vec<Page>,
@@ -517,7 +525,8 @@ impl MuzicApp {
             lyrics_for: None,
             lyrics_pick,
             lyrics_scroll: ScrollHandle::new(),
-            lyrics_line: Default::default(),
+            lyrics_glide: std::cell::Cell::new((0.0, None, Instant::now())),
+            np_slide: std::cell::Cell::new((1.0, Instant::now())),
             pos_at: std::time::Instant::now(),
             forward: Vec::new(),
             tints: Default::default(),
@@ -867,6 +876,9 @@ impl MuzicApp {
                     return;
                 }
             };
+            if stream.exclusive {
+                this.update_in(cx, |_, w, cx| w.push_notification(t!("Recorded in real time: this can take as long as the song"), cx)).ok();
+            }
             let ext = if with_fx { "flac" } else { file_ext(stream.mime.as_deref(), stream.codec.as_deref()) };
             let name: String = format!("{} - {}.{ext}", song.subtitle(), song.title).chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
             let dir = std::env::home_dir().map(|h| h.join("Downloads")).filter(|d| d.is_dir()).or_else(std::env::home_dir).unwrap_or_default();
@@ -881,7 +893,12 @@ impl MuzicApp {
                 let url = stream.url.clone();
                 run(async move {
                     let Some(http) = http else { return Err("closed".to_string()) };
-                    let mut r = http.get(&url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
+                    let mut r = http.get(&url).send().await.map_err(|e| e.to_string())?;
+                    if !r.status().is_success() {
+                        let status = r.status();
+                        let v: serde_json::Value = r.json().await.unwrap_or_default();
+                        return Err(v["error"].as_str().map_or_else(|| status.to_string(), str::to_string));
+                    }
                     let mut f = tokio::fs::File::create(&p).await.map_err(|e| e.to_string())?;
                     while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
                         tokio::io::AsyncWriteExt::write_all(&mut f, &chunk).await.map_err(|e| e.to_string())?;
@@ -965,7 +982,9 @@ impl MuzicApp {
 
     pub fn apply_fx(&mut self, save: bool, cx: &mut Context<Self>) {
         if let Some(p) = &self.player {
-            let (af, speed) = (muzic_player::with_boost(&self.fx.mpv_af(), self.boost), self.fx.mpv_speed());
+            // An exclusive stream comes in real time: it cannot play faster or slower
+            let speed = if self.pl.exclusive { 1.0 } else { self.fx.mpv_speed() };
+            let af = muzic_player::with_boost(&self.fx.mpv_af(), self.boost);
             if af != self.fx_applied.0 {
                 let _ = p.set_af(&af);
                 let _ = p.set_volume(self.pl.volume * self.fade);
@@ -996,7 +1015,7 @@ impl MuzicApp {
     /// Crossfade: fades in at the start and out at the end of a song.
     /// shortcut: one mpv instance, so the songs don't overlap; a second player would be needed for that.
     fn crossfade_volume(&mut self) {
-        let x = self.fx.crossfade as f64;
+        let x = if self.pl.exclusive { 0.0 } else { self.fx.crossfade as f64 };
         let (pos, dur) = (self.pl.pos, self.pl.dur);
         let f = if x > 0.0 && dur > (2.0 * x).max(20.0) { (pos / x).min((dur - pos) / x).clamp(0.0, 1.0) } else { 1.0 };
         if (f - self.fade).abs() > 0.02 || (f == 1.0 && self.fade != 1.0) {
@@ -1036,7 +1055,9 @@ impl MuzicApp {
             return;
         }
         self.lyrics_for = Some(want.clone());
-        self.lyrics_line.set(None);
+        // A new song starts at the top
+        self.lyrics_scroll.set_offset(point(px(0.), px(0.)));
+        self.lyrics_glide.set((0.0, None, Instant::now()));
         if !self.core.backend().usable() {
             self.lyrics = Load::Failed(t!("Lyrics need a backend (Settings)").into());
             return;
@@ -1356,6 +1377,7 @@ impl MuzicApp {
         };
         self.pl.token += 1;
         let token = self.pl.token;
+        self.pl.taken = false;
         self.pl.loading = true;
         let start_at = std::mem::take(&mut self.pl.resume_at);
         self.pl.pos = start_at;
@@ -1386,6 +1408,12 @@ impl MuzicApp {
                 }
                 match r {
                     Ok(stream) => {
+                        this.pl.errors = 0;
+                        this.pl.exclusive = stream.exclusive;
+                        this.apply_fx(false, cx);
+                        if let Some(url) = stream.events.clone() {
+                            this.follow_events(url, token, window, cx);
+                        }
                         this.pl.src = Some((stream.src.clone(), stream.src_name.clone()));
                         if let Some(m) = &mut this.media {
                             m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
@@ -1400,12 +1428,63 @@ impl MuzicApp {
                         this.pl.loading = false;
                         window.push_notification(format!("“{}”: {e}", song.title), cx);
                         this.pl.failed.clear();
-                        this.advance(1, false, window, cx);
+                        this.pl.errors += 1;
+                        if this.pl.errors < 3 {
+                            this.advance(1, false, window, cx);
+                        } else {
+                            this.pl.errors = 0;
+                            this.pl.paused = true;
+                            window.push_notification(t!("Several songs in a row failed – check your sources"), cx);
+                        }
                     }
                 }
                 cx.notify();
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// Carries out what the source reports for the current stream (pause or skip in another Spotify app),
+    /// until another song starts.
+    fn follow_events(&mut self, url: String, token: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let (tx, rx) = async_channel::unbounded::<serde_json::Value>();
+        let core = self.core.clone();
+        cx.background_spawn(run(async move { core.stream_events(&url, |v| tx.send_blocking(v).is_ok()).await })).detach();
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(v) = rx.recv().await {
+                use muzic_os::Command as C;
+                let c = match v["type"].as_str() {
+                    Some("pause") => Some(C::Pause),
+                    Some("play") => Some(C::Play),
+                    Some("next") => Some(C::Next),
+                    Some("seek") => Some(C::SeekTo(v["position"].as_f64().unwrap_or(0.0))),
+                    _ => None,
+                };
+                let taken = v["type"] == "taken";
+                let go = this.update_in(cx, |this, window, cx| {
+                    if this.pl.token != token {
+                        return false;
+                    }
+                    if taken && !this.pl.taken {
+                        if !this.pl.paused {
+                            this.on_os_command(C::Pause, window, cx);
+                        }
+                        this.pl.taken = true;
+                        let name = this.pl.src.as_ref().map(|s| s.1.clone()).unwrap_or_default();
+                        window.push_notification(t!("{} now plays in another player", name), cx);
+                        cx.notify();
+                    }
+                    if let Some(c) = c {
+                        this.on_os_command(c, window, cx);
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(go, Ok(true)) {
+                    break; // dropping `rx` ends the connection
+                }
+            }
         })
         .detach();
     }
@@ -1476,6 +1555,11 @@ impl MuzicApp {
         if self.pl.index.is_none() {
             return;
         }
+        if self.pl.taken {
+            // Another player took the source: ask it again at the same position
+            self.pl.resume_at = self.pl.pos;
+            return self.load_current(None, window, cx);
+        }
         if self.pl.loading || self.pl.src.is_some() {
             if let Some(p) = &self.player {
                 let _ = p.toggle_pause();
@@ -1492,6 +1576,25 @@ impl MuzicApp {
     }
 
     fn on_player_event(&mut self, ev: PlayerEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // An exclusive stream cut off early may have been taken by another player, whose message can come a moment later
+        let early = matches!(ev, PlayerEvent::Failed(_)) || (matches!(ev, PlayerEvent::Ended) && self.pl.dur - self.pl.pos > 5.0);
+        if self.pl.exclusive && !self.pl.taken && early {
+            let token = self.pl.token;
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if this.pl.token == token {
+                        this.handle_player_event(ev, window, cx);
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        self.handle_player_event(ev, window, cx);
+    }
+
+    fn handle_player_event(&mut self, ev: PlayerEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
             PlayerEvent::Loading => self.pl.loading = true,
             PlayerEvent::Loaded => {
@@ -1527,6 +1630,8 @@ impl MuzicApp {
                 let v = if self.pl.dur > 0.0 { (p / self.pl.dur * 1000.0) as f32 } else { 0.0 };
                 self.seek.update(cx, |s, cx| s.set_value(v, window, cx));
             }
+            // Cut off because another player took the source: stay paused
+            PlayerEvent::Ended | PlayerEvent::Failed(_) if self.pl.taken => {}
             PlayerEvent::Ended => {
                 // End: next song, otherwise load radio based on the last song
                 let last = self.pl.index.is_some_and(|i| i + 1 >= self.pl.queue.len());

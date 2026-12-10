@@ -130,6 +130,10 @@ The audio URL MUST:
 - support **range requests** (`Accept-Ranges: bytes`, response `206`), otherwise seeking does not work,
 - send CORS headers (in “Fastest source” mode the player uses them to measure who delivers data first).
 
+Optional: `"exclusive": true` says that only one stream of the source can play at a time (e.g. `sources/spotify`, which plays in real time). The player then turns crossfade and tempo changes off for this song, so it never opens a second stream and plays in real time.
+
+Optional: `"events": "https://…"` is a URL of [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (signed like the audio URL, with CORS) for while the song plays. Each event's data is JSON: `{"type": "pause"}`, `{"type": "play"}`, `{"type": "next"}` or `{"type": "seek", "position": 42.5}` (seconds). `{"type": "taken"}` says another player started a song in this source, so this stream ended: the player pauses without an error and asks again when the user presses play. The player does the same, so a song can be controlled elsewhere, e.g. in another Spotify app for `sources/spotify`. The player closes the connection when another song starts. A source may end each answer (Cloudflare quick tunnels pass on no open stream); the player then reconnects with `Last-Event-ID`, as browsers do, so the source can send what it missed.
+
 ---
 
 ## 5. Optional endpoints
@@ -150,8 +154,10 @@ Only offer them if the matching feature is listed in the manifest.
 Checks for several songs at once whether the source has them. The player uses this for favorites and history (songs no active source has are greyed out). Without `lookup` the player falls back to `/search`, which is slower.
 
 ```json
-{ "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…" } ] }
+{ "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
+`link` is the song's normalized link (e.g. its Spotify page). A source that only plays, like `sources/spotify`, can answer from it alone and echo the other fields.
+
 At most 25 entries per request. Response in the same order, `null` for “not available”:
 ```json
 { "results": [ Track, null ] }

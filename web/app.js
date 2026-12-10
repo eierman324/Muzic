@@ -817,8 +817,9 @@ async function downloadSong(t, withFx) {
   let s;
   try {
     s = await S.resolve(t);
+    if (s.exclusive) toast(tr("Recorded in real time: this can take as long as the song"));
     const r = await fetch(s.url);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     let blob = await r.blob();
     let ext = AUDIO_EXT[(blob.type || s.mime || "").split(";")[0].trim()] || "audio";
     if (withFx) {
@@ -1771,6 +1772,7 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   P.index = i;
   const t = current();
   const token = ++loadToken;
+  P.taken = false;
   if (!keepTime) {
     P.failedSrcs = [];
     P.restoreAt = 0;
@@ -1796,6 +1798,8 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
     if (!s || (s.expires && s.expires * 1000 < Date.now() + 60_000)) s = await S.resolve(t, { only, skip: P.failedSrcs });
     if (token !== loadToken) return;
     P.cur = s;
+    Fx.setExclusive(!!s.exclusive);
+    followEvents(s.events);
     P.audioKey = t.key;
     audio.src = s.url;
     if (autoplay) audio.play().catch(() => {});
@@ -1804,9 +1808,36 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   } catch (e) {
     if (token !== loadToken) return;
     P.cur = null;
+    followEvents(null);
     renderSourceChip();
     failed(t, e.message);
   }
+}
+
+// What the source reports for the current stream (pause or skip in another Spotify app)
+let events = null;
+function followEvents(url) {
+  events?.close();
+  events = null;
+  if (!url || !/^https?:\/\//.test(url)) return;
+  events = new EventSource(url);
+  events.onmessage = (m) => {
+    let e;
+    try {
+      e = JSON.parse(m.data);
+    } catch {
+      return;
+    }
+    if (e.type === "pause") audio.pause();
+    else if (e.type === "play") audio.play().catch(() => {});
+    else if (e.type === "next") next();
+    else if (e.type === "seek" && isFinite(e.position)) audio.currentTime = e.position;
+    else if (e.type === "taken" && !P.taken) {
+      P.taken = true;
+      audio.pause();
+      toast(tr("{src} now plays in another player", { src: P.cur?.srcName || "" }));
+    }
+  };
 }
 
 // Finds the next 3 songs in the sources and fetches the next song's stream URL in advance
@@ -1887,6 +1918,11 @@ function prev() {
 function togglePlay() {
   if (!current()) return toast(tr("Pick a song first"));
   if (!audio.getAttribute("src")) return load(P.index, true, { keepTime: true });
+  // Another player took the source: ask it again at the same position
+  if (P.taken) {
+    P.restoreAt = audio.currentTime || P.restoreAt;
+    return load(P.index, true, { keepTime: true });
+  }
   audio.paused ? audio.play().catch(() => {}) : audio.pause();
 }
 function addToQueue(item) {
@@ -2193,14 +2229,20 @@ audio.addEventListener("canplay", () => {
   }
 });
 audio.addEventListener("ended", () => {
-  if (P.repeat === "one") return;
+  if (P.repeat === "one" || P.taken) return;
   const n = nextIndex();
   if (n >= 0) load(n);
   else setPlayIcon();
 });
 // Error while loading/playing: try the next source at the same position
+// An exclusive source cut off by another player says so on its events: give that a moment to arrive
 audio.addEventListener("error", () => {
-  if (!audio.getAttribute("src") || !current() || !P.cur) return;
+  const token = loadToken;
+  if (P.cur?.exclusive) setTimeout(() => token === loadToken && audioFailed(), 1500);
+  else audioFailed();
+});
+function audioFailed() {
+  if (!audio.getAttribute("src") || !current() || !P.cur || P.taken) return;
   P.failedSrcs.push(P.cur.src);
   P.restoreAt = audio.currentTime || P.restoreAt;
   const left = (current().alts || []).filter((a) => S.byId(a.src)?.enabled && !P.failedSrcs.includes(a.src));
@@ -2209,7 +2251,7 @@ audio.addEventListener("error", () => {
     return load(P.index, true, { keepTime: true });
   }
   failed(current(), tr("no source could play it"));
-});
+}
 
 let lastSave = 0;
 audio.addEventListener("timeupdate", () => {

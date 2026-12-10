@@ -137,6 +137,16 @@ impl Muzic {
         self.sync_now().await
     }
 
+    /// Reports to the backend's source index where a source hosted here runs now (`None`: offline).
+    /// Returns its fixed address (docs/BACKEND-API.md, "Fixed addresses for hosted sources").
+    pub async fn report_source(&self, id: &str, url: Option<&str>) -> Result<Option<String>, Error> {
+        let path = format!("v1/source-index/{id}");
+        match url {
+            Some(u) => Ok(self.authed(reqwest::Method::PUT, &path, Some(json!({ "url": u }))).await?["url"].as_str().map(str::to_string)),
+            None => self.authed(reqwest::Method::DELETE, &path, None).await.map(|_| None),
+        }
+    }
+
     /// Ends the session; the library stays on this device.
     pub async fn logout(&self) {
         let _ = self.authed(reqwest::Method::POST, "v1/auth/logout", None).await;

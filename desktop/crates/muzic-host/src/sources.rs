@@ -32,6 +32,12 @@ pub struct SourceDef {
     /// Download address of the release's `THIRD-PARTY.txt` (older releases have none).
     #[serde(default)]
     pub licenses_url: Option<String>,
+    /// Path of the source's setup page (manifest `SETUP`), e.g. `/login`.
+    #[serde(default)]
+    pub setup: Option<String>,
+    /// Executable built locally (see [`local_sources`]), used instead of a download.
+    #[serde(skip)]
+    pub local_exe: Option<PathBuf>,
 }
 
 static SOURCES: OnceLock<(PathBuf, Vec<SourceDef>)> = OnceLock::new();
@@ -65,8 +71,38 @@ pub async fn load(dir: &Path) -> Result<&'static [SourceDef], Error> {
         }
         Err(e) => saved.ok_or_else(|| Error::Server(format!("source list: {e}")))?,
     };
+    let mut list = list;
+    for local in local_sources() {
+        list.retain(|s| s.id != local.id);
+        list.push(local);
+    }
     let _ = SOURCES.set((dir.to_path_buf(), list));
     Ok(sources())
+}
+
+/// For development: with `MUZIC_LOCAL_SOURCES` set to a `sources/` folder, every source listed in its
+/// `sources.json` that has a release build (`<id>/target/release/muzic-<id>`) is offered from there,
+/// so a new or changed source can be hosted before it has a GitHub release.
+fn local_sources() -> Vec<SourceDef> {
+    let Some(dir) = std::env::var_os("MUZIC_LOCAL_SOURCES").map(PathBuf::from) else { return Vec::new() };
+    let list: Vec<serde_json::Value> = std::fs::read(dir.join("sources.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    list.iter()
+        .filter_map(|m| {
+            let id = m["id"].as_str()?;
+            let exe = dir.join(id).join("target").join("release").join(format!("muzic-{id}{}", std::env::consts::EXE_SUFFIX));
+            exe.is_file().then(|| SourceDef {
+                id: id.to_string(),
+                name: format!("{} (local)", m["name"].as_str().unwrap_or(id)),
+                description: m["description"].as_str().unwrap_or_default().to_string(),
+                folder: m["folder"].as_bool().unwrap_or(false),
+                version: "local".into(),
+                exe_url: None,
+                licenses_url: None,
+                setup: m["setup"].as_str().map(str::to_string),
+                local_exe: Some(exe),
+            })
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -103,6 +139,8 @@ async fn fetch(known: &[SourceDef]) -> Result<Vec<SourceDef>, Error> {
             folder: m["folder"].as_bool().unwrap_or(false),
             exe_url: rel.assets.iter().find(|a| a.name == exe).map(|a| a.browser_download_url.clone()),
             licenses_url: rel.assets.iter().find(|a| a.name == LICENSES).map(|a| a.browser_download_url.clone()),
+            local_exe: None,
+            setup: m["setup"].as_str().map(str::to_string),
             id,
             version,
         });
@@ -139,6 +177,9 @@ pub(crate) fn exe_name(id: &str) -> String {
 /// The executable of `def`, downloaded on first use into `<dir>/<id>/<version>/`.
 /// Older versions of that source are removed afterwards.
 pub(crate) async fn executable(def: &SourceDef) -> Result<PathBuf, Error> {
+    if let Some(exe) = &def.local_exe {
+        return Ok(exe.clone());
+    }
     let dir = dir().ok_or_else(|| Error::Server("source list not loaded".into()))?.join(&def.id);
     let path = dir.join(&def.version).join(exe_name(&def.id));
     if path.is_file() {

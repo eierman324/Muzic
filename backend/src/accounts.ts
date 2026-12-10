@@ -37,7 +37,7 @@ async function body(c: C): Promise<Record<string, any>> {
 }
 
 // Mounted under /v1 next to the catalog routes, so the middleware is limited to these paths
-const OWN = ["/auth/*", "/me", "/sessions", "/sessions/*", "/sync", "/export"];
+const OWN = ["/auth/*", "/me", "/sessions", "/sessions/*", "/sync", "/export", "/source-index/*"];
 const LOGGED_IN = OWN.filter((p) => p !== "/auth/*").concat("/auth/logout");
 
 for (const p of OWN)
@@ -112,7 +112,7 @@ async function useCode(db: Db, email: string, code: unknown): Promise<boolean> {
 
 /** Removes an account with everything stored for it. */
 export async function deleteUser(db: Db, user: string, email: string | null) {
-  for (const t of ["records", "sessions", "identities"]) await db.run(`DELETE FROM ${t} WHERE user_id = ?`, user);
+  for (const t of ["records", "sessions", "identities", "source_index"]) await db.run(`DELETE FROM ${t} WHERE user_id = ?`, user);
   await db.run("DELETE FROM users WHERE id = ?", user);
   if (email) await db.run("DELETE FROM login_codes WHERE email = ?", email);
 }
@@ -259,10 +259,61 @@ accounts.post("/sync", async (c) => {
   return c.json({ seq: end, applied: r.changes });
 });
 
+// ---------- Fixed addresses for sources hosted on a device ----------
+// The device reports where a source runs now (a tunnel address that changes on every start);
+// `/user/<user>/<id>/…` (index.ts) redirects there. Traffic itself does not pass this backend.
+
+/** Reports older than this count as offline: the device reports every few minutes while the source runs. */
+export const SOURCE_FRESH = 15 * MIN;
+const MAX_INDEXED = 50;
+const SOURCE_ID = /^[a-z0-9]{6,32}$/i;
+
+/** Where a source may point: Cloudflare quick tunnels; plain localhost too when this backend runs locally (tests). */
+// shortcut: only quick tunnels, so the index is no open redirect; widen when the app gets other tunnel kinds.
+function tunnelUrl(c: C, v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 300) return null;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  const local = /^(localhost|127\.0\.0\.1)$/;
+  const ok = (u.protocol === "https:" && /^[a-z0-9-]+\.trycloudflare\.com$/.test(u.hostname)) || (u.protocol === "http:" && local.test(u.hostname) && local.test(new URL(c.req.url).hostname));
+  if (!ok || u.username || u.password) return null;
+  return `${u.origin}${u.pathname.replace(/\/?$/, "/")}`;
+}
+
+/** Sets where the source `id` of this user runs now; the answer has its fixed address. */
+accounts.put("/source-index/:id", async (c) => {
+  const id = c.req.param("id");
+  const url = tunnelUrl(c, (await body(c)).url);
+  if (!SOURCE_ID.test(id) || !url) return c.json({ error: "invalid source id or url" }, 400);
+  const db = c.var.db;
+  const n = (await db.first<{ n: number }>("SELECT count(*) AS n FROM source_index WHERE user_id = ? AND id != ?", c.var.user, id))?.n ?? 0;
+  if (n >= MAX_INDEXED) return c.json({ error: "too many sources" }, 413);
+  await db.run(
+    "INSERT INTO source_index (user_id, id, url, updated) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET url = excluded.url, updated = excluded.updated",
+    c.var.user,
+    id,
+    url,
+    Date.now(),
+  );
+  const base = setting(c, "SOURCE_INDEX_URL") ?? new URL(c.req.url).origin;
+  return c.json({ url: `${base.replace(/\/$/, "")}/user/${c.var.user}/${id}/` });
+});
+
+/** The source went offline. */
+accounts.delete("/source-index/:id", async (c) => {
+  await c.var.db.run("DELETE FROM source_index WHERE user_id = ? AND id = ?", c.var.user, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
 /** All data of the account as JSON (right of access). */
 accounts.get("/export", async (c) => {
   const db = c.var.db;
   const rows = await db.all<Row>("SELECT collection, id, data, updated, deleted, seq FROM records WHERE user_id = ? AND deleted = 0 ORDER BY collection, id", c.var.user);
   const me = await db.first<{ id: string; created: number }>("SELECT id, created FROM users WHERE id = ?", c.var.user);
-  return c.json({ user: { ...me, email: await emailOf(db, c.var.user) }, records: rows.map(out) });
+  const sources = await db.all("SELECT id, url, updated FROM source_index WHERE user_id = ? ORDER BY id", c.var.user);
+  return c.json({ user: { ...me, email: await emailOf(db, c.var.user) }, records: rows.map(out), sources });
 });

@@ -33,7 +33,7 @@ These sources run as Cloudflare Workers on the free plan, without a server of yo
 | [Musopen](sources/musopen/) (classical music, public domain) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
 | [Audius](sources/audius/) (independent artists) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
 
-[YouTube Music](sources/youtube-music/) and [your own audio files](sources/library/) need a machine of your own (Docker or the desktop app), see [`sources/`](sources/).
+[YouTube Music](sources/youtube-direct/) and [your own audio files](sources/library/) need a machine of your own (Docker or the desktop app), see [`sources/`](sources/).
 
 Website, standard and sources live in one repo on purpose: when the standard changes, website and sources are updated in the same commit.
 
@@ -58,4 +58,4 @@ See [`sources/README.md`](sources/README.md).
 
 ## License
 
-[MIT](LICENSE) – applies to the website, standard and sources in this repo. The “YouTube Music” source additionally installs yt-dlp (Unlicense) and bgutil-ytdlp-pot-provider (GPL-3.0) at build time and uses bgutil's Docker image; their licenses apply to those parts.
+[MIT](LICENSE) – applies to the website, standard and sources in this repo.

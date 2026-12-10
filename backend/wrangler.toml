@@ -25,10 +25,11 @@ enabled = false
 crons = ["17 3 * * *"]
 
 # MuzicStream Hub at hub.muzic.stream (GitHub Action backend.yml: wrangler deploy --env muzicstream).
+# Fixed addresses of sources hosted on devices: source.muzic.stream/user/<user>/<source>/, forwarded here by cloudflare/gateway.
 [env.muzicstream]
 name = "muzicstream-hub"
 workers_dev = false
 routes = [{ pattern = "hub.muzic.stream", custom_domain = true }]
-vars = { BACKEND_NAME = "MuzicStream Hub", BACKEND_CONTACT = "https://muzic.stream/impressum.html" }
+vars = { BACKEND_NAME = "MuzicStream Hub", BACKEND_CONTACT = "https://muzic.stream/impressum.html", SOURCE_INDEX_URL = "https://source.muzic.stream" }
 d1_databases = [{ binding = "DB", database_name = "muzicstream-hub" }]
 triggers = { crons = ["17 3 * * *"] }

@@ -41,6 +41,8 @@ struct Inner {
     changed: watch::Sender<u64>,
     backend: Backend,
     sync: crate::sync::SyncState,
+    /// Fixed address at a source index → where that source runs now
+    live: Mutex<HashMap<String, String>>,
 }
 
 fn enc(s: &str) -> String {
@@ -67,6 +69,12 @@ pub fn normalize_url(input: &str) -> Result<String, Error> {
     u.set_query(None);
     u.set_fragment(None);
     Ok(u.to_string())
+}
+
+/// A fixed address at a source index (`…/user/<user>/<source>/`, docs/BACKEND-API.md), which redirects
+/// to where a source hosted on a device runs now.
+fn is_indexed(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| matches!(u.path().split('/').collect::<Vec<_>>()[..], ["", "user", a, b, ""] if !a.is_empty() && !b.is_empty()))
 }
 
 /// Our own sources moved from muzic-*.eierman.cc to source.muzic.stream/* (Dec 2026).
@@ -151,6 +159,9 @@ fn merge_cards(items: Vec<Card>) -> Vec<Card> {
 /// Where a source has a song, and its cover there.
 type Hit = (Alt, Option<String>);
 
+/// How long an exclusive stream needs to start, for "fastest source".
+const EXCLUSIVE_START: Duration = Duration::from_secs(6);
+
 fn lookup_key(src: &str, t: &Song) -> String {
     format!(
         "{src}|{}|{}|{}|{}",
@@ -211,6 +222,7 @@ impl Muzic {
                 lookup: Mutex::new(HashMap::new()),
                 changed,
                 sync: Default::default(),
+                live: Default::default(),
             }),
         }
     }
@@ -287,6 +299,28 @@ impl Muzic {
 
     // ---------- HTTP ----------
 
+    /// Where `src` runs now. Redirects to another host drop the password header, so for a fixed
+    /// address at a source index the redirect target of `muzic.json` is looked up and kept.
+    async fn base_of(&self, src: &SourceConfig, fresh: bool) -> Result<String, Error> {
+        if !is_indexed(&src.url) {
+            return Ok(src.url.clone());
+        }
+        if !fresh && let Some(u) = self.inner.live.lock().unwrap().get(&src.url) {
+            return Ok(u.clone());
+        }
+        let resp = self.inner.http.get(format!("{}muzic.json", src.url)).timeout(Duration::from_secs(10)).send().await.map_err(|e| {
+            Error::source(src, 0, if e.is_timeout() { "timed out" } else { "unreachable" })
+        })?;
+        let status = resp.status().as_u16();
+        if !resp.status().is_success() {
+            let msg = resp.json::<ErrorBody>().await.ok().and_then(|b| b.error).unwrap_or_else(|| format!("HTTP {status}"));
+            return Err(Error::source(src, status, &msg));
+        }
+        let base = resp.url().join(".").map_err(|_| Error::source(src, status, "invalid address"))?.to_string();
+        self.inner.live.lock().unwrap().insert(src.url.clone(), base.clone());
+        Ok(base)
+    }
+
     async fn call<T: DeserializeOwned>(
         &self,
         src: &SourceConfig,
@@ -295,7 +329,26 @@ impl Muzic {
         body: Option<serde_json::Value>,
         timeout: Duration,
     ) -> Result<T, Error> {
-        let url = url::Url::parse(&src.url)
+        let base = self.base_of(src, false).await?;
+        let res = self.call_at(src, &base, path, method.clone(), body.clone(), timeout).await;
+        // The source moved (new tunnel after a restart): look it up again
+        if base != src.url && matches!(res, Err(Error::Source { status: 0 | 502 | 530, .. })) {
+            let base = self.base_of(src, true).await?;
+            return self.call_at(src, &base, path, method, body, timeout).await;
+        }
+        res
+    }
+
+    async fn call_at<T: DeserializeOwned>(
+        &self,
+        src: &SourceConfig,
+        base: &str,
+        path: &str,
+        method: Method,
+        body: Option<serde_json::Value>,
+        timeout: Duration,
+    ) -> Result<T, Error> {
+        let url = url::Url::parse(base)
             .and_then(|b| b.join(path.trim_start_matches('/')))
             .map_err(|_| Error::source(src, 0, "invalid address"))?;
         let mut req = self.inner.http.request(method, url).timeout(timeout);
@@ -673,6 +726,7 @@ impl Muzic {
                     duration: t.dur,
                     isrc: t.isrc.clone(),
                     yt_id: t.yt_id.clone(),
+                    link: Some(t.link.clone()).filter(|l| !l.is_empty()),
                 })
                 .collect();
             let mut out = Vec::with_capacity(want.len());
@@ -789,7 +843,15 @@ impl Muzic {
             return Some(true);
         }
         let cache = self.inner.lookup.lock().unwrap();
-        active.iter().all(|s| cache.contains_key(&lookup_key(&s.id, t))).then_some(false)
+        let mut asked_all = true;
+        for s in &active {
+            match cache.get(&lookup_key(&s.id, t)) {
+                Some(Some(_)) => return Some(true),
+                Some(None) => {}
+                None => asked_all = false,
+            }
+        }
+        asked_all.then_some(false)
     }
 
     // ---------- Playback ----------
@@ -806,10 +868,47 @@ impl Muzic {
             codec: s.codec,
             bitrate: s.bitrate,
             expires: s.expires,
+            exclusive: s.exclusive,
+            events: s.events.filter(|u| u.starts_with("https://") || u.starts_with("http://")),
             src: src.id.clone(),
             src_name: src.name.clone(),
             id: alt.id.clone(),
         })
+    }
+
+    /// Reads the server-sent events of a stream (`Stream::events`) and hands each one's data to `on`
+    /// until `on` returns false or the source refuses. Events without data (the source's pings and ids) give `Null`,
+    /// so the caller can end a connection it no longer needs.
+    pub async fn stream_events(&self, url: &str, mut on: impl FnMut(serde_json::Value) -> bool) {
+        // The source may end each answer (Cloudflare quick tunnels need that): reconnect with the last id
+        let mut last_id = None::<String>;
+        loop {
+            let mut req = self.http().get(url).header("Accept", "text/event-stream");
+            if let Some(id) = &last_id {
+                req = req.header("Last-Event-ID", id);
+            }
+            let Ok(mut r) = req.send().await else { return };
+            if !r.status().is_success() {
+                return;
+            }
+            let mut buf = String::new();
+            while let Ok(Some(chunk)) = r.chunk().await {
+                buf.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(end) = buf.find("
+
+") {
+                    let event: String = buf.drain(..end + 2).collect();
+                    if let Some(id) = event.lines().find_map(|l| l.strip_prefix("id:")) {
+                        last_id = Some(id.trim().to_string());
+                    }
+                    let data: String = event.lines().filter_map(|l| l.strip_prefix("data:")).map(str::trim).collect();
+                    if !on(serde_json::from_str(&data).unwrap_or_default()) {
+                        return;
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
     }
 
     /// Picks the source for a song and returns the audio URL.
@@ -838,6 +937,10 @@ impl Muzic {
             let races = alts.iter().map(|a| {
                 Box::pin(async move {
                     let s = self.stream_from(a).await?;
+                    // An exclusive stream answers the probe at once but starts its audio later (Spotify: a few seconds)
+                    if s.exclusive {
+                        tokio::time::sleep(EXCLUSIVE_START).await;
+                    }
                     // Who delivers audio bytes first?
                     let r = self
                         .inner
@@ -891,6 +994,9 @@ mod tests {
 
     #[test]
     fn urls() {
+        assert!(is_indexed("https://source.muzic.stream/user/u1/abc123/"));
+        assert!(!is_indexed("https://source.muzic.stream/audius/"));
+        assert!(!is_indexed("https://source.muzic.stream/user/u1/"));
         assert_eq!(normalize_url("music.example.org").unwrap(), "https://music.example.org/");
         assert_eq!(normalize_url("https://example.org/muzic?x=1#y").unwrap(), "https://example.org/muzic/");
         assert_eq!(normalize_url("http://192.168.1.5:8090").unwrap(), "http://192.168.1.5:8090/");

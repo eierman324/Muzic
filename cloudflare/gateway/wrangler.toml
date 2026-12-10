@@ -1,4 +1,4 @@
-# source.muzic.stream: forwards /wikimedia/, /musopen/ and /audius/ to the source workers.
+# source.muzic.stream: forwards /wikimedia/, /musopen/ and /audius/ to the source workers, /user/ to MuzicStream Hub.
 # Deploy: npx wrangler deploy (GitHub Action sources.yml, after the sources)
 name = "muzic-source-gateway"
 main = "index.js"
@@ -9,4 +9,5 @@ services = [
   { binding = "COMMONS", service = "muzic-commons" },
   { binding = "MUSOPEN", service = "muzic-musopen" },
   { binding = "AUDIUS", service = "muzic-audius" },
+  { binding = "HUB", service = "muzicstream-hub" },
 ]

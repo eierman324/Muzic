@@ -1,4 +1,4 @@
-//! MuzicStream source "YouTube Music (direct)": the same catalog as youtube-music, but audio URLs come straight
+//! MuzicStream source "YouTube Music": the YouTube Music catalog, with audio URLs straight
 //! from YouTube's player API, without yt-dlp or bgutil. It asks as the visionOS, Android VR and TV embed
 //! clients, which hand out unciphered URLs without a PO token (the approach of rootscripts/riff, see the
 //! `player` module). Runs on: locally only (desktop app, `cargo run`). Not on Cloudflare: YouTube binds
@@ -11,9 +11,9 @@
 // ==== 1. MANIFEST ====
 
 pub mod manifest {
-    pub const NAME: &str = "YouTube Music (direct)";
-    pub const SHORT: &str = "YTD";
-    pub const DESCRIPTION: &str = "Music from YouTube Music, played through this source. Needs no yt-dlp: asks YouTube's player API directly (approach from Riff).";
+    pub const NAME: &str = "YouTube Music";
+    pub const SHORT: &str = "YTM";
+    pub const DESCRIPTION: &str = "Music from YouTube Music, played through this source. Asks YouTube's player API directly, nothing to install (approach from Riff).";
     pub const FEATURES: &[&str] = &["search", "home", "album", "artist", "playlist", "radio", "suggest", "lookup"];
     /// (codec, bitrate in kbps)
     pub const FORMATS: &[(&str, Option<u32>)] = &[("aac", Some(128))];

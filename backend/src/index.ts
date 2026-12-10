@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import pkg from "../package.json";
-import { accounts } from "./accounts";
+import { accounts, SOURCE_FRESH } from "./accounts";
 import { cached } from "./cache";
 import { find } from "./deezer";
 import { type Item, parseLink, readList } from "./import";
@@ -192,6 +192,28 @@ app.post("/v1/match", async (c) => {
 });
 
 app.route("/v1", accounts);
+
+/**
+ * Fixed address of a source hosted on a user's device: redirects (307, keeps method and body) to
+ * where it runs now. Clients that send a password look the address up first (muzic.json without
+ * a password), because redirects to another host drop the Authorization header.
+ */
+app.all("/user/:user/:id/*", async (c) => {
+  const db = database(c);
+  if (!db) return c.json({ error: "this backend has no accounts" }, 501);
+  const row = await (await db).first<{ url: string }>(
+    "SELECT url FROM source_index WHERE user_id = ? AND id = ? AND updated > ?",
+    c.req.param("user"),
+    c.req.param("id"),
+    Date.now() - SOURCE_FRESH,
+  );
+  c.header("Cache-Control", "no-store");
+  if (!row) return c.json({ error: "the source is offline" }, 503);
+  const u = new URL(c.req.url);
+  // Appended as text (row.url ends with /), so the target always stays on the tunnel's host
+  const rest = u.pathname.split("/").slice(4).join("/").replace(/^\/+/, "");
+  return c.redirect(row.url + rest + u.search, 307);
+});
 
 // Cloudflare Workers: requests, and the daily cleanup from the cron trigger in wrangler.toml
 export default {

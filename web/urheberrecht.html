@@ -92,15 +92,12 @@
     <ul>
       <li>die Website (den Player),</li>
       <li>den offenen Standard, wie Quellen aufgebaut sein müssen,</li>
-      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong>, zwei Quellen auf Basis von <strong>YouTube Music</strong> und die Quellen für Wikimedia Commons, Musopen und Audius,</li>
+      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong>, eine Quelle auf Basis von <strong>YouTube Music</strong> und die Quellen für Wikimedia Commons, Musopen und Audius,</li>
       <li>den Server „MuzicStream Hub“ (Suche, Songdaten, Songtexte, Import, Konten). Er nutzt Code aus den Open-Source-Projekten <a href="https://github.com/sjdonado/idonthavespotify" target="_blank" rel="noopener">idonthavespotify</a> und <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (beide MIT-Lizenz); die Lizenztexte liegen im Repository unter <code>backend/src/vendor</code>.</li>
     </ul>
     <p><strong>Software zu entwickeln und zu veröffentlichen ist etwas anderes, als Inhalte anzubieten.</strong> Die Software im Repository enthält keine Musik und stellt selbst keine Inhalte bereit. Erst wer sie installiert und als Quelle betreibt, bietet Inhalte an – und ist dafür verantwortlich.</p>
-    <p>Für YouTube Music gibt es zwei Quellen, beide nur für den privaten Betrieb gedacht; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen. Wer eine davon betreibt, muss die Nutzungsbedingungen von YouTube beachten und tut das auf eigenes Risiko.</p>
-    <ul>
-      <li><strong>YouTube Music</strong> enthält keinen eigenen Code zum Umgehen technischer Schutzmaßnahmen. Sie nutzt die etablierten, seit Jahren öffentlich auf GitHub verfügbaren Open-Source-Projekte <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> und <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a> (mit der Laufzeit Deno). Diese sind weder im Repository noch in der Desktop-App enthalten. Die Quelle lädt sie erst bei Bedarf von ihren eigenen Bezugsquellen, zusammen mit deren Lizenztexten.</li>
-      <li><strong>YouTube Music (direct)</strong> kommt ohne diese Programme aus. Sie fragt die Player-Schnittstelle von YouTube so ab, wie es die offiziellen YouTube-Apps für einige Geräte tun, und nutzt die Audio-Adressen, die YouTube diesen Apps liefert. Sie entschlüsselt keine Signaturen und erzeugt keine PO-Token. Der Ansatz stammt aus dem Open-Source-Projekt <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (MIT-Lizenz).</li>
-    </ul>
+    <p>Die Quelle für YouTube Music ist nur für den privaten Betrieb gedacht; ein Betrieb für die Öffentlichkeit ist nicht vorgesehen. Wer sie betreibt, muss die Nutzungsbedingungen von YouTube beachten und tut das auf eigenes Risiko.</p>
+    <p><strong>YouTube Music</strong> fragt die Player-Schnittstelle von YouTube so ab, wie es die offiziellen YouTube-Apps für einige Geräte tun, und nutzt die Audio-Adressen, die YouTube diesen Apps liefert. Sie entschlüsselt keine Signaturen und erzeugt keine PO-Token. Der Ansatz stammt aus dem Open-Source-Projekt <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (MIT-Lizenz).</p>
 
     <h2 id="s5">6. Marken</h2>
     <p>Genannte Marken- und Produktnamen (z. B. YouTube, YouTube Music, GitHub, Wikimedia, Musopen, Audius, Spotify, Deezer, Apple Music, SoundCloud, Musixmatch, Genius, LRCLIB) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; MuzicStream steht in keiner Verbindung zu diesen Unternehmen.</p>
@@ -183,15 +180,12 @@
     <ul>
       <li>the website (the player),</li>
       <li>the open standard for how sources must be built,</li>
-      <li>software for sources that anyone can run themselves – e.g. a source for <strong>your own audio files</strong>, two sources based on <strong>YouTube Music</strong> and the sources for Wikimedia Commons, Musopen and Audius,</li>
+      <li>software for sources that anyone can run themselves – e.g. a source for <strong>your own audio files</strong>, a source based on <strong>YouTube Music</strong> and the sources for Wikimedia Commons, Musopen and Audius,</li>
       <li>the server “MuzicStream Hub” (search, song data, lyrics, import, accounts). It uses code from the open-source projects <a href="https://github.com/sjdonado/idonthavespotify" target="_blank" rel="noopener">idonthavespotify</a> and <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (both MIT license); the license texts are in the repository under <code>backend/src/vendor</code>.</li>
     </ul>
     <p><strong>Developing and publishing software is something other than offering content.</strong> The software in the repository contains no music and does not itself provide any content. Only whoever installs it and runs it as a source offers content – and is responsible for it.</p>
-    <p>There are two sources for YouTube Music, both intended for private use only; running them for the public is not intended. Whoever runs one of them must comply with YouTube's terms of service and does so at their own risk.</p>
-    <ul>
-      <li><strong>YouTube Music</strong> contains no code of its own for circumventing technical protection measures. It uses the established open-source projects <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a> and <a href="https://github.com/Brainicism/bgutil-ytdlp-pot-provider" target="_blank" rel="noopener">bgutil-ytdlp-pot-provider</a> (with the Deno runtime), which have been publicly available on GitHub for years. They are included neither in the repository nor in the desktop app. The source only downloads them when needed from their own distribution channels, together with their license texts.</li>
-      <li><strong>YouTube Music (direct)</strong> works without these programs. It queries YouTube's player interface the way the official YouTube apps for some devices do and uses the audio addresses YouTube delivers to these apps. It does not decipher signatures or generate PO tokens. The approach comes from the open-source project <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (MIT license).</li>
-    </ul>
+    <p>The YouTube Music source is intended for private use only; running it for the public is not intended. Whoever runs it must comply with YouTube's terms of service and does so at their own risk.</p>
+    <p><strong>YouTube Music</strong> queries YouTube's player interface the way the official YouTube apps for some devices do and uses the audio addresses YouTube delivers to these apps. It does not decipher signatures or generate PO tokens. The approach comes from the open-source project <a href="https://github.com/rootscripts/riff" target="_blank" rel="noopener">Riff</a> (MIT license).</p>
 
     <h2 id="en-s5">6. Trademarks</h2>
     <p>Trademarks and product names mentioned (e.g. YouTube, YouTube Music, GitHub, Wikimedia, Musopen, Audius, Spotify, Deezer, Apple Music, SoundCloud, Musixmatch, Genius, LRCLIB) belong to their respective owners. They are used descriptively only; MuzicStream is not affiliated with these companies.</p>

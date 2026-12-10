@@ -43,6 +43,7 @@ export async function show(s) {
   if (!s) return (box.innerHTML = "");
   if (!B.url()) return msg(tr("Lyrics need a backend (Settings)"));
   msg(tr("Loading lyrics …"));
+  box.classList.add("wait"); // the player stays centred until they are there
   try {
     const r = await B.lyrics(s, picks[s.key] || 0);
     if (my !== token) return;
@@ -66,11 +67,13 @@ async function next() {
 }
 
 function msg(text) {
+  box.classList.remove("wait");
   box.innerHTML = `<div class="lyr-empty">${esc(text)}</div>`;
 }
 
 function render() {
   if (data === undefined) return;
+  box.classList.remove("wait");
   if (!data) return msg(tr("No lyrics available"));
   const foot = `<div class="lyr-foot">${esc(tr("Lyrics: {name}", { name: data.provider }))}${data.candidates > 1 ? ` · <button data-next>${esc(tr("Wrong lyrics? Show other ones"))}</button>` : ""}</div>`;
   const dir = data.rtl ? ` dir="rtl"` : "";
@@ -81,7 +84,7 @@ function render() {
   box.innerHTML =
     `<div class="lyr ${data.sync}"${dir}>` +
     data.lines
-      .map((l) => `<p data-t="${l.t}">${l.words?.length ? l.words.map((w) => `<span data-w="${w.t}" data-e="${w.end ?? w.t}">${esc(w.text)}</span>`).join("") : esc(l.text) || "♪"}</p>`)
+      .map((l) => `<p data-t="${l.t}">${l.words?.length ? l.words.map((w, k) => `<span data-w="${w.t}" style="--d:${Math.max(0, (l.words[k + 1]?.t ?? w.end ?? w.t + 300) - w.t)}ms">${esc(w.text)}</span>`).join("") : esc(l.text) || "♪"}</p>`)
       .join("") +
     `</div>${foot}`;
   active = -1;
@@ -104,17 +107,13 @@ function tick() {
     const p = ps[i];
     if (p) {
       p.classList.add("on");
-      if (Date.now() - userScroll > 3000) p.scrollIntoView({ block: "center", behavior: "smooth" });
+      // Scroll only the lyrics box (scrollIntoView would move the whole page too)
+      if (Date.now() - userScroll > 3000) box.scrollTo({ top: p.offsetTop - box.clientHeight * 0.3, behavior: "smooth" });
     }
   }
   if (data.sync === "word" && ps[i]) {
-    for (const w of ps[i].children) {
-      const t0 = +w.dataset.w;
-      const t1 = +w.dataset.e;
-      // Progress within the word as a gradient (karaoke)
-      const f = ms >= t1 ? 1 : ms <= t0 ? 0 : (ms - t0) / Math.max(1, t1 - t0);
-      w.style.setProperty("--f", (f * 100).toFixed(1) + "%");
-    }
+    // Each word lights up as a whole once it is sung
+    for (const w of ps[i].children) w.classList.toggle("sung", ms >= +w.dataset.w);
   }
   raf = requestAnimationFrame(tick);
 }

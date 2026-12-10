@@ -84,7 +84,31 @@ function normalizeUrl(input) {
   return u.toString();
 }
 
-async function call(src, path, { method = "GET", body, timeout = 15000, signal, cache } = {}) {
+// A fixed address at a source index (…/user/<user>/<source>/, docs/BACKEND-API.md) redirects to where a
+// source hosted on a device runs now. Redirects to another host drop the password header, so the
+// redirect target of muzic.json is looked up once and used directly.
+const INDEXED = /^https?:\/\/[^/]+\/user\/[^/]+\/[^/]+\/$/;
+const live = new Map();
+function baseOf(src, fresh) {
+  if (!INDEXED.test(src.url)) return src.url;
+  if (fresh || !live.has(src.url)) {
+    const p = fetch(new URL("muzic.json", src.url), { cache: "no-store", signal: AbortSignal.timeout(10000) })
+      .then(async (r) => {
+        if (!r.ok) throw new SourceError(src, r.status, (await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+        return new URL(".", r.url).href;
+      })
+      .catch((e) => {
+        live.delete(src.url);
+        throw e instanceof SourceError ? e : new SourceError(src, 0, tr("unreachable"));
+      });
+    live.set(src.url, p);
+  }
+  return live.get(src.url);
+}
+
+async function call(src, path, opts = {}, fresh = false) {
+  const { method = "GET", body, timeout = 15000, signal, cache } = opts;
+  const base = await baseOf(src, fresh);
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   signal?.addEventListener("abort", () => ctrl.abort());
@@ -92,11 +116,13 @@ async function call(src, path, { method = "GET", body, timeout = 15000, signal, 
   if (src.password) headers.Authorization = "Bearer " + src.password;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
-    const r = await fetch(new URL(path.replace(/^\//, ""), src.url), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal, cache });
+    const r = await fetch(new URL(path.replace(/^\//, ""), base), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal, cache });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new SourceError(src, r.status, data.error || `HTTP ${r.status}`);
     return data;
   } catch (e) {
+    // The source moved (new tunnel after a restart): look it up again
+    if (!fresh && base !== src.url && !signal?.aborted && (!(e instanceof SourceError) || [502, 530].includes(e.status))) return call(src, path, opts, true);
     if (e instanceof SourceError) throw e;
     throw new SourceError(src, 0, e.name === "AbortError" ? tr("timed out") : tr("unreachable"));
   } finally {
@@ -437,7 +463,7 @@ export async function radio(item) {
 const lookupCache = new Map(); // `${srcId}|${bucketKey}|${dur}` → alt | null
 
 async function lookupIn(src, items) {
-  const want = items.map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, ytId: t.ytId }));
+  const want = items.map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, ytId: t.ytId, link: t.link || undefined }));
   if (src.features.includes("lookup")) {
     const out = [];
     for (let i = 0; i < want.length; i += 25) {
@@ -504,12 +530,17 @@ export async function prepare(items) {
 }
 
 /** true = available in an active source, false = certainly not, null = unknown */
+/** How long an exclusive stream needs to start, for "fastest source". */
+const EXCLUSIVE_START = 6000;
+
 export function availability(t) {
   const act = active();
   if (!act.length) return false;
   if (t.alts?.some((a) => byId(a.src)?.enabled)) return true;
-  const checked = act.every((s) => lookupCache.has(cacheKey(s.id, t)));
-  return checked ? false : null;
+  // A hit in the cache counts, even if this copy of the song has no locations yet
+  const hits = act.map((s) => lookupCache.get(cacheKey(s.id, t)));
+  if (hits.some(Boolean)) return true;
+  return hits.every((h) => h !== undefined) ? false : null;
 }
 
 // ---------- Playback ----------
@@ -547,6 +578,8 @@ export async function resolve(item, { only, skip = [] } = {}) {
       const winner = await Promise.any(
         alts.map(async (a) => {
           const s = await streamFrom(a, ctrl.signal);
+          // An exclusive stream answers the probe at once but starts its audio later (Spotify: a few seconds)
+          if (s.exclusive) await new Promise((ok) => setTimeout(ok, EXCLUSIVE_START));
           // Who delivers audio bytes first?
           const r = await fetch(s.url, { headers: { Range: "bytes=0-1" }, signal: ctrl.signal });
           if (!r.ok) throw new Error("no audio");

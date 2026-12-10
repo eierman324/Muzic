@@ -183,3 +183,36 @@ test("Resend refuses: the client gets an error instead of ok", async () => {
   globalThis.fetch = (async () => new Response("domain not verified", { status: 403 })) as any;
   expect((await call("POST", "/v1/auth/email/start", { email: "a@example.org" })).status).toBe(502);
 });
+
+test("fixed source addresses redirect to where the source runs now", async () => {
+  const a = await login();
+  const put = (id: string, url: unknown, token = a.token) => call("PUT", `/v1/source-index/${id}`, { url }, token);
+  expect((await put("abc123", "https://evil.example.org")).status).toBe(400);
+  expect((await put("x", "https://a-b.trycloudflare.com")).status).toBe(400);
+  expect((await put("abc123", "https://a-b.trycloudflare.com", "wrong")).status).toBe(401);
+
+  const r = await put("abc123", "https://a-b.trycloudflare.com");
+  expect(r.status).toBe(200);
+  const fixed = ((await r.json()) as any).url as string;
+  expect(fixed).toBe(`http://localhost/user/${a.user.id}/abc123/`);
+  const path = new URL(fixed).pathname;
+
+  const go = await app.request(`${path}search?q=a`, { method: "POST" }, env);
+  expect(go.status).toBe(307);
+  expect(go.headers.get("location")).toBe("https://a-b.trycloudflare.com/search?q=a");
+  expect((await app.request(path.slice(0, -1), {}, env)).headers.get("location")).toBe("https://a-b.trycloudflare.com/");
+  // Extra slashes must not turn into a protocol-relative URL to another host
+  expect((await app.request(`${path}//evil.example.org/x`, {}, env)).headers.get("location")).toBe("https://a-b.trycloudflare.com/evil.example.org/x");
+  // The preflight is answered here and not redirected
+  const pre = await app.request(`${path}search`, { method: "OPTIONS", headers: { origin: "http://localhost:8101", "access-control-request-method": "POST" } }, env);
+  expect(pre.status).toBe(204);
+
+  // A new tunnel address after a restart
+  await put("abc123", "https://c-d.trycloudflare.com");
+  expect((await app.request(`${path}muzic.json`, {}, env)).headers.get("location")).toBe("https://c-d.trycloudflare.com/muzic.json");
+
+  expect((await call("DELETE", "/v1/source-index/abc123", undefined, a.token)).status).toBe(200);
+  const off = await app.request(`${path}muzic.json`, {}, env);
+  expect(off.status).toBe(503);
+  expect(off.headers.get("access-control-allow-origin")).toBe("*");
+});
