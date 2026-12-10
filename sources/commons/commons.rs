@@ -185,6 +185,14 @@ pub mod catalog {
         Err(Error::unsupported())
     }
 
+    pub async fn lyrics(_cx: &Ctx<'_>, _want: &Value, _n: usize) -> Result<Value> {
+        Err(Error::unsupported())
+    }
+
+    pub async fn import(_cx: &Ctx<'_>, _link: &str) -> Result<Value> {
+        Err(Error::unsupported())
+    }
+
     pub async fn lookup(_cx: &Ctx<'_>, want: &Value) -> Result<Option<Value>> {
         let hits = find_tracks(&format!("{} {}", want["title"].as_str().unwrap_or(""), primary_artist(want)).trim().to_string()).await?;
         Ok(hits.into_iter().find(|t| same_track(t, want)))
@@ -780,6 +788,8 @@ pub mod shared {
             "description": pick("", "description", manifest::DESCRIPTION),
             "auth": if cx.password().is_some() { "password" } else { "none" },
             "features": manifest::FEATURES,
+            // `false`: the source only provides data (docs/SOURCE-API.md, section 4); may change at run time
+            "play": extra["play"],
             "formats": formats,
             "contact": pick("SOURCE_CONTACT", "contact", ""),
         });
@@ -870,6 +880,22 @@ code{{background:#121a26;padding:3px 8px;border-radius:6px;word-break:break-all}
             "lookup" => {
                 need_post()?;
                 json!({ "results": lookup(cx).await })
+            }
+            "lyrics" => {
+                let p = |k: &str| cx.req.param(k).unwrap_or_default().trim().chars().take(200).collect::<String>();
+                let want = json!({ "title": p("title"), "artists": [{ "name": p("artist") }], "album": p("album"),
+                    "duration": p("dur").parse::<f64>().ok(), "isrc": p("isrc"), "link": p("link") });
+                if p("title").is_empty() {
+                    return Err(Error::bad_request("title is missing"));
+                }
+                return Ok(Resp::json(&catalog::lyrics(cx, &want, p("n").parse().unwrap_or(0)).await?).max_age(86400));
+            }
+            "import" => {
+                let link = cx.req.param("link").unwrap_or_default();
+                if link.is_empty() {
+                    return Err(Error::bad_request("link is missing"));
+                }
+                catalog::import(cx, link.trim()).await?
             }
             _ => return Err(Error::unsupported()),
         };
