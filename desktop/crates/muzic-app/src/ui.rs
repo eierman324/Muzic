@@ -1592,8 +1592,39 @@ impl MuzicApp {
             .child(div().w(px(40.)).child(dur))
     }
 
+    /// The current song's source and quality; its menu picks another source.
+    fn source_menu(&self, id: &'static str, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let (current, name) = self.pl.src.clone()?;
+        let song = self.pl.current()?;
+        let alts: Vec<(String, String)> = song
+            .alts
+            .iter()
+            .filter_map(|a| self.core.by_id(&a.src))
+            .map(|s| {
+                let mark = if self.pl.failed.contains(&s.id) { format!(" {}", t!("(error)")) } else { String::new() };
+                (s.id.clone(), format!("{}{mark}", s.name))
+            })
+            .collect();
+        let label = if self.pl.quality.is_empty() { name } else { format!("{name} · {}", self.pl.quality) };
+        let app = cx.entity().downgrade();
+        Some(Button::new(id).ghost().xsmall().icon(Lucide::ChevronDown).label(label).dropdown_menu(move |mut menu, _, _| {
+            menu = menu.label(t!("Source for this song"));
+            for (src, name) in &alts {
+                let (app, src, on) = (app.clone(), src.clone(), *src == current);
+                menu = menu.item(PopupMenuItem::new(name.clone()).checked(on).on_click(move |_, w, cx| {
+                    if !on {
+                        app.update(cx, |this, cx| this.switch_source(src.clone(), w, cx)).ok();
+                    }
+                }));
+            }
+            let app = app.clone();
+            menu.separator().item(PopupMenuItem::new(t!("Search all sources …")).icon(Lucide::Search).on_click(move |_, w, cx| {
+                app.update(cx, |this, cx| this.search_sources(w, cx)).ok();
+            }))
+        }))
+    }
+
     fn render_player_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let accent = cx.theme().primary;
         let song = self.pl.current().cloned();
         let fav = song.as_ref().is_some_and(|s| self.is_favorite(s));
 
@@ -1632,32 +1663,6 @@ impl MuzicApp {
             None => div().text_sm().text_color(MUTED).child(self.player_error.clone().unwrap_or_else(|| t!("Nothing selected").into())).into_any_element(),
         };
 
-        // The current song's source + manual choice
-        let mut sources = h_flex().gap_1();
-        if let Some(s) = &song {
-            for (ix, a) in s.alts.iter().enumerate() {
-                let Some(src) = self.core.by_id(&a.src) else { continue };
-                let active = self.pl.src.as_ref().is_some_and(|(id, _)| *id == src.id);
-                let id = src.id.clone();
-                let name: SharedString = src.name.clone().into();
-                sources = sources.child(
-                    div()
-                        .id(("bar-src", ix))
-                        .px_2()
-                        .py_0p5()
-                        .rounded_full()
-                        .text_xs()
-                        .font_medium()
-                        .cursor_pointer()
-                        .when(active, |el| el.bg(accent.opacity(0.18)).text_color(accent))
-                        .when(!active, |el| el.text_color(MUTED).hover(|s| s.bg(HOVER)))
-                        .tooltip(move |w, cx| Tooltip::new(name.clone()).build(w, cx))
-                        .child(src.short_name())
-                        .on_click(cx.listener(move |this, _: &ClickEvent, w, cx| this.switch_source(id.clone(), w, cx))),
-                );
-            }
-        }
-
         let vol_icon = if self.pl.volume < 1.0 {
             Lucide::VolumeX
         } else if self.pl.volume < 50.0 {
@@ -1673,12 +1678,10 @@ impl MuzicApp {
             .bg(BG)
             .child(div().w(px(320.)).min_w_0().child(info))
             .child(v_flex().flex_1().gap_1().items_center().child(self.render_controls(false, cx)).child(div().w_full().max_w(px(620.)).child(self.render_progress())))
-            .child(
+            .child(v_flex().w(px(320.)).items_end().justify_center().gap_1().children(self.source_menu("bar-src", cx)).child(
                 h_flex()
-                    .w(px(320.))
                     .gap_1()
                     .justify_end()
-                    .child(sources)
                     .child(icon_btn("fx-open", Lucide::SlidersVertical, 34., self.fx.marked(), "Equalizer & effects", cx).on_click(cx.listener(|this, _: &ClickEvent, w, cx| this.open_fx(w, cx))))
                     .child(icon_btn("queue-toggle", Lucide::ListMusic, 34., self.show_queue, "Queue", cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.show_queue = !this.show_queue;
@@ -1696,7 +1699,7 @@ impl MuzicApp {
                                 }
                             })),
                     ),
-            )
+            ))
     }
 
     /// Full-screen “Now playing”: big cover, controls, up next.
@@ -1708,7 +1711,6 @@ impl MuzicApp {
         let dark = hsla(tint.h, tint.s, tint.l * 0.55, 1.);
         let start = self.pl.index.unwrap_or(0);
         let upcoming: Vec<(usize, Song)> = self.pl.queue.iter().cloned().enumerate().skip(start + 1).take(30).collect();
-        let src_name = self.pl.src.as_ref().map(|(_, n)| n.clone());
         // Cover as big as possible while title and controls still fit the window
         let art = (view.height.as_f32() - 400.).clamp(220., 520.);
         // While lyrics load the player sits centred, then slides aside for them
@@ -1757,7 +1759,7 @@ impl MuzicApp {
             )
             .child(self.render_progress())
             .child(h_flex().justify_center().child(self.render_controls(true, cx)))
-            .when_some(src_name, |el, n| el.child(div().text_center().text_xs().text_color(gpui_kit::white().opacity(0.5)).child(t!("Via {}", n))));
+            .child(h_flex().justify_center().children(self.source_menu("np-src", cx)));
 
         let mut next = v_flex().gap_1();
         for (ix, s) in upcoming {

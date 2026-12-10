@@ -210,7 +210,10 @@ const DE: &[(&str, &str)] = &[
     ("Previous (Ctrl+←)", "Zurück (Strg+←)"),
     ("Next (Ctrl+→)", "Weiter (Strg+→)"),
     ("Nothing selected", "Nichts ausgewählt"),
-    ("Via {}", "Über {}"),
+    ("Source for this song", "Quelle für diesen Song"),
+    ("Search all sources …", "Alle Quellen durchsuchen …"),
+    ("(error)", "(Fehler)"),
+    ("Searching …", "Suche läuft …"),
     ("After this the queue is empty.", "Danach ist die Warteschlange leer."),
     // Notifications
     ("Saving failed: {}", "Speichern fehlgeschlagen: {}"),
