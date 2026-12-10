@@ -1,9 +1,9 @@
-//! Song lists from M3U and CSV files (#13), as items for the backend's `/v1/match`.
+//! Song lists from M3U and CSV files (#13), as items to find with the sources' `lookup`.
 //! Same rules as `web/listfile.js`.
 
 use serde::{Deserialize, Serialize};
 
-/// One song of an imported list: what is needed to find it on Spotify.
+/// One song of an imported list: what is needed to find it in a source.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ImportItem {
     pub title: String,
@@ -90,7 +90,7 @@ fn parse_csv(text: &str) -> Vec<ImportItem> {
     let ms = col(&["duration (ms)", "track duration (ms)", "duration_ms"]);
     let secs = col(&["duration", "length", "dauer", "länge"]);
     let isrc = col(&["isrc"]);
-    let link = col(&["spotify - id", "track uri", "uri", "link", "url", "spotify track uri"]);
+    let link = col(&["link", "url", "track uri", "uri"]);
     let Some(title) = title else { return Vec::new() };
     lines
         .filter_map(|l| {
@@ -98,11 +98,7 @@ fn parse_csv(text: &str) -> Vec<ImportItem> {
             let get = |i: Option<usize>| i.and_then(|i| f.get(i)).filter(|v| !v.is_empty()).cloned();
             let t = get(Some(title))?;
             let dur = get(ms).and_then(|v| v.parse::<f64>().ok()).map(|v| v / 1000.0).or_else(|| get(secs).and_then(|v| parse_dur(&v)));
-            let link = get(link).map(|v| match v.strip_prefix("spotify:track:") {
-                Some(id) => crate::spotify::track_link(id),
-                None if v.len() == 22 && v.chars().all(|c| c.is_ascii_alphanumeric()) => crate::spotify::track_link(&v),
-                None => v,
-            });
+            let link = get(link);
             Some(ImportItem {
                 title: t,
                 // "A, B" or "A;B": the first artist is enough to find the song
@@ -135,9 +131,9 @@ mod tests {
 
     #[test]
     fn csv() {
-        let items = parse("Track URI,Track Name,Artist Name(s),Album Name,Duration (ms),ISRC\nspotify:track:4uLU6hMCjMI75M1A2tKUQC,\"Never Gonna Give You Up\",Rick Astley,Whenever You Need Somebody,213573,GBARL9300135\n");
+        let items = parse("Link,Track Name,Artist Name(s),Album Name,Duration (ms),ISRC\nhttps://www.deezer.com/track/3135556,\"Never Gonna Give You Up\",Rick Astley,Whenever You Need Somebody,213573,GBARL9300135\n");
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].link.as_deref(), Some("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"));
+        assert_eq!(items[0].link.as_deref(), Some("https://www.deezer.com/track/3135556"));
         assert_eq!(items[0].isrc.as_deref(), Some("GBARL9300135"));
         assert!((items[0].dur.unwrap() - 213.573).abs() < 0.01);
         let de = parse("Titel;Interpret;Dauer\n\"Song; mit Semikolon\";Band;3:35\n");

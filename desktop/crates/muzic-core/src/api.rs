@@ -50,6 +50,9 @@ pub struct Manifest {
     pub formats: Vec<Format>,
     #[serde(default)]
     pub contact: Option<String>,
+    /// `false`: the source only provides data and plays nothing itself.
+    #[serde(default)]
+    pub play: Option<bool>,
 }
 
 impl Manifest {
@@ -163,7 +166,7 @@ pub struct StreamResponse {
     /// Only one stream of the source plays at a time: no crossfade, no overlap.
     #[serde(default)]
     pub exclusive: bool,
-    /// Server-sent events for this stream (e.g. pause or skip in another Spotify app).
+    /// Server-sent events for this stream (e.g. pause or skip in the app the source records).
     #[serde(default)]
     pub events: Option<String>,
 }
@@ -211,7 +214,7 @@ pub struct LookupQuery {
     pub isrc: Option<String>,
     #[serde(rename = "ytId", skip_serializing_if = "Option::is_none")]
     pub yt_id: Option<String>,
-    /// The song's normalized link (e.g. an open.spotify.com track), for sources that only play.
+    /// The song's normalized link, for sources whose catalog is the one behind it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
 }
@@ -221,6 +224,53 @@ pub struct LookupResponse {
     /// `null` entries are kept as `None` so the order stays correct.
     #[serde(default)]
     pub results: Vec<Option<serde_json::Value>>,
+}
+
+/// Lyrics of a song (`GET /lyrics`). Times in ms.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Lyrics {
+    pub provider: String,
+    /// "word", "line" or "none"
+    pub sync: String,
+    #[serde(default)]
+    pub candidates: u32,
+    #[serde(default)]
+    pub n: u32,
+    #[serde(default)]
+    pub lines: Vec<LyricLine>,
+    pub plain: Option<String>,
+    #[serde(default)]
+    pub rtl: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LyricLine {
+    pub t: f64,
+    pub end: Option<f64>,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub words: Vec<LyricWord>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LyricWord {
+    pub t: f64,
+    pub end: Option<f64>,
+    pub text: String,
+}
+
+/// Answer of `GET /import`.
+#[derive(Debug, Default, Deserialize)]
+pub struct ImportResponse {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default, deserialize_with = "de_lenient_vec")]
+    pub tracks: Vec<RawItem>,
+    #[serde(default)]
+    pub truncated: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]

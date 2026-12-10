@@ -554,13 +554,13 @@ mod tests {
     #[test]
     fn playlists_keep_order_and_skip_duplicates() {
         let s = Store::open_in_memory().unwrap();
-        let id = s.create_playlist("Mix", Some("https://open.spotify.com/playlist/x"), None).unwrap();
+        let id = s.create_playlist("Mix", Some("https://example.org/playlist/x"), None).unwrap();
         assert_eq!(s.add_to_playlist(id, &[song("a"), song("b"), song("a")]).unwrap(), 2);
         assert_eq!(s.add_to_playlist(id, &[song("c"), song("b")]).unwrap(), 1);
         let keys: Vec<String> = s.playlist_songs(id).unwrap().into_iter().map(|x| x.key).collect();
         assert_eq!(keys, ["a", "b", "c"]);
         let all = s.playlists().unwrap();
-        assert_eq!((all.len(), all[0].count, all[0].origin.as_deref()), (1, 3, Some("https://open.spotify.com/playlist/x")));
+        assert_eq!((all.len(), all[0].count, all[0].origin.as_deref()), (1, 3, Some("https://example.org/playlist/x")));
         let mut b = song("b");
         b.thumb = Some("cover".into());
         s.update_playlist_songs(id, &[b]).unwrap();

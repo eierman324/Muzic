@@ -221,15 +221,15 @@ mod tests {
     #[test]
     fn newest_release_per_source() {
         let rels = [
-            rel("youtube-direct-v1.0.0", &["source.json"]),
-            rel("youtube-direct-v1.10.0", &["source.json"]),
-            rel("youtube-direct-v1.9.0", &["source.json"]),
+            rel("my-source-v1.0.0", &["source.json"]),
+            rel("my-source-v1.10.0", &["source.json"]),
+            rel("my-source-v1.9.0", &["source.json"]),
             rel("audius-v2.0.0", &["source.json"]),
             rel("desktop-v0.1.0", &["muzic.msi"]),
         ];
         let mut got: Vec<_> = newest(&rels).into_iter().map(|(i, v, _)| format!("{i} {v}")).collect();
         got.sort();
-        assert_eq!(got, ["audius 2.0.0", "youtube-direct 1.10.0"]);
+        assert_eq!(got, ["audius 2.0.0", "my-source 1.10.0"]);
         assert!(exe_name("audius").starts_with("muzic-audius-"));
     }
 }

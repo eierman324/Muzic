@@ -64,6 +64,13 @@ pub struct SourceConfig {
     pub features: Vec<String>,
     #[serde(default)]
     pub formats: Vec<Format>,
+    /// `false`: provides only data; its songs are played through the other sources (`lookup`).
+    #[serde(default = "yes")]
+    pub play: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl SourceConfig {
@@ -241,7 +248,7 @@ impl Song {
             explicit: t.explicit.unwrap_or(false),
             isrc: t.isrc.clone().filter(|s| !s.is_empty()),
             yt_id: t.yt_id.clone().filter(|s| !s.is_empty()),
-            alts: vec![Alt { src: src.id.clone(), id }],
+            alts: if src.play { vec![Alt { src: src.id.clone(), id }] } else { Vec::new() },
         })
     }
 
@@ -401,6 +408,18 @@ pub struct BrowsePage {
 }
 
 /// A playlist of the user (stored locally).
+/// Songs read from a link or a file, to save as a playlist.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imported {
+    pub name: String,
+    pub thumb: Option<String>,
+    /// The link they came from ("" for a file).
+    pub url: String,
+    pub songs: Vec<Song>,
+    /// The source cut a long list.
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Playlist {
     pub id: i64,
@@ -450,7 +469,21 @@ mod tests {
             enabled: true,
             features: vec![],
             formats: vec![],
+            play: true,
         }
+    }
+
+    #[test]
+    fn data_only_sources_give_no_locations() {
+        let raw = RawItem { id: Some("1".into()), title: Some("A".into()), origin: Some("https://www.deezer.com/track/1".into()), ..Default::default() };
+        let mut s = src("Catalog", None);
+        assert_eq!(Song::from_raw(&s, &raw).unwrap().alts.len(), 1);
+        s.play = false;
+        let song = Song::from_raw(&s, &raw).unwrap();
+        assert!(song.alts.is_empty());
+        assert_eq!(song.link, "https://deezer.com/track/1");
+        let old: SourceConfig = serde_json::from_str(r#"{"id":"s1","url":"https://x/","name":"X","enabled":true}"#).unwrap();
+        assert!(old.play);
     }
 
     #[test]

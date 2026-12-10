@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 
 use crate::api::*;
-use crate::backend::{Backend, SPOTIFY, SPOTIFY_URL};
+use crate::backend::Backend;
 use crate::matching::{bucket_key, same_track};
 use crate::model::*;
 use crate::store::Store;
@@ -94,6 +94,15 @@ fn clean_short(v: Option<&str>) -> Option<String> {
 
 fn truncate(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
+}
+
+/// A request to check a source with (the password too, except via `muzic.json`): sources that do not play may lack `/search`.
+fn probe(src: &SourceConfig) -> &'static str {
+    match () {
+        _ if src.has("search") => "search?q=a",
+        _ if src.has("home") => "home",
+        _ => "muzic.json",
+    }
 }
 
 fn quality_score(f: &Format) -> f64 {
@@ -235,7 +244,7 @@ impl Muzic {
         &self.inner.http
     }
 
-    /// Backend for search and song data from Spotify (docs/BACKEND-API.md).
+    /// Backend for accounts and sync (docs/BACKEND-API.md).
     pub fn backend(&self) -> &Backend {
         &self.inner.backend
     }
@@ -269,6 +278,11 @@ impl Muzic {
 
     pub fn active(&self) -> Vec<SourceConfig> {
         self.inner.sources.read().unwrap().iter().filter(|s| s.enabled).cloned().collect()
+    }
+
+    /// Active sources that play (not `"play": false`).
+    fn playing(&self) -> Vec<SourceConfig> {
+        self.active().into_iter().filter(|s| s.play).collect()
     }
 
     pub fn by_id(&self, id: &str) -> Option<SourceConfig> {
@@ -399,7 +413,7 @@ impl Muzic {
             Some(v) => return Err(Error::Invalid(format!("Source uses version {v}, only 1 is supported"))),
             None => return Err(Error::Invalid("This is not a MuzicStream source (muzic.json is missing or invalid)".into())),
         }
-        if !m.features.iter().any(|f| f == "search") {
+        if m.play != Some(false) && !m.features.iter().any(|f| f == "search") {
             return Err(Error::Invalid("The source does not offer search".into()));
         }
         Ok((u, m))
@@ -425,12 +439,13 @@ impl Muzic {
             enabled: true,
             features: m.features.clone(),
             formats: m.formats.iter().take(5).cloned().collect(),
+            play: m.play != Some(false),
         };
         if src.auth == Auth::Password {
             if src.password.is_none() {
                 return Err(Error::NeedsPassword("This source needs a password".into()));
             }
-            if let Err(Error::Source { status: 401, .. }) = self.get::<serde_json::Value>(&src, "search?q=test", Duration::from_secs(10)).await {
+            if let Err(Error::Source { status: 401, .. }) = self.get::<serde_json::Value>(&src, probe(&src), Duration::from_secs(10)).await {
                 return Err(Error::NeedsPassword("Wrong password".into()));
             }
         }
@@ -479,7 +494,7 @@ impl Muzic {
         }
         let mut changed = false;
         if let Some(s) = self.inner.sources.write().unwrap().iter_mut().find(|s| s.id == id) {
-            let before = (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone());
+            let before = (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone(), s.play);
             if let Some(n) = m.name.as_deref().filter(|n| !n.is_empty()) {
                 s.name = truncate(n, 60);
             }
@@ -490,7 +505,8 @@ impl Muzic {
             if m.contact.is_some() {
                 s.contact = m.contact.clone();
             }
-            changed = before != (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone());
+            s.play = m.play != Some(false);
+            changed = before != (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone(), s.play);
         }
         if changed {
             self.save();
@@ -504,7 +520,7 @@ impl Muzic {
         let t0 = Instant::now();
         let (_, res) = tokio::join!(
             self.refresh_manifest(id),
-            self.get::<serde_json::Value>(&src, "search?q=a", Duration::from_secs(10))
+            self.get::<serde_json::Value>(&src, probe(&src), Duration::from_secs(10))
         );
         let st = match res {
             Ok(_) => SourceStatus::Ok { ms: t0.elapsed().as_millis() as u64 },
@@ -559,30 +575,13 @@ impl Muzic {
 
     pub async fn search(&self, q: &str) -> Fanout<Vec<Section>> {
         let path = format!("search?q={}", enc(q));
-        let back = async {
-            let b = self.backend();
-            if b.usable() { b.search(q).await.ok() } else { None }
-        };
-        let ((ok, errors, asked), back) = futures::join!(
-            self.fanout("search", |s| {
+        let (ok, errors, asked) = self
+            .fanout("search", |s| {
                 let path = path.clone();
                 async move { self.get::<SearchResponse>(&s, &path, Duration::from_secs(15)).await }
-            }),
-            back
-        );
-        // With a backend, sources with YouTube's catalog (their songs carry a ytId) only play: their
-        // songs become locations of the Spotify songs, the rest of their results is left out.
-        let yt: HashSet<String> =
-            if back.is_some() { ok.iter().filter(|(_, d)| d.tracks.iter().any(|t| t.yt_id.is_some())).map(|(s, _)| s.id.clone()).collect() } else { HashSet::new() };
-        let (back_songs, mut back_artists, mut back_albums, mut back_playlists) = match back {
-            Some(b) => (b.songs, b.artists, b.albums, b.playlists),
-            None => Default::default(),
-        };
-        let tracks: Vec<Song> = merge_tracks(back_songs.into_iter().chain(ok.iter().flat_map(|(src, d)| d.tracks.iter().filter_map(|t| Song::from_raw(src, t)))))
-            .into_iter()
-            .filter(|t| t.link.starts_with(SPOTIFY_URL) || t.alts.iter().any(|a| !yt.contains(&a.src)))
-            .collect();
-        let ok: Vec<_> = ok.into_iter().filter(|(s, _)| !yt.contains(&s.id)).collect();
+            })
+            .await;
+        let tracks = merge_tracks(ok.iter().flat_map(|(src, d)| d.tracks.iter().filter_map(|t| Song::from_raw(src, t))));
         let cards = |pick: fn(&SearchResponse) -> &Vec<RawItem>, kind: &'static str| -> Vec<Card> {
             ok.iter()
                 .flat_map(|(src, d)| {
@@ -596,10 +595,7 @@ impl Muzic {
                 })
                 .collect()
         };
-        back_artists.extend(merge_cards(cards(|d| &d.artists, "artist")));
-        back_albums.extend(merge_cards(cards(|d| &d.albums, "album")));
-        back_playlists.extend(cards(|d| &d.playlists, "playlist"));
-        let (artists, albums, playlists) = (back_artists, back_albums, back_playlists);
+        let (artists, albums, playlists) = (merge_cards(cards(|d| &d.artists, "artist")), merge_cards(cards(|d| &d.albums, "album")), cards(|d| &d.playlists, "playlist"));
 
         let mut sections = Vec::new();
         if !tracks.is_empty() {
@@ -623,9 +619,6 @@ impl Muzic {
     }
 
     pub async fn browse(&self, r: &Ref) -> Result<BrowsePage, Error> {
-        if r.src == SPOTIFY {
-            return self.backend().page(r).await;
-        }
         let src = self.by_id(&r.src).ok_or_else(|| Error::Invalid("This source is no longer added".into()))?;
         if !src.enabled {
             return Err(Error::Invalid(format!("The source “{}” is disabled", src.name)));
@@ -714,6 +707,96 @@ impl Muzic {
         Vec::new()
     }
 
+    /// The `n`-th lyrics of a song from the highest-ranked active source that has them (`None`: none has).
+    pub async fn lyrics(&self, song: &Song, n: u32) -> Result<Option<Lyrics>, Error> {
+        let mut q = format!("lyrics?title={}&artist={}", enc(&song.title), enc(song.artists.first().map(|a| a.name.as_str()).unwrap_or("")));
+        if let Some(a) = &song.album {
+            q += &format!("&album={}", enc(&a.name));
+        }
+        if let Some(d) = song.dur {
+            q += &format!("&dur={}", d.round());
+        }
+        if let Some(i) = &song.isrc {
+            q += &format!("&isrc={}", enc(i));
+        }
+        if !song.link.is_empty() {
+            q += &format!("&link={}", enc(&song.link));
+        }
+        q += &format!("&n={n}");
+        let (mut last, mut missing) = (None, false);
+        for src in self.active().into_iter().filter(|s| s.has("lyrics")) {
+            match self.get::<Lyrics>(&src, &q, Duration::from_secs(20)).await {
+                Ok(l) => return Ok(Some(l)),
+                Err(Error::Source { status: 404, .. }) => missing = true,
+                Err(e) => last = Some(e),
+            }
+        }
+        match last {
+            Some(e) if !missing => Err(e),
+            _ => Ok(None),
+        }
+    }
+
+    /// Songs behind a link: the answer of the highest-ranked active source with `import` that understands it.
+    pub async fn import(&self, link: &str) -> Result<Imported, Error> {
+        let path = format!("import?link={}", enc(link));
+        let (ok, errors, asked) = self
+            .fanout("import", |s| {
+                let path = path.clone();
+                async move { self.get::<ImportResponse>(&s, &path, Duration::from_secs(30)).await }
+            })
+            .await;
+        let Some((src, r)) = ok.into_iter().next() else {
+            return Err(match errors.into_iter().find(|e| !matches!(e, Error::Source { status: 404, .. })) {
+                _ if asked == 0 => Error::Invalid("No source can import links".into()),
+                Some(e) => e,
+                None => Error::Invalid("Nothing found behind this link".into()),
+            });
+        };
+        Ok(Imported {
+            name: r.title.unwrap_or_default(),
+            thumb: r.cover.filter(|c| !c.is_empty()),
+            url: link.to_string(),
+            songs: r.tracks.iter().filter_map(|t| Song::from_raw(&src, t)).collect(),
+            truncated: r.truncated,
+        })
+    }
+
+    /// The song for each item of a list file: found with `lookup` of the sources that do not play,
+    /// then of the playing ones; `None` where no source has it.
+    pub async fn match_items(&self, items: &[crate::listfile::ImportItem]) -> Vec<Option<Song>> {
+        let want: Vec<Song> = items
+            .iter()
+            .map(|i| Song {
+                key: String::new(),
+                link: i.link.as_deref().and_then(crate::songid::normalize_link).unwrap_or_default(),
+                title: i.title.clone(),
+                artists: vec![Link { name: i.artist.clone(), r#ref: None }],
+                album: i.album.clone().map(|name| Link { name, r#ref: None }),
+                dur: i.dur,
+                thumb: None,
+                explicit: false,
+                isrc: i.isrc.clone(),
+                yt_id: None,
+                alts: Vec::new(),
+            })
+            .collect();
+        let mut out: Vec<Option<Song>> = vec![None; items.len()];
+        let (data, playing): (Vec<_>, Vec<_>) = self.active().into_iter().partition(|s| !s.play);
+        for src in data.into_iter().filter(|s| s.has("lookup")).chain(playing) {
+            let todo: Vec<usize> = (0..out.len()).filter(|&i| out[i].is_none()).collect();
+            if todo.is_empty() {
+                break;
+            }
+            let q: Vec<Song> = todo.iter().map(|&i| want[i].clone()).collect();
+            let Ok(res) = self.lookup_in(&src, &q).await else { continue };
+            for (i, r) in todo.into_iter().zip(res) {
+                out[i] = r.and_then(|x| Song::from_raw(&src, &x));
+            }
+        }
+        out
+    }
+
     // ---------- Locations in other sources ----------
 
     async fn lookup_in(&self, src: &SourceConfig, items: &[Song]) -> Result<Vec<Option<RawItem>>, Error> {
@@ -752,30 +835,12 @@ impl Muzic {
         .await)
     }
 
-    /// Adds the songs' locations in all active sources not searched yet.
+    /// Adds the songs' locations in all playing sources not searched yet.
     /// If a source takes longer than `timeout`, its result is still
     /// remembered for later.
-    /// Songs found nowhere are asked again with the YouTube video the backend finds for them.
     pub async fn resolve_alts(&self, items: &mut [Song], timeout: Duration) {
-        self.resolve_alts_once(items, timeout).await;
-        let mut found = Vec::new();
-        for (i, t) in items.iter_mut().enumerate() {
-            if self.availability(t) == Some(false) && self.backend().add_yt_id(t).await {
-                found.push(i);
-            }
-        }
-        if !found.is_empty() {
-            let mut again: Vec<Song> = found.iter().map(|&i| items[i].clone()).collect();
-            self.resolve_alts_once(&mut again, timeout.max(Duration::from_secs(8))).await;
-            for (i, t) in found.into_iter().zip(again) {
-                items[i] = t;
-            }
-        }
-    }
-
-    async fn resolve_alts_once(&self, items: &mut [Song], timeout: Duration) {
         let mut jobs = Vec::new();
-        for src in self.active() {
+        for src in self.playing() {
             let todo: Vec<Song> = {
                 let cache = self.inner.lookup.lock().unwrap();
                 items
@@ -805,7 +870,7 @@ impl Muzic {
         let _ = tokio::time::timeout(timeout, join_all(jobs)).await;
 
         let cache = self.inner.lookup.lock().unwrap();
-        let active = self.active();
+        let active = self.playing();
         for t in items.iter_mut() {
             for src in &active {
                 if let Some(Some((alt, cover))) = cache.get(&lookup_key(&src.id, t)) {
@@ -825,17 +890,14 @@ impl Muzic {
         }
     }
 
-    /// Songs about to play: ISRC and locations in advance, so playback starts without waiting.
+    /// Songs about to play: locations in advance, so playback starts without waiting.
     pub async fn prepare(&self, items: &mut [Song]) {
-        for t in items.iter_mut() {
-            self.backend().add_isrc(t).await;
-        }
         self.resolve_alts(items, Duration::from_secs(15)).await;
     }
 
     /// `Some(true)` = available in an active source, `Some(false)` = definitely not, `None` = unknown.
     pub fn availability(&self, t: &Song) -> Option<bool> {
-        let active = self.active();
+        let active = self.playing();
         if active.is_empty() {
             return Some(false);
         }
@@ -916,12 +978,10 @@ impl Muzic {
     pub async fn resolve(&self, song: &mut Song, only: Option<&str>, skip: &[String]) -> Result<Stream, Error> {
         let mode = self.mode();
         if only.is_none() {
-            // Spotify songs: the ISRC makes `lookup` in the sources more exact
-            self.backend().add_isrc(song).await;
             let t = if mode == Mode::Rank { 2500 } else { 4000 };
             self.resolve_alts(std::slice::from_mut(song), Duration::from_millis(t)).await;
         }
-        let active = self.active();
+        let active = self.playing();
         let mut alts: Vec<Alt> = song
             .alts
             .iter()
@@ -937,7 +997,7 @@ impl Muzic {
             let races = alts.iter().map(|a| {
                 Box::pin(async move {
                     let s = self.stream_from(a).await?;
-                    // An exclusive stream answers the probe at once but starts its audio later (Spotify: a few seconds)
+                    // An exclusive stream answers the probe at once but starts its audio later (a few seconds)
                     if s.exclusive {
                         tokio::time::sleep(EXCLUSIVE_START).await;
                     }
