@@ -460,7 +460,7 @@ impl MuzicApp {
 
         // The hostable sources: newest releases from GitHub, otherwise the list from the last start
         let sources_dir = muzic_core::Store::default_dir().unwrap_or_else(std::env::temp_dir).join("sources");
-        let sources_err = crate::rt::rt().block_on(muzic_host::sources::load(&sources_dir)).err().map(|e| e.to_string());
+        let sources_err = crate::rt::rt().block_on(muzic_host::sources::load(&sources_dir, &crate::repo::source_lists(&core))).err().map(|e| e.to_string());
         let repo = crate::repo::RepoUi::new(&core, sources_err, window, cx);
         let update_check = crate::update::enabled(core.store());
 

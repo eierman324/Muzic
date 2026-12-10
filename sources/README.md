@@ -76,6 +76,16 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-from-strea
 
 Every source is also released as a standalone executable, one GitHub release per source and version (tag `<id>-v<version>`), for Windows, macOS and Linux on x86_64 and aarch64 ([workflow](../.github/workflows/source-releases.yml)). To release a new version, raise `version` in the source's `Cargo.toml`; after the merge the release is built automatically. The executable starts the source on `PORT` (and `HOST`, default all interfaces) and reads all settings from the environment.
 
+## Source lists
+
+The desktop app offers this repo's sources for one-click hosting (the built-in list). Other repos can offer theirs too: in the app, under "Host sources", the user adds a source list, a JSON file at an https URL:
+
+```json
+{ "name": "My sources", "repos": ["owner/repo"] }
+```
+
+Every repo listed publishes GitHub releases exactly like this repo's source releases ([workflow](../.github/workflows/source-releases.yml) as the reference): one release per source and version with the tag `<id>-v<version>` and the assets `source.json` (the manifest), `muzic-<id>-<os>-<arch>` (`.exe` on Windows; `os` is `windows`, `macos` or `linux`, `arch` is `x86_64` or `aarch64`) and `THIRD-PARTY.txt` (licenses). The app loads the newest release of each source at start; if two sources share an id, the first one wins (built-in, then the lists in order).
+
 ## Password
 
 If not everyone should use your source, set a password (`"auth": "password"` in the manifest). The player then sends it as `Authorization: Bearer …`. The audio links must then be signed and short-lived, because an `<audio>` element can't send headers. All sources here support this (`SOURCE_PASSWORD`).

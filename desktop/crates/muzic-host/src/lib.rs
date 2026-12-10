@@ -3,7 +3,7 @@
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), muzic_host::Error> {
-//! muzic_host::sources::load(std::path::Path::new("/tmp/muzic-sources")).await?;
+//! muzic_host::sources::load(std::path::Path::new("/tmp/muzic-sources"), &[]).await?;
 //! let def = muzic_host::repo::source("audius").unwrap();
 //! let src = muzic_host::RepoSource::start(def, Default::default()).await?;
 //! println!("Source running at {}", src.local_url());

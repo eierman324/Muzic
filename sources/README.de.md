@@ -76,6 +76,16 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Range: bytes=0-99" "<url-aus-stream
 
 Jede Quelle gibt es auch als eigenständiges Programm, ein GitHub-Release pro Quelle und Version (Tag `<id>-v<version>`), für Windows, macOS und Linux auf x86_64 und aarch64 ([Workflow](../.github/workflows/source-releases.yml)). Für eine neue Version `version` in der `Cargo.toml` der Quelle erhöhen; nach dem Merge wird das Release automatisch gebaut. Das Programm startet die Quelle auf `PORT` (und `HOST`, Standard: alle Schnittstellen) und liest alle Einstellungen aus der Umgebung.
 
+## Quellen-Listen
+
+Die Desktop-App bietet die Quellen dieses Repos zum Hosten mit einem Klick an (die eingebaute Liste). Andere Repos können ihre auch anbieten: In der App fügt man unter „Quellen hosten“ eine Quellen-Liste hinzu, eine JSON-Datei unter einer https-Adresse:
+
+```json
+{ "name": "Meine Quellen", "repos": ["owner/repo"] }
+```
+
+Jedes aufgeführte Repo veröffentlicht GitHub-Releases genau wie die Quellen-Releases dieses Repos ([Workflow](../.github/workflows/source-releases.yml) als Vorlage): ein Release pro Quelle und Version mit dem Tag `<id>-v<version>` und den Dateien `source.json` (das Manifest), `muzic-<id>-<os>-<arch>` (`.exe` unter Windows; `os` ist `windows`, `macos` oder `linux`, `arch` ist `x86_64` oder `aarch64`) und `THIRD-PARTY.txt` (Lizenzen). Die App lädt beim Start das neueste Release jeder Quelle; haben zwei Quellen dieselbe ID, gilt die erste (eingebaut, dann die Listen der Reihe nach).
+
 ## Passwort
 
 Soll nicht jeder deine Quelle nutzen, setze ein Passwort (`"auth": "password"` im Manifest). Der Player schickt es dann als `Authorization: Bearer …`. Die Audio-Links müssen dabei signiert und kurzlebig sein, weil ein `<audio>`-Element keine Header senden kann. Alle Quellen hier können das (`SOURCE_PASSWORD`).
