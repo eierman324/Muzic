@@ -173,9 +173,9 @@ The source MUST apply the matching rules from section 7.
 Lyrics of a song. `title` and `artist` (the first artist) are always sent, the rest when known: `dur` in seconds, `link` the song's normalized link.
 
 ```json
-{ "provider": "lrclib", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
+{ "provider": "Example", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
   "lines": [{ "t": 27395, "end": 28960, "text": "I been tryna call", "words": [{ "t": 27395, "end": 27549, "text": "I " }, { "t": 27549, "end": 27740, "text": "been " }] }] }
-{ "provider": "lrclib", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
+{ "provider": "Example", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
 ```
 
 - Times in milliseconds. `sync`: `word` (lines with `words`; the word texts add up to the line text), `line` (lines without `words`) or `none` (only `plain`, no `lines`).

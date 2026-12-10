@@ -191,8 +191,6 @@ const DE: &[(&str, &str)] = &[
     ("Classical music, folk songs and historical recordings from Wikimedia Commons", "Klassik, Volkslieder und historische Aufnahmen von Wikimedia Commons"),
     ("Studio recordings of classical music by the non-profit organization Musopen", "Studio-Aufnahmen klassischer Musik der gemeinnützigen Organisation Musopen"),
     ("Current music by independent artists via the open Audius API", "Aktuelle Musik unabhängiger Künstler über die offene Audius-API"),
-    ("Synced lyrics from the open LRCLIB database, for every source", "Synchronisierte Songtexte aus der offenen LRCLIB-Datenbank, für alle Quellen"),
-    ("lyrics only, no music", "nur Songtexte, keine Musik"),
     ("How is the source chosen?", "Wie wird die Quelle gewählt?"),
     ("No sources yet", "Noch keine Quellen"),
     ("Add a source above or pick one of the suggestions.", "Füge oben eine Quelle hinzu oder wähle eine der Vorschläge."),

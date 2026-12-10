@@ -50,21 +50,6 @@
     "port": 8090
   },
   {
-    "id": "lrclib",
-    "name": "LRCLIB lyrics",
-    "short": "LRC",
-    "description": "Synced lyrics from LRCLIB, an open database anyone can add to. Plays no music.",
-    "features": [
-      "lyrics"
-    ],
-    "cloudflare": true,
-    "folder": false,
-    "vars": [
-      "LYRICS_BLOCK"
-    ],
-    "port": 8787
-  },
-  {
     "id": "musopen",
     "name": "Musopen (public domain)",
     "short": "MUSO",

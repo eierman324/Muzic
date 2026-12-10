@@ -48,7 +48,7 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --locked --release --lib --target wasm32-unknown-unknown
 
-  # Our own instances, reached at source.muzic.stream/wikimedia, /musopen, /audius and /lrclib through cloudflare/gateway
+  # Our own instances, reached at source.muzic.stream/wikimedia, /musopen and /audius through cloudflare/gateway
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [shared, test]
@@ -58,7 +58,7 @@ jobs:
       cancel-in-progress: true
     strategy:
       matrix:
-        source: [commons, musopen, audius, lrclib]
+        source: [commons, musopen, audius]
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown

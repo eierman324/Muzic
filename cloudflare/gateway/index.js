@@ -1,7 +1,7 @@
 // source.muzic.stream/<name>/… → the source worker <name>, which sees the rest of the path.
 // The source workers have no domain of their own; the bindings are in wrangler.toml.
 // /user/… goes to MuzicStream Hub (backend/), which redirects to sources hosted on devices.
-const SOURCES = { wikimedia: "COMMONS", musopen: "MUSOPEN", audius: "AUDIUS", lrclib: "LRCLIB" };
+const SOURCES = { wikimedia: "COMMONS", musopen: "MUSOPEN", audius: "AUDIUS" };
 
 export default {
   async fetch(req, env) {

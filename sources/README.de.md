@@ -20,7 +20,6 @@ Von Hand:
    | [`musopen/`](musopen/README.de.md) | Musopen, klassische Musik, gemeinfrei | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
    | [`audius/`](audius/README.de.md) | Audius, aktuelle Musik unabhängiger Künstler (nicht gemeinfrei) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
    | [`library/`](library/README.de.md) | Deine eigenen Audiodateien aus einem Ordner (Tags werden gelesen) | nur lokal | |
-   | [`lrclib/`](lrclib/README.de.md) | Songtexte von LRCLIB für alle Songs (spielt keine Musik, `"play": false`) | Cloudflare oder lokal | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/lrclib) |
 
 2. **Starten** (siehe README im jeweiligen Ordner)
 3. **HTTPS davor** (bei Cloudflare schon dabei) – Pflicht, sonst blockiert der Browser die Quelle. Möglichkeiten: Reverse Proxy mit Let's Encrypt (Caddy, Traefik, nginx), Cloudflare Tunnel, Pangolin, Tailscale Funnel …
