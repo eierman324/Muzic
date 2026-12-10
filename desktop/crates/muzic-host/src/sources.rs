@@ -288,17 +288,20 @@ pub(crate) async fn executable(def: &SourceDef) -> Result<PathBuf, Error> {
     }
     let dir = dir().ok_or_else(|| Error::Server("source list not loaded".into()))?.join(&def.id);
     let path = dir.join(&def.version).join(exe_name(&def.id));
-    if path.is_file() {
+    // Where the file came from: another repo can publish the same id and version
+    let origin = path.with_file_name("origin.txt");
+    if path.is_file() && (def.exe_url.is_none() || std::fs::read_to_string(&origin).ok().as_deref() == def.exe_url.as_deref()) {
         return Ok(path);
     }
     let url = def.exe_url.as_deref().ok_or_else(|| Error::Server(format!("no build of {} for this system ({})", def.name, exe_name(&def.id))))?;
     let fail = |e: reqwest::Error| Error::Server(format!("download of {}: {e}", def.name));
-    let bytes = http().get(url).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
+    // A stalled download (e.g. a blocked network) ends with an error instead of hanging the start
+    let bytes = http().get(url).timeout(Duration::from_secs(300)).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
     let io = |e: std::io::Error| Error::Server(format!("saving {}: {e}", path.display()));
     std::fs::create_dir_all(path.parent().unwrap()).map_err(io)?;
     // The license texts belong to the executable: without them the download counts as failed
     if let Some(url) = &def.licenses_url {
-        let text = http().get(url).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
+        let text = http().get(url).timeout(Duration::from_secs(60)).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.bytes().await.map_err(fail)?;
         std::fs::write(path.with_file_name(LICENSES), &text).map_err(io)?;
     }
     // Write next to it and rename, so a broken download never looks complete
@@ -310,6 +313,7 @@ pub(crate) async fn executable(def: &SourceDef) -> Result<PathBuf, Error> {
         std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).map_err(io)?;
     }
     std::fs::rename(&part, &path).map_err(io)?;
+    std::fs::write(&origin, url).map_err(io)?;
     for old in std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.file_name() != def.version.as_str()) {
         let _ = std::fs::remove_dir_all(old.path());
     }

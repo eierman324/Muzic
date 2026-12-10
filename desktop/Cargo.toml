@@ -4,7 +4,7 @@ members = ["crates/muzic-core", "crates/muzic-player", "crates/muzic-host", "cra
 default-members = ["crates/muzic-app"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/eierman324/MuzicStream"
