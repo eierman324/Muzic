@@ -736,38 +736,28 @@ function finishImport(name, songs, missing, opts = {}, note = "") {
   location.hash = "#/playlist/" + p.uid;
 }
 
-/** Imported items → Spotify songs via the backend's `/v1/match`; { songs, missing }. */
+/** List entries → songs found through the sources' `lookup`; { songs, missing }. */
 async function matchAll(items) {
   if (!items.length) throw new Error(tr("No songs found in it"));
-  const found = await B.matchItems(items);
+  const found = await S.matchItems(items);
   return { songs: found.filter(Boolean), missing: found.filter((s) => !s).length };
 }
 
-/** Link of Spotify or another service, or copied Spotify songs → new playlist (needs the backend, #13). */
+/** Links (a playlist, album or copied songs) → new playlist, through sources with `import` (#13). */
 async function importText(text, name) {
-  if (!B.url()) return toast(tr("Importing needs a backend (Settings)"));
-  const list = B.listLink(text);
-  const ids = list ? [] : B.trackIds(text);
-  const other = !list && !ids.length && text.match(/https?:\/\/\S+/)?.[0];
-  if (!list && !ids.length && !other) return toast(tr("No link found"));
+  if (!S.has("import")) return toast(tr("Importing links needs a source with the import feature"));
+  const links = [...new Set(String(text).match(/https?:\/\/\S+/g) || [])];
+  if (!links.length) return toast(tr("No link found"));
   toast(tr("Importing …"));
   try {
-    if (list) {
-      const m = await B.page(list[0], list[1]);
-      if (!m?.songs?.length) return toast(tr("Spotify knows no songs for this link"));
-      const note = m.truncated ? ". " + tr("Spotify only shows the first songs of a playlist. For all songs: in the Spotify app select all songs (Ctrl+A), copy them (Ctrl+C) and paste them here.") : "";
-      finishImport(name || m.title || m.name || "Spotify", m.songs, 0, { origin: m.link, thumb: m.thumb }, note);
-    } else if (ids.length) {
-      const r = await B.tracks(ids);
-      if (!r.songs.length) return toast(tr("Spotify knows none of these songs"));
-      finishImport(name || tr("Spotify import"), r.songs, r.missing);
-    } else {
-      const l = await B.importList(other);
-      if (!l?.items?.length) return toast(tr("Nothing found behind this link"));
-      const r = await matchAll(l.items);
-      if (!r.songs.length) return toast(tr("None of the songs were found on Spotify"));
-      finishImport(name || l.title || tr("Import"), r.songs, r.missing, { origin: other, thumb: l.thumb });
-    }
+    const lists = [];
+    for (let i = 0; i < links.length; i += 5) lists.push(...(await Promise.all(links.slice(i, i + 5).map((l) => S.importLink(l).catch(() => null)))));
+    const songs = S.mergeTracks(lists.flatMap((l) => l?.songs || []));
+    if (!songs.length) return toast(tr("Nothing found behind this link"));
+    const missing = lists.filter((l) => !l).length;
+    const one = links.length === 1 ? lists[0] : null;
+    const note = lists.some((l) => l?.truncated) ? ". " + tr("The source only returned the first songs of this list.") : "";
+    finishImport(name || one?.title || tr("Import"), songs, missing, one ? { origin: links[0], thumb: one.thumb } : {}, note);
   } catch (e) {
     toast(tr("Import failed: {e}", { e: e.message }));
   }
@@ -775,11 +765,10 @@ async function importText(text, name) {
 
 /** M3U or CSV file → new playlist. */
 async function importFile(file, name) {
-  if (!B.url()) return toast(tr("Importing needs a backend (Settings)"));
   toast(tr("Importing …"));
   try {
     const r = await matchAll(parseList(await file.text()));
-    if (!r.songs.length) return toast(tr("None of the songs were found on Spotify"));
+    if (!r.songs.length) return toast(tr("None of the songs were found in your sources"));
     finishImport(name || file.name.replace(/\.[^.]*$/, ""), r.songs, r.missing);
   } catch (e) {
     toast(tr("Import failed: {e}", { e: e.message }));
@@ -838,7 +827,7 @@ async function downloadSong(t, withFx) {
 
 function openImport() {
   const d = openModal(`<h2>${tr("Import playlist")}</h2>
-    <p>${tr("Link to a playlist, album or song from Spotify, YouTube Music, Apple Music, Deezer or SoundCloud, or songs copied in the Spotify app (Ctrl+A, Ctrl+C). MuzicStream only takes title, artist and length and finds the songs in your sources.")}</p>
+    <p>${tr("Link to a playlist, album or song, or several song links, one per line. Sources with the import feature read them, and MuzicStream finds the songs in your sources.")}</p>
     <form method="dialog" class="mform">
       <textarea id="impText" rows="3" placeholder="https://…" aria-label="${tr("Link or copied songs")}"></textarea>
       <input id="impName" placeholder="${tr("Name (optional)")}" aria-label="${tr("Name (optional)")}" autocomplete="off">
@@ -1251,13 +1240,13 @@ function pageSettings() {
     <div class="sh" style="margin-top:0"><h2>${tr("Settings")}</h2></div>
     <h4 class="colhead">${tr("Account")} <small>${tr("favorites, playlists and history on all your devices")}</small></h4>
     <div id="acct"></div>
-    <h4 class="colhead">Backend <small>${tr("search and song data from Spotify")}</small></h4>
+    <h4 class="colhead">Backend <small>${tr("for accounts and sync")}</small></h4>
     <form class="addsrc" id="backendForm" autocomplete="off">
       <input id="backendUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${tr("empty = off")}" value="${esc(B.url())}">
       <button class="cta" type="submit">${tr("Save")}</button>
     </form>
     <div class="srcmsg" id="backendMsg"></div>
-    <p class="lead small">${tr("With a backend, search, albums, artists and playlists come from Spotify, and your sources only play the songs. Sources without Spotify songs (e.g. Wikimedia Commons) are still searched. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
+    <p class="lead small">${tr("The backend keeps your account and syncs your library. Default: {url}", { url: esc(B.DEFAULT_URL) })}</p>
     <h4 class="colhead">${tr("Language")}</h4>
     <div class="btnrow"><button class="cta ${lang === "en" ? "" : "ghost"}" data-setlang="en">English</button><button class="cta ${lang === "de" ? "" : "ghost"}" data-setlang="de">Deutsch</button></div>
     <h4 class="colhead">${tr("Library")}</h4>
@@ -1274,8 +1263,8 @@ function pageSettings() {
     B.url()
       ? B.info()
           .then((m) => bmsg(`${m.name} · ${tr("online")}`))
-          .catch(() => bmsg(tr("No MuzicStream backend answers at this address. Search uses your sources."), true))
-      : bmsg(tr("Off: search uses your sources."));
+          .catch(() => bmsg(tr("No MuzicStream backend answers at this address."), true))
+      : bmsg(tr("Off: no account, the library stays in this browser."));
   checkBackend();
   $("backendForm").onsubmit = (e) => {
     e.preventDefault();
@@ -1814,7 +1803,7 @@ async function load(i, autoplay = true, { only, keepTime = false } = {}) {
   }
 }
 
-// What the source reports for the current stream (pause or skip in another Spotify app)
+// What the source reports for the current stream (pause or skip in the app the source records)
 let events = null;
 function followEvents(url) {
   events?.close();

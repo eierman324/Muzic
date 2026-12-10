@@ -7,7 +7,6 @@
 import { sameTrack, bucketKey } from "./match.js";
 import { songLink, idOf } from "./songid.js";
 import { t as tr } from "./i18n.js";
-import * as B from "./backend.js";
 
 // ---------- Storage ----------
 const KEY = "ms:sources";
@@ -26,7 +25,7 @@ const save = (k, v) => {
   } catch {}
 };
 
-/** @type {{id:string,url:string,name:string,short?:string,auth:string,password?:string,enabled:boolean,features:string[],formats?:any[],description?:string,contact?:string,status?:any}[]} */
+/** @type {{id:string,url:string,name:string,short?:string,auth:string,password?:string,enabled:boolean,features:string[],play?:boolean,formats?:any[],description?:string,contact?:string,status?:any}[]} */
 let list = load(KEY, []);
 // Our own sources moved from muzic-*.eierman.cc to source.muzic.stream/* (Dec 2026)
 const moved = (u) => u.replace(/^https:\/\/muzic-(wikimedia|musopen|audius)\.eierman\.cc\//, "https://source.muzic.stream/$1/");
@@ -46,6 +45,11 @@ export const active = () => list.filter((s) => s.enabled);
 export const byId = (id) => list.find((s) => s.id === id);
 export const has = (feature) => active().some((s) => s.features.includes(feature));
 export const rankOf = (id) => list.findIndex((s) => s.id === id);
+/** Whether the source plays (`"play": false`: it only provides data, docs/SOURCE-API.md section 4). */
+export const plays = (s) => s.play !== false;
+const playing = () => active().filter(plays);
+// A path to check reachability and the password with (sources without search: the manifest)
+const probe = (s) => (s.features.includes("search") ? "search?q=a" : "muzic.json");
 
 export const MODES = {
   rank: tr("Ranking"),
@@ -143,7 +147,7 @@ export async function inspect(url) {
     throw new Error(tr("No MuzicStream source answers at this address (or CORS is missing)"));
   }
   if (m?.muzic !== 1) throw new Error(m?.muzic ? tr("Source uses version {v}, version 1 is supported", { v: m.muzic }) : tr("This is not a MuzicStream source (muzic.json is missing or invalid)"));
-  if (!Array.isArray(m.features) || !m.features.includes("search")) throw new Error(tr("The source does not offer search"));
+  if (!Array.isArray(m.features) || (m.play !== false && !m.features.includes("search"))) throw new Error(tr("The source does not offer search"));
   return { url: u, manifest: m };
 }
 
@@ -161,11 +165,12 @@ export async function add(url, password) {
     password: password || undefined,
     enabled: true,
     features: m.features.filter((f) => typeof f === "string"),
+    play: m.play !== false,
     formats: Array.isArray(m.formats) ? m.formats.slice(0, 5) : undefined,
   };
   if (src.auth === "password") {
     if (!password) throw Object.assign(new Error(tr("This source needs a password")), { needsPassword: true });
-    await call(src, "search?q=test", { timeout: 10000 }).catch((e) => {
+    await call(src, probe(src), { timeout: 10000 }).catch((e) => {
       if (e.status === 401) throw Object.assign(new Error(tr("Wrong password")), { needsPassword: true });
     });
   }
@@ -223,12 +228,14 @@ export async function refreshManifest(src) {
   try {
     const m = await call(src, "muzic.json", { timeout: 10000, cache: "no-cache" });
     if (m?.muzic !== 1) return false;
-    const before = JSON.stringify([src.name, src.short, src.formats, src.contact]);
+    const before = JSON.stringify([src.name, src.short, src.formats, src.contact, src.features, src.play]);
     if (m.name) src.name = String(m.name).slice(0, 60);
     src.short = cleanShort(m.short);
     if (Array.isArray(m.formats)) src.formats = m.formats.slice(0, 5);
     if (typeof m.contact === "string") src.contact = m.contact;
-    if (JSON.stringify([src.name, src.short, src.formats, src.contact]) === before) return false;
+    if (Array.isArray(m.features)) src.features = m.features.filter((f) => typeof f === "string");
+    src.play = m.play !== false;
+    if (JSON.stringify([src.name, src.short, src.formats, src.contact, src.features, src.play]) === before) return false;
     save(KEY, list.map(({ status, ...s }) => s));
     return true;
   } catch {
@@ -241,7 +248,7 @@ export async function check(src) {
   const t0 = performance.now();
   refreshManifest(src);
   try {
-    await call(src, "search?q=a", { timeout: 10000 });
+    await call(src, probe(src), { timeout: 10000 });
     src.status = { ok: true, ms: Math.round(performance.now() - t0) };
   } catch (e) {
     src.status = { ok: false, error: e.status === 401 ? tr("Wrong password") : e.message.replace(/^[^:]*: /, "") };
@@ -282,7 +289,8 @@ export function inTrack(src, t) {
     explicit: !!t.explicit,
     isrc: t.isrc,
     ytId: t.ytId,
-    alts: [{ src: src.id, id: String(t.id) }],
+    // Songs of a source that does not play are found in the playing ones with `lookup`
+    alts: plays(src) ? [{ src: src.id, id: String(t.id) }] : [],
   };
 }
 
@@ -365,16 +373,12 @@ export async function home() {
 }
 
 export async function search(q) {
-  const [back, { ok, errors }] = await Promise.all([B.usable() ? B.search(q).catch(() => null) : null, fanout("search", (s) => call(s, "search?q=" + enc(q)))]);
-  // With a backend, sources with YouTube's catalog (their songs carry a ytId) only play: their songs
-  // become locations of the Spotify songs, the rest of their results is left out.
-  const yt = new Set(back ? ok.filter(({ data }) => (data.tracks || []).some((t) => t.ytId)).map(({ src }) => src.id) : []);
-  const own = ok.filter(({ src }) => !yt.has(src.id));
-  const pick = (from, key, map) => from.flatMap(({ src, data }) => (data[key] || []).map((x) => map(src, x)).filter(Boolean));
-  const tracks = mergeTracks([...(back?.songs || []), ...pick(ok, "tracks", inTrack)]).filter((t) => t.link?.startsWith(B.SPOTIFY_URL) || t.alts.some((a) => !yt.has(a.src)));
-  const albums = [...(back?.albums || []), ...mergeOthers(pick(own, "albums", (s, x) => inItem(s, { ...x, type: "album" })))];
-  const artists = [...(back?.artists || []), ...mergeOthers(pick(own, "artists", (s, x) => inItem(s, { ...x, type: "artist" })))];
-  const playlists = [...(back?.playlists || []), ...pick(own, "playlists", (s, x) => inItem(s, { ...x, type: "playlist" }))];
+  const { ok, errors } = await fanout("search", (s) => call(s, "search?q=" + enc(q)));
+  const pick = (key, map) => ok.flatMap(({ src, data }) => (data[key] || []).map((x) => map(src, x)).filter(Boolean));
+  const tracks = mergeTracks(pick("tracks", inTrack));
+  const albums = mergeOthers(pick("albums", (s, x) => inItem(s, { ...x, type: "album" })));
+  const artists = mergeOthers(pick("artists", (s, x) => inItem(s, { ...x, type: "artist" })));
+  const playlists = pick("playlists", (s, x) => inItem(s, { ...x, type: "playlist" }));
   const sections = [];
   if (tracks.length) sections.push({ title: "Songs", layout: "list", items: tracks });
   if (artists.length) sections.push({ title: tr("Artists"), layout: "carousel", items: artists });
@@ -390,32 +394,8 @@ export async function suggest(q) {
   return (r.suggestions || []).slice(0, 8);
 }
 
-/** Album, artist or playlist page from Spotify, through the backend. */
-async function browseSpotify(type, id) {
-  if (!B.url()) throw new Error(tr("Spotify pages need a backend (Sources page)"));
-  const m = await B.page(type, id);
-  if (!m) throw new Error(tr("Spotify does not know this page"));
-  const src = { name: "Spotify" };
-  const n = m.songs.length ? tr("{n} tracks", { n: m.songs.length }) : "";
-  if (type === "album")
-    return {
-      kind: "album",
-      src,
-      header: { title: m.title, artists: m.artists, subtitle: ["Album", m.year, n].filter(Boolean).join(" • "), thumb: m.thumb },
-      sections: [{ title: "", layout: "list", items: m.songs.map((t, i) => ({ ...t, index: String(i + 1) })) }],
-    };
-  if (type === "playlist") return { kind: "playlist", src, header: { title: m.title, subtitle: [m.owner, n].filter(Boolean).join(" • "), thumb: m.thumb }, sections: [{ title: "", layout: "list", items: m.songs }] };
-  const sections = [
-    { title: tr("Popular songs"), layout: "list", items: m.songs },
-    { title: tr("Discography"), layout: "carousel", items: m.albums },
-    { title: tr("Fans also like"), layout: "carousel", items: m.related },
-  ].filter((s) => s.items.length);
-  return { kind: "artist", src, header: { title: m.name, thumb: m.thumb }, sections };
-}
-
 export async function browse(refStr) {
   const { type, srcId, id } = parseRef(refStr);
-  if (srcId === B.SPOTIFY) return browseSpotify(type, id);
   const src = byId(srcId);
   if (!src) throw new Error(tr("This source is no longer added"));
   if (!src.enabled) throw new Error(tr("The source “{name}” is disabled", { name: src.name }));
@@ -459,6 +439,47 @@ export async function radio(item) {
   return [];
 }
 
+/** Lyrics (`lyrics` feature): the n-th candidate of the highest-ranked source that has the song; null if none. */
+export async function lyrics(song, n = 0) {
+  const q = new URLSearchParams({ title: song.title, artist: song.artists?.[0]?.name || song.subtitle || "" });
+  for (const [k, v] of [["album", song.album?.name], ["dur", song.dur && Math.round(song.dur)], ["isrc", song.isrc], ["link", song.link]]) if (v) q.set(k, String(v));
+  q.set("n", String(n));
+  for (const src of active().filter((s) => s.features.includes("lyrics"))) {
+    try {
+      return { ...(await call(src, "lyrics?" + q, { timeout: 20000 })), srcName: src.name };
+    } catch {}
+  }
+  return null;
+}
+
+/** Songs behind a link (`import` feature), from the highest-ranked source that understands it; null if none. */
+export async function importLink(link) {
+  const { ok } = await fanout("import", (s) => call(s, "import?link=" + enc(link), { timeout: 30000 }));
+  const hit = ok.sort((a, b) => rankOf(a.src.id) - rankOf(b.src.id))[0];
+  if (!hit) return null;
+  const d = hit.data;
+  return { title: d.title, thumb: d.cover, truncated: !!d.truncated, songs: mergeTracks((d.tracks || []).map((t) => inTrack(hit.src, t))) };
+}
+
+/**
+ * Songs for list entries `{title, artist, album?, dur?, isrc?, link?}` (CSV, M3U): with `lookup`, first in the
+ * sources that do not play (their catalog), then in the playing ones. Same order, null when not found.
+ */
+export async function matchItems(items) {
+  const out = items.map(() => null);
+  const asSong = (it) => ({ title: it.title, artists: [{ name: it.artist || "" }], dur: it.dur, isrc: it.isrc, link: it.link });
+  const order = [...active().filter((s) => !plays(s) && s.features.includes("lookup")), ...playing()];
+  for (const src of order) {
+    const todo = out.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
+    if (!todo.length) break;
+    try {
+      const res = await lookupIn(src, todo.map((i) => asSong(items[i])));
+      todo.forEach((i, k) => (out[i] = res[k] ? inTrack(src, res[k]) : null));
+    } catch {}
+  }
+  return out;
+}
+
 // ---------- Finding matches in other sources ----------
 const lookupCache = new Map(); // `${srcId}|${bucketKey}|${dur}` → alt | null
 
@@ -491,8 +512,8 @@ const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}
  * Adds to the songs their matches in all active sources that have not been
  * searched yet. Returns the songs (with extended alts).
  */
-export async function resolveAlts(items, { timeout = 8000, youtube = true } = {}) {
-  const jobs = active().map(async (src) => {
+export async function resolveAlts(items, { timeout = 8000 } = {}) {
+  const jobs = playing().map(async (src) => {
     const todo = items.filter((t) => !t.alts?.some((a) => a.src === src.id) && !lookupCache.has(cacheKey(src.id, t)));
     if (todo.length) {
       try {
@@ -508,24 +529,12 @@ export async function resolveAlts(items, { timeout = 8000, youtube = true } = {}
     }
   });
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, timeout))]);
-  // Found nowhere: ask again with the YouTube video the Hub finds the way idonthavespotify does
-  if (youtube) {
-    const missing = items.filter((t) => availability(t) === false);
-    const found = [];
-    for (let i = 0; i < missing.length; i += 5) {
-      const chunk = missing.slice(i, i + 5);
-      const ok = await Promise.all(chunk.map((t) => B.addYtId(t)));
-      found.push(...chunk.filter((_, k) => ok[k]));
-    }
-    if (found.length) await resolveAlts(found, { timeout: Math.max(timeout, 8000), youtube: false });
-  }
   for (const t of items) t.alts.sort((a, b) => rankOf(a.src) - rankOf(b.src));
   return items;
 }
 
-/** Songs about to play: ISRC and locations in advance, so playback starts without waiting. */
+/** Songs about to play: locations in advance, so playback starts without waiting. */
 export async function prepare(items) {
-  for (const t of items) await B.addIsrc(t);
   await resolveAlts(items, { timeout: 15000 });
 }
 
@@ -534,7 +543,7 @@ export async function prepare(items) {
 const EXCLUSIVE_START = 6000;
 
 export function availability(t) {
-  const act = active();
+  const act = playing();
   if (!act.length) return false;
   if (t.alts?.some((a) => byId(a.src)?.enabled)) return true;
   // A hit in the cache counts, even if this copy of the song has no locations yet
@@ -564,8 +573,6 @@ async function streamFrom(alt, signal) {
  */
 export async function resolve(item, { only, skip = [] } = {}) {
   const m = mode();
-  // Spotify songs: the ISRC makes `lookup` in the sources more exact
-  if (!only) await B.addIsrc(item);
   // In "ranking" mode a quick check of higher-ranked sources is enough; otherwise all
   if (!only) await resolveAlts([item], { timeout: m === "rank" ? 2500 : 4000 });
   let alts = (item.alts || []).filter((a) => byId(a.src)?.enabled && !skip.includes(a.src));
@@ -578,7 +585,7 @@ export async function resolve(item, { only, skip = [] } = {}) {
       const winner = await Promise.any(
         alts.map(async (a) => {
           const s = await streamFrom(a, ctrl.signal);
-          // An exclusive stream answers the probe at once but starts its audio later (Spotify: a few seconds)
+          // An exclusive stream answers the probe at once but starts its audio later (a few seconds)
           if (s.exclusive) await new Promise((ok) => setTimeout(ok, EXCLUSIVE_START));
           // Who delivers audio bytes first?
           const r = await fetch(s.url, { headers: { Range: "bytes=0-1" }, signal: ctrl.signal });

@@ -12,10 +12,9 @@ Jeder Song hat genau einen **Link** und eine daraus gebildete **ID**.
 
 **Welcher Link** (der erste, der zutrifft):
 
-1. Der Spotify-Link des Songs, falls bekannt: `https://open.spotify.com/track/<id>`
-2. `origin` des Tracks, falls seine Quelle das mitschickt (zum Beispiel Audius, Wikimedia Commons, Musopen; siehe [SOURCE-API.de.md](SOURCE-API.de.md), Abschnitt 3)
-3. `https://music.youtube.com/watch?v=<ytId>`, falls der Track eine `ytId` hat
-4. Sonst die eigene Adresse der Quelle für den Track: `<Basis-URL der Quelle>track/<id, URL-kodiert>`
+1. `origin` des Tracks, falls seine Quelle das mitschickt (zum Beispiel Audius, Wikimedia Commons, Musopen; siehe [SOURCE-API.de.md](SOURCE-API.de.md), Abschnitt 3)
+2. `https://music.youtube.com/watch?v=<ytId>`, falls der Track eine `ytId` hat
+3. Sonst die eigene Adresse der Quelle für den Track: `<Basis-URL der Quelle>track/<id, URL-kodiert>`
 
 **Den Link vereinheitlichen** (bevor die ID gebildet wird):
 
@@ -34,7 +33,7 @@ https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC
 
 Aus der ID lässt sich der Link zurückgewinnen: dekodieren und `https://` davorsetzen.
 
-Dieselbe Aufnahme kann trotzdem mehrere IDs haben (zum Beispiel Single- und Album-Version bei Spotify, oder eine ID pro Quelle, bevor das Backend sie verbindet). Solche Dubletten führen die Player mit den Regeln aus [SOURCE-API.de.md](SOURCE-API.de.md), Abschnitt 7 zusammen (ISRC, Titel, Künstler, Dauer).
+Dieselbe Aufnahme kann trotzdem mehrere IDs haben (zum Beispiel Single- und Album-Version, oder eine ID pro Quelle). Solche Dubletten führen die Player mit den Regeln aus [SOURCE-API.de.md](SOURCE-API.de.md), Abschnitt 7 zusammen (ISRC, Titel, Künstler, Dauer).
 
 ---
 
@@ -61,7 +60,6 @@ Pflicht: `id`, `link`, `title`, `artists` (darf leer sein), `alts` (darf leer se
 - `dur`: Dauer in Sekunden
 - `alts`: wo der Song gefunden wurde, ein Eintrag pro Quelle. `src` ist die **Basis-URL der Quelle** (mit `/` am Ende), nicht die interne Quellen-Nummer des Players, denn die ist auf jedem Gerät anders. Ein Player ohne Quelle mit dieser URL ignoriert den Eintrag und findet den Song per `lookup` neu.
 - `ref` (Künstler, Album, gespeicherte Seite): `<art>~<Basis-URL der Quelle>~<id>`, `art` ist `artist`, `album` oder `playlist`. Zum Zerlegen: `art` endet am ersten `~`, die URL endet am ersten `/~` danach (Basis-URLs enden immer mit `/`), der Rest ist die ID, die selbst `~` enthalten darf.
-- Spotify-Seiten (über ein Backend) haben Spotifys Adresse als Basis-URL: `album~https://open.spotify.com/~6eUW0wxWtzkFdaEFsTJto6`.
 
 ---
 

@@ -2,11 +2,9 @@
 
 # MuzicStream backend
 
-Song search and metadata from Spotify for the MuzicStream players, accounts and sync of the library. API: [docs/BACKEND-API.md](../docs/BACKEND-API.md). The official instance is **MuzicStream Hub** at `https://hub.muzic.stream`.
+Accounts and sync of the library for the MuzicStream players. API: [docs/BACKEND-API.md](../docs/BACKEND-API.md). The official instance is **MuzicStream Hub** at `https://hub.muzic.stream`.
 
 TypeScript with [Hono](https://hono.dev); runs as a Cloudflare Worker or with Bun (Docker).
-
-**Note:** the backend does not use Spotify's official API. Metadata comes from Spotify's public embed pages, search from the token of the open.spotify.com web player (code from [idonthavespotify](https://github.com/sjdonado/idonthavespotify), MIT, in [`src/vendor/`](src/vendor/)). Spotify can change or block this at any time. ISRCs come from Deezer's public API. Lyrics come from the unofficial endpoints of lrclib, Musixmatch, LyricsPlus, Apple Music (AMLL), QQ Music, Kugou, Netease and Genius, code from [Riff](https://github.com/rootscripts/riff) (MIT, `src/vendor/riff.ts`). Whoever runs a backend is responsible for it.
 
 ## Cloudflare
 
@@ -14,7 +12,7 @@ TypeScript with [Hono](https://hono.dev); runs as a Cloudflare Worker or with Bu
 
 Or by hand: `bun install` (or `npm install`), then `npx wrangler deploy`. Name and contact link: `BACKEND_NAME` and `BACKEND_CONTACT` under Settings > Variables.
 
-Accounts: the deploy creates a D1 database (binding `DB`). Login codes are sent through [Resend](https://resend.com): verify your domain there, then `npx wrangler secret put RESEND_API_KEY` and set `MAIL_FROM` (e.g. `noreply@example.org`). Without a key the codes only appear in the Worker's log. Once a day (cron trigger) the backend removes expired codes and sessions and deletes accounts unused for two years, after a notice by mail 30 days before. As operator you need a privacy policy that covers this; [ours](https://muzic.stream/datenschutz.html) can serve as a model. Songs no source finds: with `YOUTUBE_API_KEY` (a YouTube Data API v3 key from the Google Cloud Console, `npx wrangler secret put YOUTUBE_API_KEY`) the backend looks up their YouTube video, as idonthavespotify does. Lyrics (`/v1/lyrics`) need no setting; Musixmatch currently refuses anonymous clients, so its lyrics only come with `MUSIXMATCH_TOKEN` (the user token of a logged-in Musixmatch desktop app, `npx wrangler secret put MUSIXMATCH_TOKEN`). Lyrics a rights holder reported go into `LYRICS_BLOCK` as `artist - title` entries separated by `;`; the backend then answers 404 for them.
+Accounts: the deploy creates a D1 database (binding `DB`). Login codes are sent through [Resend](https://resend.com): verify your domain there, then `npx wrangler secret put RESEND_API_KEY` and set `MAIL_FROM` (e.g. `noreply@example.org`). Without a key the codes only appear in the Worker's log. Once a day (cron trigger) the backend removes expired codes and sessions and deletes accounts unused for two years, after a notice by mail 30 days before. As operator you need a privacy policy that covers this; [ours](https://muzic.stream/datenschutz.html) can serve as a model.
 
 ## Docker
 

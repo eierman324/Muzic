@@ -12,10 +12,9 @@ Every song has exactly one **link** and one **ID** derived from it.
 
 **Which link** (the first that applies):
 
-1. The song's Spotify track link, if known: `https://open.spotify.com/track/<id>`
-2. `origin` of the track, if its source sends one (e.g. Audius, Wikimedia Commons, Musopen; see [SOURCE-API.md](SOURCE-API.md), section 3)
-3. `https://music.youtube.com/watch?v=<ytId>`, if the track has a `ytId`
-4. Otherwise the source's own address for the track: `<source base URL>track/<id, URL-encoded>`
+1. `origin` of the track, if its source sends one (e.g. Audius, Wikimedia Commons, Musopen; see [SOURCE-API.md](SOURCE-API.md), section 3)
+2. `https://music.youtube.com/watch?v=<ytId>`, if the track has a `ytId`
+3. Otherwise the source's own address for the track: `<source base URL>track/<id, URL-encoded>`
 
 **Normalizing the link** (before the ID is made):
 
@@ -34,7 +33,7 @@ https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC
 
 The ID can be turned back into the link: decode it and put `https://` in front.
 
-The same recording can still have more than one ID (e.g. single and album version on Spotify, or one ID per source before the backend links them). Players merge such duplicates with the matching rules of [SOURCE-API.md](SOURCE-API.md), section 7 (ISRC, title, artists, duration).
+The same recording can still have more than one ID (e.g. single and album version, or one ID per source). Players merge such duplicates with the matching rules of [SOURCE-API.md](SOURCE-API.md), section 7 (ISRC, title, artists, duration).
 
 ---
 
@@ -61,7 +60,6 @@ Required: `id`, `link`, `title`, `artists` (may be empty), `alts` (may be empty)
 - `dur`: duration in seconds
 - `alts`: where the song was found, one entry per source. `src` is the **source base URL** (with a trailing `/`), not the player's internal source number, because that number is different on every device. A player that has no source with this URL ignores the entry and finds the song again with `lookup`.
 - `ref` (artist, album, saved page): `<kind>~<source base URL>~<id>`, `kind` is `artist`, `album` or `playlist`. To split: `kind` ends at the first `~`, the URL ends at the first `/~` after it (base URLs always end with `/`), the rest is the ID, which may itself contain `~`.
-- Spotify pages (from a backend) use Spotify's address as the base URL: `album~https://open.spotify.com/~6eUW0wxWtzkFdaEFsTJto6`.
 
 ---
 
