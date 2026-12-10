@@ -50,11 +50,11 @@
       </nav>
       <div class="legal-content">
     <h1>Urheberrecht</h1>
-    <p class="updated">Zuletzt aktualisiert: 10. Dezember 2026, 15:55 Uhr</p>
+    <p class="updated">Zuletzt aktualisiert: 10. Dezember 2026, 19:20 Uhr</p>
     <p class="lead">Hinweise zu Inhalten, Quellen und zur Meldung von Rechtsverletzungen (auch „DMCA“ / Notice and Takedown)</p>
 
     <div class="box">
-      <p><strong>Kurz gesagt:</strong> MuzicStream ist ein Player. Auf dieser Website und in unserem Repository liegt keine Musik und kein anderer fremder Inhalt. Songs kommen aus Quellen, die jeder Nutzer selbst hinzufügt. Für die Inhalte einer Quelle ist ihr Betreiber verantwortlich. Vier Quellen schlägt MuzicStream selbst vor und betreibt sie auch: zwei mit gemeinfreier oder CC0-Musik (Wikimedia Commons, Musopen), eine mit Musik von Audius, deren Rechte bei den Künstlern bleiben, und eine für Songtexte von LRCLIB (Abschnitt 3).</p>
+      <p><strong>Kurz gesagt:</strong> MuzicStream ist ein Player. Auf dieser Website und in unserem Repository liegt keine Musik und kein anderer fremder Inhalt. Songs kommen aus Quellen, die jeder Nutzer selbst hinzufügt. Für die Inhalte einer Quelle ist ihr Betreiber verantwortlich. Drei Quellen schlägt MuzicStream selbst vor und betreibt sie auch: zwei mit gemeinfreier oder CC0-Musik (Wikimedia Commons, Musopen) und eine mit Musik von Audius, deren Rechte bei den Künstlern bleiben (Abschnitt 3).</p>
     </div>
 
     <h2 id="s1">1. Was MuzicStream bereitstellt – und was nicht</h2>
@@ -64,23 +64,22 @@
       <li>Schriftart Open Sans – SIL Open Font License 1.1.</li>
     </ul>
     <p>Die <strong>Desktop-App</strong> (Download auf der Seite <a href="index.html#/download">Desktop-App</a>) enthält außerdem fremde Open-Source-Software, vor allem libmpv für die Wiedergabe (unter Windows mitgeliefert, GNU GPL) und cloudflared für „Quellen hosten“ (Apache-2.0). Alle Lizenztexte stehen in der Datei THIRD-PARTY.txt im Installationsordner bzw. im Ordner der portablen Version, erreichbar in der App unter „Über MuzicStream“. Jede Quelle bringt ihre eigene THIRD-PARTY.txt mit. Der Windows-Installer ist mit <a href="https://nsis.sourceforge.io/License" target="_blank" rel="noopener">NSIS</a> (zlib-Lizenz) und cargo-packager (MIT / Apache-2.0) erstellt.</p>
-    <p><strong>MuzicStream hostet und speichert keine Musik, Videos oder Cover Dritter.</strong> Eine Ausnahme sind <strong>Songtexte</strong>: Songtexte, die über unsere LRCLIB-Quelle angezeigt werden, stammen von LRCLIB. Unsere Quelle reicht sie nur durch und speichert selbst nichts; Antworten können bis zu einem Tag bei Cloudflare bzw. im Browser zwischengespeichert werden. Die Rechte an den Songtexten liegen bei ihren Urhebern und Verlagen. Gemeldete Songtexte sperren wir in unserer LRCLIB-Quelle (Abschnitt 7). Es gibt keine voreingestellten Quellen. MuzicStream schlägt nur die vier eigenen Quellen aus Abschnitt 3 vor; hinzugefügt werden sie erst, wenn ein Nutzer auf „Hinzufügen“ klickt. Ein Verzeichnis fremder Quellen gibt es nicht. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
+    <p><strong>MuzicStream hostet und speichert keine Musik, Videos, Cover oder Songtexte Dritter.</strong> Es gibt keine voreingestellten Quellen. MuzicStream schlägt nur die drei eigenen Quellen aus Abschnitt 3 vor; hinzugefügt werden sie erst, wenn ein Nutzer auf „Hinzufügen“ klickt. Ein Verzeichnis fremder Quellen gibt es nicht. Die Website weiß nicht, welche Quellen ein Nutzer verwendet: Diese Einstellungen liegen nur in dessen Browser.</p>
     <p>Web-Player und Desktop-App können einen Song als Datei speichern, so wie die Quelle ihn liefert. Das ist nur für den privaten Gebrauch gedacht. Ob eine Kopie erlaubt ist, hängt von der Quelle und ihren Bedingungen ab (z. B. § 53 UrhG für Privatkopien aus rechtmäßigen Quellen); dafür ist jeder Nutzer selbst verantwortlich.</p>
 
     <h2 id="s2">2. Quellen und ihre Betreiber</h2>
-    <p>Eine Quelle ist ein eigenständiger Webdienst. Die meisten Quellen betreiben andere; vier betreibt MuzicStream selbst (Abschnitt 3). Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; die Website leitet dabei nichts weiter.</p>
+    <p>Eine Quelle ist ein eigenständiger Webdienst. Die meisten Quellen betreiben andere; drei betreibt MuzicStream selbst (Abschnitt 3). Wer eine Quelle hinzufügt, verbindet seinen Browser direkt mit deren Server; die Website leitet dabei nichts weiter.</p>
     <ul>
-      <li><strong>Jeder Quellen-Betreiber ist dafür verantwortlich</strong>, dass er die Rechte an den Inhalten hat, die seine Quelle anbietet. Für die vier vorgeschlagenen Quellen ist das der Betreiber von MuzicStream.</li>
+      <li><strong>Jeder Quellen-Betreiber ist dafür verantwortlich</strong>, dass er die Rechte an den Inhalten hat, die seine Quelle anbietet. Für die drei vorgeschlagenen Quellen ist das der Betreiber von MuzicStream.</li>
       <li>Der <a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">Standard für Quellen</a> sieht vor, dass jede Quelle einen Kontakt zu ihrem Betreiber angibt. In MuzicStream steht er unter „Quellen“ bei der jeweiligen Quelle.</li>
       <li>Inhalte fremder Quellen kann MuzicStream weder entfernen noch sperren, weil sie nicht über MuzicStream laufen.</li>
     </ul>
 
     <h2 id="s2b">3. Vorgeschlagene Quellen</h2>
-    <p>Der Betreiber von MuzicStream betreibt vier öffentliche Quellen, die MuzicStream vorschlägt. Ihr <a href="https://github.com/eierman324/MuzicStream/tree/main/sources" target="_blank" rel="noopener">Quellcode</a> liegt im Repository. Keine von ihnen speichert Musik: Die drei Musik-Quellen suchen in einem öffentlichen Katalog und geben die Adresse der Audiodatei beim Katalog zurück. Die Musik lädt dein Browser direkt von dort.</p>
+    <p>Der Betreiber von MuzicStream betreibt drei öffentliche Quellen, die MuzicStream vorschlägt. Ihr <a href="https://github.com/eierman324/MuzicStream/tree/main/sources" target="_blank" rel="noopener">Quellcode</a> liegt im Repository. Keine von ihnen speichert Musik: Sie suchen in einem öffentlichen Katalog und geben die Adresse der Audiodatei beim Katalog zurück. Die Musik lädt dein Browser direkt von dort.</p>
     <ul>
       <li><strong>Wikimedia Commons</strong> (<code>source.muzic.stream/wikimedia</code>) und <strong>Musopen</strong> (<code>source.muzic.stream/musopen</code>): nur Aufnahmen, die auf Wikimedia Commons als <strong>gemeinfrei</strong> (Public Domain) oder unter <strong>CC0</strong> gekennzeichnet sind. Alles mit anderen Lizenzen (z. B. CC BY, CC BY-SA) filtert die Quelle heraus. Jeder Titel verlinkt auf seine Seite bei Wikimedia Commons mit Urheber- und Lizenzangaben. Den Lizenzstatus übernimmt die Quelle aus den Angaben auf Wikimedia Commons; ist dort etwas falsch eingetragen, bitte melden (Abschnitt 7).</li>
       <li><strong>Audius</strong> (<code>source.muzic.stream/audius</code>): <strong>nicht gemeinfrei</strong>. Die Rechte bleiben bei den Künstlern, die ihre Musik selbst auf Audius hochladen. Abgespielt wird über die öffentliche <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius-API</a>, die Audius ausdrücklich für fremde Apps anbietet, und nur, was dort frei abspielbar ist; gesperrte und kostenpflichtige Titel filtert die Quelle heraus. Es gelten die <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Nutzungsbedingungen von Audius</a>.</li>
-      <li><strong>LRCLIB</strong> (<code>source.muzic.stream/lrclib</code>): spielt keine Musik, sondern liefert nur Songtexte aus <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, einer offenen Songtext-Datenbank. Die Rechte an den Songtexten liegen bei ihren Urhebern und Verlagen (Abschnitte 1 und 7).</li>
     </ul>
 
     <h2 id="s3">4. Private Quellen mit Passwort</h2>
@@ -93,20 +92,20 @@
     <ul>
       <li>die Website (den Player),</li>
       <li>den offenen Standard, wie Quellen aufgebaut sein müssen,</li>
-      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong> und die Quellen für Wikimedia Commons, Musopen, Audius und Songtexte von LRCLIB,</li>
+      <li>Software für Quellen, die jeder selbst betreiben kann – z. B. eine Quelle für <strong>eigene Audiodateien</strong> und die Quellen für Wikimedia Commons, Musopen und Audius,</li>
       <li>den Server „MuzicStream Hub“ (Konten und Synchronisierung).</li>
     </ul>
     <p><strong>Software zu entwickeln und zu veröffentlichen ist etwas anderes, als Inhalte anzubieten.</strong> Die Software im Repository enthält keine Musik und stellt selbst keine Inhalte bereit. Erst wer sie installiert und als Quelle betreibt, bietet Inhalte an – und ist dafür verantwortlich.</p>
 
     <h2 id="s5">6. Marken</h2>
-    <p>Genannte Marken- und Produktnamen (z. B. GitHub, Wikimedia, Musopen, Audius, LRCLIB, Cloudflare) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; MuzicStream steht in keiner Verbindung zu diesen Unternehmen.</p>
+    <p>Genannte Marken- und Produktnamen (z. B. GitHub, Wikimedia, Musopen, Audius, Cloudflare) gehören ihren jeweiligen Inhabern. Sie werden nur beschreibend verwendet; MuzicStream steht in keiner Verbindung zu diesen Unternehmen.</p>
 
     <h2 id="s6">7. Rechtsverletzungen melden</h2>
     <h3>Inhalte aus den vorgeschlagenen Quellen</h3>
     <p>Wir haben keinen Einfluss auf einzelne Inhalte der Kataloge und können keine einzelnen Titel entfernen. Die Dateien liegen bei Wikimedia Commons bzw. Audius, und nur dort lassen sie sich löschen. Melde einen Titel deshalb bitte zuerst dort (bei Wikimedia Commons über die Seite der Datei, bei Audius wie in deren <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Nutzungsbedingungen</a> beschrieben).</p>
     <p>Schreib uns außerdem an <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> mit den unten genannten Angaben und dem Link zum Titel. Ist die Meldung berechtigt und der Titel noch abrufbar, nehmen wir die <strong>ganze betroffene Quelle</strong> vom Netz, bis der Katalog den Titel entfernt hat.</p>
     <h3>Songtexte</h3>
-    <p>Bist du Rechteinhaber eines Songtexts, den MuzicStream anzeigt, schreib uns an <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> mit den unten genannten Angaben sowie Titel und Künstler des Songs. Ist die Meldung berechtigt, sperren wir den Songtext in unserer LRCLIB-Quelle.</p>
+    <p>MuzicStream zeigt keine eigenen Songtexte an. Songtexte kommen nur aus Quellen, die Nutzer selbst hinzufügen; melde sie bitte an den Betreiber der jeweiligen Quelle (Kontakt in MuzicStream unter „Quellen“).</p>
     <h3>Inhalte aus anderen Quellen</h3>
     <p>Wende dich bitte direkt an den Betreiber der Quelle (Kontakt siehe Abschnitt 2). Nur er kann die Inhalte entfernen.</p>
     <h3>Inhalte auf dieser Website oder im Repository</h3>
@@ -136,12 +135,12 @@
       </nav>
       <div class="legal-content">
     <h1>Copyright</h1>
-    <p class="updated">Last updated: December 10, 2026, 15:55 (CET)</p>
+    <p class="updated">Last updated: December 10, 2026, 19:20 (CET)</p>
     <p class="lead">Notes on content, sources and how to report infringements (including “DMCA” / notice and takedown)</p>
     <p><em>This is a translation for convenience. Only the German version is legally binding.</em></p>
 
     <div class="box">
-      <p><strong>In short:</strong> MuzicStream is a player. This website and our repository contain no music and no other third-party content. Songs come from sources that each user adds themselves. A source's operator is responsible for its content. MuzicStream itself suggests and runs four sources: two with public-domain or CC0 music (Wikimedia Commons, Musopen), one with music from Audius, whose rights remain with the artists, and one for lyrics from LRCLIB (section 3).</p>
+      <p><strong>In short:</strong> MuzicStream is a player. This website and our repository contain no music and no other third-party content. Songs come from sources that each user adds themselves. A source's operator is responsible for its content. MuzicStream itself suggests and runs three sources: two with public-domain or CC0 music (Wikimedia Commons, Musopen) and one with music from Audius, whose rights remain with the artists (section 3).</p>
     </div>
 
     <h2 id="en-s1">1. What MuzicStream provides – and what it doesn't</h2>
@@ -151,23 +150,22 @@
       <li>the Open Sans font – SIL Open Font License 1.1.</li>
     </ul>
     <p>The <strong>desktop app</strong> (download on the <a href="index.html#/download">Desktop app</a> page) also contains third-party open-source software, mainly libmpv for playback (included on Windows, GNU GPL) and cloudflared for “Host sources” (Apache-2.0). All license texts are in the file THIRD-PARTY.txt in the installation folder or the folder of the portable version, reachable in the app under “About MuzicStream”. Every source brings its own THIRD-PARTY.txt. The Windows installer is built with <a href="https://nsis.sourceforge.io/License" target="_blank" rel="noopener">NSIS</a> (zlib license) and cargo-packager (MIT / Apache-2.0).</p>
-    <p><strong>MuzicStream does not host or store any music, videos or covers of third parties.</strong> One exception is <strong>lyrics</strong>: lyrics shown via our LRCLIB source come from LRCLIB. Our source only passes them through and stores nothing itself; answers may be cached for up to one day by Cloudflare or in the browser. The rights to the lyrics belong to their authors and publishers. We block reported lyrics in our LRCLIB source (section 7). There are no preset sources. MuzicStream only suggests its own four sources from section 3; they are only added when a user clicks “Add”. There is no directory of third-party sources. The website does not know which sources a user uses: these settings exist only in the user's browser.</p>
+    <p><strong>MuzicStream does not host or store any music, videos, covers or lyrics of third parties.</strong> There are no preset sources. MuzicStream only suggests its own three sources from section 3; they are only added when a user clicks “Add”. There is no directory of third-party sources. The website does not know which sources a user uses: these settings exist only in the user's browser.</p>
     <p>The web player and the desktop app can save a song as a file, as the source delivers it. This is meant for private use only. Whether a copy is allowed depends on the source and its terms (e.g. § 53 UrhG for private copies from lawful sources); each user is responsible for that.</p>
 
     <h2 id="en-s2">2. Sources and their operators</h2>
-    <p>A source is an independent web service. Most sources are run by others; four are run by MuzicStream itself (section 3). Whoever adds a source connects their browser directly to its server; the website does not relay anything.</p>
+    <p>A source is an independent web service. Most sources are run by others; three are run by MuzicStream itself (section 3). Whoever adds a source connects their browser directly to its server; the website does not relay anything.</p>
     <ul>
-      <li><strong>Every source operator is responsible</strong> for holding the rights to the content their source offers. For the four suggested sources, that is the operator of MuzicStream.</li>
+      <li><strong>Every source operator is responsible</strong> for holding the rights to the content their source offers. For the three suggested sources, that is the operator of MuzicStream.</li>
       <li>The <a href="https://github.com/eierman324/MuzicStream/blob/main/docs/SOURCE-API.md" target="_blank" rel="noopener">standard for sources</a> requires every source to state a contact for its operator. In MuzicStream, it is shown under “Sources” for each source.</li>
       <li>MuzicStream can neither remove nor block content of third-party sources, because it does not pass through MuzicStream.</li>
     </ul>
 
     <h2 id="en-s2b">3. Suggested sources</h2>
-    <p>The operator of MuzicStream runs four public sources that MuzicStream suggests. Their <a href="https://github.com/eierman324/MuzicStream/tree/main/sources" target="_blank" rel="noopener">source code</a> is in the repository. None of them stores music: the three music sources search a public catalog and return the address of the audio file at the catalog. Your browser loads the music directly from there.</p>
+    <p>The operator of MuzicStream runs three public sources that MuzicStream suggests. Their <a href="https://github.com/eierman324/MuzicStream/tree/main/sources" target="_blank" rel="noopener">source code</a> is in the repository. None of them stores music: they search a public catalog and return the address of the audio file at the catalog. Your browser loads the music directly from there.</p>
     <ul>
       <li><strong>Wikimedia Commons</strong> (<code>source.muzic.stream/wikimedia</code>) and <strong>Musopen</strong> (<code>source.muzic.stream/musopen</code>): only recordings marked on Wikimedia Commons as <strong>public domain</strong> or <strong>CC0</strong>. The source filters out everything with other licenses (e.g. CC BY, CC BY-SA). Every track links to its page on Wikimedia Commons with author and license information. The source takes the license status from the information on Wikimedia Commons; if something is wrong there, please report it (section 7).</li>
       <li><strong>Audius</strong> (<code>source.muzic.stream/audius</code>): <strong>not public domain</strong>. The rights remain with the artists who upload their music to Audius themselves. Playback uses the public <a href="https://docs.audius.org" target="_blank" rel="noopener">Audius API</a>, which Audius explicitly offers for third-party apps, and only what is freely playable there; the source filters out blocked and paid tracks. The <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">Audius terms of use</a> apply.</li>
-      <li><strong>LRCLIB</strong> (<code>source.muzic.stream/lrclib</code>): plays no music; it only delivers lyrics from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, an open lyrics database. The rights to the lyrics belong to their authors and publishers (sections 1 and 7).</li>
     </ul>
 
     <h2 id="en-s3">4. Private sources with a password</h2>
@@ -180,20 +178,20 @@
     <ul>
       <li>the website (the player),</li>
       <li>the open standard for how sources must be built,</li>
-      <li>software for sources that anyone can run themselves – e.g. a source for <strong>your own audio files</strong> and the sources for Wikimedia Commons, Musopen, Audius and LRCLIB lyrics,</li>
+      <li>software for sources that anyone can run themselves – e.g. a source for <strong>your own audio files</strong> and the sources for Wikimedia Commons, Musopen and Audius,</li>
       <li>the server “MuzicStream Hub” (accounts and sync).</li>
     </ul>
     <p><strong>Developing and publishing software is something other than offering content.</strong> The software in the repository contains no music and does not itself provide any content. Only whoever installs it and runs it as a source offers content – and is responsible for it.</p>
 
     <h2 id="en-s5">6. Trademarks</h2>
-    <p>Trademarks and product names mentioned (e.g. GitHub, Wikimedia, Musopen, Audius, LRCLIB, Cloudflare) belong to their respective owners. They are used descriptively only; MuzicStream is not affiliated with these companies.</p>
+    <p>Trademarks and product names mentioned (e.g. GitHub, Wikimedia, Musopen, Audius, Cloudflare) belong to their respective owners. They are used descriptively only; MuzicStream is not affiliated with these companies.</p>
 
     <h2 id="en-s6">7. Reporting infringements</h2>
     <h3>Content from the suggested sources</h3>
     <p>We have no influence on individual content in the catalogs and cannot remove individual tracks. The files are hosted by Wikimedia Commons or Audius, and they can only be deleted there. So please report a track there first (on Wikimedia Commons via the file's page, on Audius as described in their <a href="https://audius.co/documents/TermsOfUse.pdf" target="_blank" rel="noopener">terms of use</a>).</p>
     <p>Also write to us at <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> with the details listed below and the link to the track. If the report is justified and the track is still available, we take the <strong>entire affected source</strong> offline until the catalog has removed the track.</p>
     <h3>Lyrics</h3>
-    <p>If you hold the rights to lyrics that MuzicStream shows, write to us at <a href="mailto:contact@muzic.stream">contact@muzic.stream</a> with the details listed below and the title and artist of the song. If the report is justified, we block the lyrics in our LRCLIB source.</p>
+    <p>MuzicStream shows no lyrics of its own. Lyrics come only from sources that users add themselves; please report them to that source's operator (contact in MuzicStream under “Sources”).</p>
     <h3>Content from other sources</h3>
     <p>Please contact the operator of the source directly (for the contact, see section 2). Only they can remove the content.</p>
     <h3>Content on this website or in the repository</h3>

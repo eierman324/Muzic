@@ -4,7 +4,7 @@
 
 Ein werbefreier Musik-Player im Browser, der **selbst keine Musik mitbringt**. Die Songs kommen aus **Quellen**, die jeder selbst hinzufügt – eigene oder von anderen. Jede Quelle wird von ihrem Betreiber gehostet, und der ist für ihre Inhalte verantwortlich.
 
-Zum Start schlägt MuzicStream vier eigene, öffentliche Quellen vor ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/), [`lrclib`](sources/lrclib/)): Wikimedia Commons und Musopen (gemeinfrei/CC0), Audius (Rechte bei den Künstlern) und Songtexte von LRCLIB. Hinzugefügt werden sie nur per Klick, danach sind sie ganz normale Quellen. Die Liste steht in [`web/suggested-sources.json`](web/suggested-sources.json).
+Zum Start schlägt MuzicStream drei eigene, öffentliche Quellen vor ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons und Musopen (gemeinfrei/CC0) sowie Audius (Rechte bei den Künstlern). Hinzugefügt werden sie nur per Klick, danach sind sie ganz normale Quellen. Die Liste steht in [`web/suggested-sources.json`](web/suggested-sources.json).
 
 - **Mehrere Quellen gleichzeitig:** Suchergebnisse werden zusammengeführt, doppelte Songs nur einmal angezeigt.
 - **Rangfolge per Drag & Drop:** Welche Quelle bevorzugt wird, legst du selbst fest.
@@ -32,7 +32,6 @@ Diese Quellen laufen als Cloudflare Worker im kostenlosen Plan, ohne eigenen Ser
 | [Wikimedia Commons](sources/commons/) (gemeinfrei/CC0) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/commons) |
 | [Musopen](sources/musopen/) (klassische Musik, gemeinfrei) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/musopen) |
 | [Audius](sources/audius/) (unabhängige Künstler) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/audius) |
-| [LRCLIB](sources/lrclib/) (Songtexte, keine Musik) | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eierman324/MuzicStream/tree/main/sources/lrclib) |
 
 [Eigene Audiodateien](sources/library/) brauchen einen eigenen Rechner (Docker oder die Desktop-App), siehe [`sources/`](sources/).
 

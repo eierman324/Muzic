@@ -173,9 +173,9 @@ Die Quelle MUSS dabei die Abgleich-Regeln aus Abschnitt 7 anwenden.
 Songtext eines Songs. `title` und `artist` (der erste Künstler) kommen immer, der Rest, wenn bekannt: `dur` in Sekunden, `link` der normalisierte Link des Songs.
 
 ```json
-{ "provider": "lrclib", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
+{ "provider": "Example", "sync": "word", "candidates": 4, "n": 0, "rtl": false,
   "lines": [{ "t": 27395, "end": 28960, "text": "I been tryna call", "words": [{ "t": 27395, "end": 27549, "text": "I " }, { "t": 27549, "end": 27740, "text": "been " }] }] }
-{ "provider": "lrclib", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
+{ "provider": "Example", "sync": "none", "candidates": 4, "n": 3, "rtl": false, "plain": "…" }
 ```
 
 - Zeiten in Millisekunden. `sync`: `word` (Zeilen mit `words`; die Wörter ergeben zusammen den Zeilentext), `line` (Zeilen ohne `words`) oder `none` (nur `plain`, keine `lines`).
