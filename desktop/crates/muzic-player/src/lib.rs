@@ -209,6 +209,12 @@ impl Player {
         Ok(Player { mpv, events: Some(events) })
     }
 
+    /// For the next `load`: a stream that arrives in real time (WAV) starts at once. Otherwise
+    /// FFmpeg first analyses seconds of it and then requests it again, which restarts the song.
+    pub fn set_live(&self, live: bool) -> Result<(), Error> {
+        self.mpv.property("demuxer-lavf-o", if live { "max_ts_probe=0,max_probe_packets=1" } else { "" })
+    }
+
     /// Plays a URL (or file), optionally from `start` seconds.
     pub fn load(&self, url: &str, start: f64, paused: bool) -> Result<(), Error> {
         self.mpv.property("pause", if paused { "yes" } else { "no" })?;

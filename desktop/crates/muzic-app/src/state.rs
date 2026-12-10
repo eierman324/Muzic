@@ -67,6 +67,8 @@ pub struct PlayerUi {
     pub paused: bool,
     pub loading: bool,
     pub src: Option<(String, String)>, // (source ID, name)
+    /// Codec and bitrate of that source's stream, e.g. “opus 160k”; empty if it says neither.
+    pub quality: String,
     pub failed: Vec<String>,
     /// Songs in a row that could not be loaded; playback stops at 3.
     errors: u32,
@@ -1403,10 +1405,11 @@ impl MuzicApp {
                             this.follow_events(url, token, window, cx);
                         }
                         this.pl.src = Some((stream.src.clone(), stream.src_name.clone()));
+                        this.pl.quality = [stream.codec.clone(), stream.bitrate.map(|b| format!("{b:.0}k"))].into_iter().flatten().collect::<Vec<_>>().join(" ");
                         if let Some(m) = &mut this.media {
                             m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
                         }
-                        if let Err(e) = player.load(&stream.url, start_at, false) {
+                        if let Err(e) = player.set_live(stream.exclusive).and_then(|_| player.load(&stream.url, start_at, false)) {
                             window.push_notification(t!("Playback failed: {}", e), cx);
                         }
                         let _ = this.core.store().push_history(&song);
@@ -1558,6 +1561,28 @@ impl MuzicApp {
     }
 
     /// Manually pick another source for the current song.
+    /// Asks every source for the current song again, for the source menu.
+    pub fn search_sources(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut song) = self.pl.current().cloned() else { return };
+        let core = self.core.clone();
+        window.push_notification(t!("Searching …"), cx);
+        cx.spawn(async move |this, cx| {
+            let song = run(async move {
+                core.resolve_alts(std::slice::from_mut(&mut song), std::time::Duration::from_secs(8)).await;
+                song
+            })
+            .await;
+            this.update(cx, |this, cx| {
+                for q in this.pl.queue.iter_mut().filter(|q| q.key == song.key) {
+                    q.alts = song.alts.clone();
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn switch_source(&mut self, src: String, window: &mut Window, cx: &mut Context<Self>) {
         self.pl.failed.clear();
         self.load_current(Some(src), window, cx);
