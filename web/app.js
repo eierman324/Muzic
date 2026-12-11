@@ -1045,6 +1045,8 @@ function installerOf(name) {
   const rules = [
     [/x64-setup\.exe$/, "Windows", "Windows (x64)"],
     [/arm64-setup\.exe$/, "Windows", "Windows (ARM64)"],
+    [/x64-portable\.zip$/, "Windows", "Portable ZIP (x64)"],
+    [/arm64-portable\.zip$/, "Windows", "Portable ZIP (ARM64)"],
     [/aarch64\.dmg$/, "macOS", "macOS (Apple Silicon)"],
     [/x64\.dmg$/, "macOS", "macOS (Intel)"],
     [/amd64\.deb$/, "Linux", ".deb, Debian/Ubuntu (x64)"],
