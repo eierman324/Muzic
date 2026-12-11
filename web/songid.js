@@ -32,6 +32,11 @@ export function normalizeLink(link) {
     const segs = path.split("/").filter(Boolean);
     if (segs[0]?.startsWith("intl-")) segs.shift();
     path = "/" + segs.join("/");
+  } else if (host === "deezer.com") {
+    host = "www.deezer.com"; // Deezer links are only recognized with www
+  } else if (host === "music.apple.com") {
+    const i = u.searchParams.get("i"); // the song inside an album link
+    if (i != null) query = `?i=${i}`;
   } else if (host === "youtu.be") {
     const v = path.replace(/^\/+/, "");
     return v ? `https://music.youtube.com/watch?v=${v}` : null;

@@ -513,12 +513,17 @@ const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}
  * searched yet. Returns the songs (with extended alts).
  */
 export async function resolveAlts(items, { timeout = 8000 } = {}) {
+  const isrcs = new Map();
   const jobs = playing().map(async (src) => {
     const todo = items.filter((t) => !t.alts?.some((a) => a.src === src.id) && !lookupCache.has(cacheKey(src.id, t)));
     if (todo.length) {
       try {
         const res = await lookupIn(src, todo);
-        todo.forEach((t, i) => lookupCache.set(cacheKey(src.id, t), res[i]?.id ? { src: src.id, id: String(res[i].id) } : null));
+        todo.forEach((t, i) => {
+          lookupCache.set(cacheKey(src.id, t), res[i]?.id ? { src: src.id, id: String(res[i].id) } : null);
+          // The match knows the ISRC the song lacks; only if it is clearly the same song
+          if (!t.isrc && res[i]?.isrc && sameTrack(asMatch(t), { ...res[i], isrc: undefined, ytId: undefined })) isrcs.set(t, res[i].isrc);
+        });
       } catch {
         // Source unreachable: cache nothing, try again later
       }
@@ -529,6 +534,8 @@ export async function resolveAlts(items, { timeout = 8000 } = {}) {
     }
   });
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, timeout))]);
+  // Set after all lookups: the ISRC is part of the cache key
+  for (const [t, isrc] of isrcs) t.isrc ||= isrc;
   for (const t of items) t.alts.sort((a, b) => rankOf(a.src) - rankOf(b.src));
   return items;
 }

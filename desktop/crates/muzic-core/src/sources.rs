@@ -165,8 +165,8 @@ fn merge_cards(items: Vec<Card>) -> Vec<Card> {
         .collect()
 }
 
-/// Where a source has a song, and its cover there.
-type Hit = (Alt, Option<String>);
+/// Where a source has a song, its cover there and the ISRC the song was missing.
+type Hit = (Alt, Option<String>, Option<String>);
 
 /// How long an exclusive stream needs to start, for "fastest source".
 const EXCLUSIVE_START: Duration = Duration::from_secs(6);
@@ -858,8 +858,10 @@ impl Muzic {
                     let mut cache = me.inner.lookup.lock().unwrap();
                     for (t, r) in todo.iter().zip(res) {
                         let hit = r.and_then(|x| {
+                            // The match knows the ISRC the song lacks; only if it is clearly the same song
+                            let isrc = x.isrc.clone().filter(|i| !i.is_empty() && t.isrc.is_none() && same_track(&x, t));
                             let cover = x.cover.filter(|c| !c.is_empty());
-                            x.id.map(|id| (Alt { src: src.id.clone(), id }, cover))
+                            x.id.map(|id| (Alt { src: src.id.clone(), id }, cover, isrc))
                         });
                         cache.insert(lookup_key(&src.id, t), hit);
                     }
@@ -872,8 +874,11 @@ impl Muzic {
         let cache = self.inner.lookup.lock().unwrap();
         let active = self.playing();
         for t in items.iter_mut() {
+            // Set after all sources: the ISRC is part of the cache key
+            let mut found = None;
             for src in &active {
-                if let Some(Some((alt, cover))) = cache.get(&lookup_key(&src.id, t)) {
+                if let Some(Some((alt, cover, isrc))) = cache.get(&lookup_key(&src.id, t)) {
+                    found = found.or_else(|| isrc.clone());
                     if !t.alts.iter().any(|a| a.src == src.id) {
                         t.alts.push(alt.clone());
                     }
@@ -883,6 +888,7 @@ impl Muzic {
                     }
                 }
             }
+            t.isrc = t.isrc.take().or(found);
         }
         drop(cache);
         for t in items.iter_mut() {
