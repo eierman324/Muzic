@@ -1,6 +1,25 @@
 // Song lists from M3U and CSV files (#13), as items for matching in the sources (`lookup`).
 // Same rules as desktop/crates/muzic-core/src/listfile.rs.
 
+import { normalizeLink, idOf } from "./songid.js";
+
+/** A track URI of a list (`spotify:track:ID`) as the song's link. */
+const uriLink = (v) => (v?.startsWith("spotify:track:") ? "https://open.spotify.com/track/" + v.slice(14) : v);
+
+/** The song straight from a list item, without asking a source; null without a link (the song ID is made from it). */
+export function itemSong(it, fmtDur) {
+  const link = it.link && normalizeLink(it.link);
+  if (!link || !it.title) return null;
+  return {
+    type: "song", key: idOf(link), link, title: it.title,
+    artists: it.artist ? [{ name: it.artist }] : [],
+    album: it.album ? { name: it.album } : undefined,
+    subtitle: it.artist || "",
+    duration: it.dur ? fmtDur(it.dur) : "",
+    dur: it.dur, explicit: false, isrc: it.isrc, alts: [],
+  };
+}
+
 /** Items `{title, artist, album?, dur?, isrc?, link?}` of an M3U or CSV file (recognized by content). */
 export function parseList(text) {
   text = String(text).replace(/^﻿/, "");
@@ -82,9 +101,10 @@ function parseCsv(text) {
     const get = (i) => (i === undefined ? undefined : f[i] || undefined);
     const t = get(title);
     if (!t) return [];
-    const lk = get(link);
+    const lk = uriLink(get(link));
     const dur = get(ms) ? Number(get(ms)) / 1000 : get(secs) ? parseDur(get(secs)) : undefined;
-    const it = { title: t, artist: get(artist) || "" };
+    // Exportify joins several artists with ";": the first is enough to find the song
+    const it = { title: t, artist: (get(artist) || "").split(";")[0].trim() };
     if (get(album)) it.album = get(album);
     if (dur > 0) it.dur = dur;
     if (get(isrc)) it.isrc = get(isrc);

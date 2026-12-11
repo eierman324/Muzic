@@ -167,6 +167,7 @@ export async function add(url, password) {
     features: m.features.filter((f) => typeof f === "string"),
     play: m.play !== false,
     formats: Array.isArray(m.formats) ? m.formats.slice(0, 5) : undefined,
+    importFile: cleanImport(m.importFile),
   };
   if (src.auth === "password") {
     if (!password) throw Object.assign(new Error(tr("This source needs a password")), { needsPassword: true });
@@ -224,18 +225,30 @@ export function shortName(src) {
 }
 
 /** Reloads the manifest (name, short name, formats, contact). true if something changed. */
+/** The file import a source brings along (docs/SOURCE-API.md, `importFile`), limited to what the menu may show. */
+function cleanImport(i) {
+  const label = typeof i?.label === "string" ? i.label.trim().slice(0, 60) : "";
+  if (!label) return undefined;
+  return {
+    label,
+    help: typeof i.help === "string" && i.help.startsWith("https://") ? i.help.trim() : undefined,
+    hint: typeof i.hint === "string" && i.hint.trim() ? i.hint.trim().slice(0, 240) : undefined,
+  };
+}
+
 export async function refreshManifest(src) {
   try {
     const m = await call(src, "muzic.json", { timeout: 10000, cache: "no-cache" });
     if (m?.muzic !== 1) return false;
-    const before = JSON.stringify([src.name, src.short, src.formats, src.contact, src.features, src.play]);
+    const before = JSON.stringify([src.name, src.short, src.formats, src.contact, src.features, src.play, src.importFile]);
     if (m.name) src.name = String(m.name).slice(0, 60);
     src.short = cleanShort(m.short);
     if (Array.isArray(m.formats)) src.formats = m.formats.slice(0, 5);
     if (typeof m.contact === "string") src.contact = m.contact;
     if (Array.isArray(m.features)) src.features = m.features.filter((f) => typeof f === "string");
     src.play = m.play !== false;
-    if (JSON.stringify([src.name, src.short, src.formats, src.contact, src.features, src.play]) === before) return false;
+    src.importFile = cleanImport(m.importFile);
+    if (JSON.stringify([src.name, src.short, src.formats, src.contact, src.features, src.play, src.importFile]) === before) return false;
     save(KEY, list.map(({ status, ...s }) => s));
     return true;
   } catch {
@@ -481,10 +494,30 @@ export async function matchItems(items) {
 }
 
 // ---------- Finding matches in other sources ----------
-const lookupCache = new Map(); // `${srcId}|${bucketKey}|${dur}` → alt | null
+// Looked-up locations (and covers) stay in the browser's storage for 48 hours, not in memory:
+// `lc:${srcId}|${bucketKey}|${dur}…` → { h: alt | null, c: cover, at }
+const CACHE_TTL = 48 * 3600e3;
+const lcGet = (k) => {
+  try {
+    const v = JSON.parse(localStorage.getItem("lc:" + k));
+    return v && Date.now() - v.at < CACHE_TTL ? v : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const lcSet = (k, h, c) => {
+  try {
+    localStorage.setItem("lc:" + k, JSON.stringify({ h, c, at: Date.now() }));
+  } catch {
+    // Storage full: drop the cache, the library matters more
+    Object.keys(localStorage).filter((x) => x.startsWith("lc:")).forEach((x) => localStorage.removeItem(x));
+  }
+};
+// shortcut: old entries are only removed at page load, not while the page stays open for days
+Object.keys(localStorage).filter((x) => x.startsWith("lc:") && !lcGet(x.slice(3))).forEach((x) => localStorage.removeItem(x));
 
 async function lookupIn(src, items) {
-  const want = items.map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, ytId: t.ytId, link: t.link || undefined }));
+  const want = items.map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, ytId: t.ytId, link: t.link || undefined, wantCover: t.thumb ? undefined : true }));
   if (src.features.includes("lookup")) {
     const out = [];
     for (let i = 0; i < want.length; i += 25) {
@@ -506,7 +539,7 @@ async function lookupIn(src, items) {
   );
 }
 
-const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}|${t.isrc || ""}|${t.ytId || ""}`;
+const cacheKey = (srcId, t) => `v2|${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}|${t.isrc || ""}|${t.ytId || ""}`;
 
 /**
  * Adds to the songs their matches in all active sources that have not been
@@ -515,12 +548,12 @@ const cacheKey = (srcId, t) => `${srcId}|${bucketKey(asMatch(t))}|${t.dur || ""}
 export async function resolveAlts(items, { timeout = 8000 } = {}) {
   const isrcs = new Map();
   const jobs = playing().map(async (src) => {
-    const todo = items.filter((t) => !t.alts?.some((a) => a.src === src.id) && !lookupCache.has(cacheKey(src.id, t)));
+    const todo = items.filter((t) => !t.alts?.some((a) => a.src === src.id) && lcGet(cacheKey(src.id, t)) === undefined);
     if (todo.length) {
       try {
         const res = await lookupIn(src, todo);
         todo.forEach((t, i) => {
-          lookupCache.set(cacheKey(src.id, t), res[i]?.id ? { src: src.id, id: String(res[i].id) } : null);
+          lcSet(cacheKey(src.id, t), res[i]?.id ? { src: src.id, id: String(res[i].id) } : null, res[i]?.cover || undefined);
           // The match knows the ISRC the song lacks; only if it is clearly the same song
           if (!t.isrc && res[i]?.isrc && sameTrack(asMatch(t), { ...res[i], isrc: undefined, ytId: undefined })) isrcs.set(t, res[i].isrc);
         });
@@ -529,11 +562,29 @@ export async function resolveAlts(items, { timeout = 8000 } = {}) {
       }
     }
     for (const t of items) {
-      const hit = lookupCache.get(cacheKey(src.id, t));
-      if (hit && !t.alts.some((a) => a.src === src.id)) t.alts.push(hit);
+      const v = lcGet(cacheKey(src.id, t));
+      if (v?.h && !t.alts.some((a) => a.src === src.id)) t.alts.push(v.h);
+      // Songs without a cover (e.g. imported) take the best-ranked source's, as the sources are asked in order
+      if (v?.c && !t.thumb) t.thumb = v.c;
     }
   });
+  // Covers: songs without one are asked of the sources that only provide data (a catalog), once per link
+  for (const src of active().filter((s) => !plays(s) && s.features.includes("lookup"))) {
+    const todo = items.filter((t) => !t.thumb && t.link && lcGet("cover|" + t.link) === undefined);
+    if (!todo.length) continue;
+    jobs.push(
+      (async () => {
+        try {
+          const r = await call(src, "lookup", { method: "POST", body: { tracks: todo.slice(0, 25).map((t) => ({ title: t.title, artists: (t.artists || []).map((a) => a.name), duration: t.dur, isrc: t.isrc, link: t.link, wantCover: true })) }, timeout: 12000 });
+          todo.slice(0, 25).forEach((t, i) => lcSet("cover|" + t.link, null, r.results?.[i]?.cover || undefined));
+        } catch {
+          // Source unreachable: cache nothing, try again later
+        }
+      })(),
+    );
+  }
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, timeout))]);
+  for (const t of items) if (!t.thumb && t.link) t.thumb = lcGet("cover|" + t.link)?.c;
   // Set after all lookups: the ISRC is part of the cache key
   for (const [t, isrc] of isrcs) t.isrc ||= isrc;
   for (const t of items) t.alts.sort((a, b) => rankOf(a.src) - rankOf(b.src));
@@ -554,7 +605,7 @@ export function availability(t) {
   if (!act.length) return false;
   if (t.alts?.some((a) => byId(a.src)?.enabled)) return true;
   // A hit in the cache counts, even if this copy of the song has no locations yet
-  const hits = act.map((s) => lookupCache.get(cacheKey(s.id, t)));
+  const hits = act.map((s) => lcGet(cacheKey(s.id, t))?.h);
   if (hits.some(Boolean)) return true;
   return hits.every((h) => h !== undefined) ? false : null;
 }

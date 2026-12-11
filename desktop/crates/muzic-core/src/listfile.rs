@@ -19,6 +19,31 @@ pub struct ImportItem {
     pub link: Option<String>,
 }
 
+impl ImportItem {
+    /// The song straight from the list, without asking a source. Needs its link: the song ID is made from it.
+    pub fn song(&self) -> Option<crate::model::Song> {
+        let link = crate::songid::normalize_link(self.link.as_deref()?)?;
+        (!self.title.is_empty()).then(|| crate::model::Song {
+            key: crate::songid::id_of(&link),
+            link,
+            title: self.title.clone(),
+            artists: Some(&self.artist).filter(|a| !a.is_empty()).map(|name| crate::model::Link { name: name.clone(), r#ref: None }).into_iter().collect(),
+            album: self.album.clone().map(|name| crate::model::Link { name, r#ref: None }),
+            dur: self.dur,
+            thumb: None,
+            explicit: false,
+            isrc: self.isrc.clone(),
+            yt_id: None,
+            alts: Vec::new(),
+        })
+    }
+}
+
+/// A track URI of a list (`spotify:track:ID`) as the song's link.
+fn uri_link(v: &str) -> String {
+    v.strip_prefix("spotify:track:").map_or_else(|| v.to_string(), |id| format!("https://open.spotify.com/track/{id}"))
+}
+
 /// Items of an M3U or CSV file (recognized by content, not by name).
 pub fn parse(text: &str) -> Vec<ImportItem> {
     let text = text.trim_start_matches('\u{feff}');
@@ -98,11 +123,11 @@ fn parse_csv(text: &str) -> Vec<ImportItem> {
             let get = |i: Option<usize>| i.and_then(|i| f.get(i)).filter(|v| !v.is_empty()).cloned();
             let t = get(Some(title))?;
             let dur = get(ms).and_then(|v| v.parse::<f64>().ok()).map(|v| v / 1000.0).or_else(|| get(secs).and_then(|v| parse_dur(&v)));
-            let link = get(link);
+            let link = get(link).map(|l| uri_link(&l));
             Some(ImportItem {
                 title: t,
                 // "A, B" or "A;B": the first artist is enough to find the song
-                artist: get(artist).unwrap_or_default(),
+                artist: get(artist).unwrap_or_default().split(';').next().unwrap_or_default().trim().to_string(),
                 album: get(album),
                 dur,
                 isrc: get(isrc),
@@ -138,5 +163,15 @@ mod tests {
         assert!((items[0].dur.unwrap() - 213.573).abs() < 0.01);
         let de = parse("Titel;Interpret;Dauer\n\"Song; mit Semikolon\";Band;3:35\n");
         assert_eq!((de[0].title.as_str(), de[0].artist.as_str(), de[0].dur), ("Song; mit Semikolon", "Band", Some(215.0)));
+    }
+
+    #[test]
+    fn exportify_csv() {
+        let csv = "Track URI,ISRC,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms),Popularity\nspotify:track:7xLbQTeLpeqlxxTPLSiM20,DECE72401939,\"aç bleiben\",\"aç bleiben\",\"Pashanim;RB030\",2024-09-19,123640,63\n";
+        let items = parse(csv);
+        assert_eq!(items, vec![ImportItem { title: "aç bleiben".into(), artist: "Pashanim".into(), album: Some("aç bleiben".into()), dur: Some(123.64), isrc: Some("DECE72401939".into()), link: Some("https://open.spotify.com/track/7xLbQTeLpeqlxxTPLSiM20".into()) }]);
+        let song = items[0].song().unwrap();
+        assert_eq!((song.title.as_str(), song.artists[0].name.as_str(), song.link.as_str()), ("aç bleiben", "Pashanim", "https://open.spotify.com/track/7xLbQTeLpeqlxxTPLSiM20"));
+        assert_eq!(song.key, crate::songid::id_of(&song.link));
     }
 }

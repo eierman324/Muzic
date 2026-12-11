@@ -50,6 +50,7 @@ Required. Accessible without a password. This is how the player recognizes the s
 | `auth` | yes | `"none"` or `"password"` (see section 6) |
 | `features` | yes | Which optional endpoints the source offers. `search` is required for sources that play. |
 | `play` | no | `false`: the source only provides data (a catalog, lyrics, a home page) and plays nothing itself, see section 4. Default `true`. |
+| `importFile` | no | `{ "label", "help"?, "hint"? }`: the source's playlists come as CSV files of another service. The player adds `label` (e.g. "Import from X") to the "+" menu of the playlists while the source is active. `help` (https) is where the user gets the files, `hint` a short explanation for the dialog. The songs are made from the CSV alone; cover and locations are looked up with `lookup` only for the songs on screen. |
 | `formats` | no | Typical audio formats (info for the user) |
 | `contact` | SHOULD | Operator's imprint / contact |
 
@@ -161,7 +162,7 @@ Checks for several songs at once whether the source has them. The player uses th
 ```json
 { "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
-`link` is the song's normalized link (docs/SONG-FORMAT.md). A source whose catalog is the one behind that link can answer from it alone and echo the other fields.
+`link` is the song's normalized link (docs/SONG-FORMAT.md). A source whose catalog is the one behind that link can answer from it alone and echo the other fields. `"wantCover": true` asks for the song's `cover` too: the player sets it for songs on screen that have none, so a source may spend a request on it.
 
 At most 25 entries per request. Response in the same order, `null` for “not available”:
 ```json

@@ -35,9 +35,6 @@ struct Inner {
     sources: RwLock<Vec<SourceConfig>>,
     mode: RwLock<Mode>,
     status: RwLock<HashMap<String, SourceStatus>>,
-    /// `source|bucket|duration|id` → location or `None` (= definitely not available)
-    /// Location of a song in a source, with that source's cover (None = not there).
-    lookup: Mutex<HashMap<String, Option<Hit>>>,
     changed: watch::Sender<u64>,
     backend: Backend,
     sync: crate::sync::SyncState,
@@ -171,9 +168,14 @@ type Hit = (Alt, Option<String>, Option<String>);
 /// How long an exclusive stream needs to start, for "fastest source".
 const EXCLUSIVE_START: Duration = Duration::from_secs(6);
 
+fn cover_key(link: &str) -> String {
+    format!("cover|{link}")
+}
+
 fn lookup_key(src: &str, t: &Song) -> String {
+    // "v2": older entries have no cover
     format!(
-        "{src}|{}|{}|{}|{}",
+        "v2|{src}|{}|{}|{}|{}",
         bucket_key(t),
         t.dur.map(|d| d.to_string()).unwrap_or_default(),
         t.isrc.as_deref().unwrap_or(""),
@@ -228,7 +230,6 @@ impl Muzic {
                 sources: RwLock::new(sources),
                 mode: RwLock::new(mode),
                 status: RwLock::new(HashMap::new()),
-                lookup: Mutex::new(HashMap::new()),
                 changed,
                 sync: Default::default(),
                 live: Default::default(),
@@ -440,6 +441,7 @@ impl Muzic {
             features: m.features.clone(),
             formats: m.formats.iter().take(5).cloned().collect(),
             play: m.play != Some(false),
+            import_file: m.import_file.as_ref().and_then(|i| i.clean()),
         };
         if src.auth == Auth::Password {
             if src.password.is_none() {
@@ -494,7 +496,7 @@ impl Muzic {
         }
         let mut changed = false;
         if let Some(s) = self.inner.sources.write().unwrap().iter_mut().find(|s| s.id == id) {
-            let before = (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone(), s.play);
+            let before = (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone(), s.play, s.import_file.clone());
             if let Some(n) = m.name.as_deref().filter(|n| !n.is_empty()) {
                 s.name = truncate(n, 60);
             }
@@ -506,7 +508,8 @@ impl Muzic {
                 s.contact = m.contact.clone();
             }
             s.play = m.play != Some(false);
-            changed = before != (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone(), s.play);
+            s.import_file = m.import_file.as_ref().and_then(|i| i.clean());
+            changed = before != (s.name.clone(), s.short.clone(), s.formats.clone(), s.contact.clone(), s.play, s.import_file.clone());
         }
         if changed {
             self.save();
@@ -810,6 +813,8 @@ impl Muzic {
                     isrc: t.isrc.clone(),
                     yt_id: t.yt_id.clone(),
                     link: Some(t.link.clone()).filter(|l| !l.is_empty()),
+                    // A song on screen without a cover: the source may spend a request on it
+                    want_cover: t.thumb.is_none(),
                 })
                 .collect();
             let mut out = Vec::with_capacity(want.len());
@@ -835,62 +840,88 @@ impl Muzic {
         .await)
     }
 
+    /// A looked-up cover from the database cache (`Some(None)` = the source has none).
+    fn cached_cover(&self, link: &str) -> Option<Option<String>> {
+        serde_json::from_str(&self.inner.store.cache_get(&cover_key(link))?).ok()
+    }
+
+    /// A looked-up location from the database cache (`Some(None)` = the source does not have the song).
+    fn cached(&self, key: &str) -> Option<Option<Hit>> {
+        serde_json::from_str(&self.inner.store.cache_get(key)?).ok()
+    }
+
     /// Adds the songs' locations in all playing sources not searched yet.
     /// If a source takes longer than `timeout`, its result is still
     /// remembered for later.
     pub async fn resolve_alts(&self, items: &mut [Song], timeout: Duration) {
         let mut jobs = Vec::new();
         for src in self.playing() {
-            let todo: Vec<Song> = {
-                let cache = self.inner.lookup.lock().unwrap();
-                items
-                    .iter()
-                    .filter(|t| !t.alts.iter().any(|a| a.src == src.id) && !cache.contains_key(&lookup_key(&src.id, t)))
-                    .cloned()
-                    .collect()
-            };
+            let todo: Vec<Song> = items.iter().filter(|t| !t.alts.iter().any(|a| a.src == src.id) && self.cached(&lookup_key(&src.id, t)).is_none()).cloned().collect();
             if todo.is_empty() {
                 continue;
             }
             let me = self.clone();
             jobs.push(tokio::spawn(async move {
                 if let Ok(res) = me.lookup_in(&src, &todo).await {
-                    let mut cache = me.inner.lookup.lock().unwrap();
-                    for (t, r) in todo.iter().zip(res) {
-                        let hit = r.and_then(|x| {
-                            // The match knows the ISRC the song lacks; only if it is clearly the same song
-                            let isrc = x.isrc.clone().filter(|i| !i.is_empty() && t.isrc.is_none() && same_track(&x, t));
-                            let cover = x.cover.filter(|c| !c.is_empty());
-                            x.id.map(|id| (Alt { src: src.id.clone(), id }, cover, isrc))
-                        });
-                        cache.insert(lookup_key(&src.id, t), hit);
-                    }
+                    let rows: Vec<(String, String)> = todo
+                        .iter()
+                        .zip(res)
+                        .map(|(t, r)| {
+                            let hit: Option<Hit> = r.and_then(|x| {
+                                // The match knows the ISRC the song lacks; only if it is clearly the same song
+                                let isrc = x.isrc.clone().filter(|i| !i.is_empty() && t.isrc.is_none() && same_track(&x, t));
+                                let cover = x.cover.filter(|c| !c.is_empty());
+                                x.id.map(|id| (Alt { src: src.id.clone(), id }, cover, isrc))
+                            });
+                            (lookup_key(&src.id, t), serde_json::to_string(&hit).unwrap_or_else(|_| "null".into()))
+                        })
+                        .collect();
+                    me.inner.store.cache_put(&rows);
                 }
                 // Source unreachable: remember nothing, try again later
             }));
         }
+        // Covers: songs without one are asked of the sources that only provide data (a catalog), once per link
+        for src in self.active().into_iter().filter(|s| !s.play && s.has("lookup")) {
+            let todo: Vec<Song> = items.iter().filter(|t| t.thumb.is_none() && !t.link.is_empty() && self.cached_cover(&t.link).is_none()).cloned().collect();
+            if todo.is_empty() {
+                continue;
+            }
+            let me = self.clone();
+            jobs.push(tokio::spawn(async move {
+                if let Ok(res) = me.lookup_in(&src, &todo).await {
+                    let rows: Vec<(String, String)> = todo
+                        .iter()
+                        .zip(res)
+                        .map(|(t, r)| (cover_key(&t.link), serde_json::to_string(&r.and_then(|x| x.cover).filter(|c| !c.is_empty())).unwrap_or_else(|_| "null".into())))
+                        .collect();
+                    me.inner.store.cache_put(&rows);
+                }
+            }));
+        }
         let _ = tokio::time::timeout(timeout, join_all(jobs)).await;
 
-        let cache = self.inner.lookup.lock().unwrap();
         let active = self.playing();
         for t in items.iter_mut() {
             // Set after all sources: the ISRC is part of the cache key
             let mut found = None;
             for src in &active {
-                if let Some(Some((alt, cover, isrc))) = cache.get(&lookup_key(&src.id, t)) {
-                    found = found.or_else(|| isrc.clone());
+                if let Some(Some((alt, cover, isrc))) = self.cached(&lookup_key(&src.id, t)) {
+                    found = found.or(isrc);
                     if !t.alts.iter().any(|a| a.src == src.id) {
-                        t.alts.push(alt.clone());
+                        t.alts.push(alt);
                     }
                     // Songs without a cover (e.g. imported) take the best-ranked source's
                     if t.thumb.is_none() {
-                        t.thumb = cover.clone();
+                        t.thumb = cover;
                     }
                 }
             }
             t.isrc = t.isrc.take().or(found);
+            if t.thumb.is_none() {
+                t.thumb = self.cached_cover(&t.link).flatten();
+            }
         }
-        drop(cache);
         for t in items.iter_mut() {
             t.alts.sort_by_key(|a| self.rank_of(&a.src));
         }
@@ -910,10 +941,9 @@ impl Muzic {
         if t.alts.iter().any(|a| active.iter().any(|s| s.id == a.src)) {
             return Some(true);
         }
-        let cache = self.inner.lookup.lock().unwrap();
         let mut asked_all = true;
         for s in &active {
-            match cache.get(&lookup_key(&s.id, t)) {
+            match self.cached(&lookup_key(&s.id, t)) {
                 Some(Some(_)) => return Some(true),
                 Some(None) => {}
                 None => asked_all = false,

@@ -151,6 +151,9 @@ pub struct MuzicApp {
     pub pl_sort: PlSort,
     /// Playlist whose songs are being looked up in the sources
     matching: Option<i64>,
+    /// Rows of the open playlist near the screen, and a counter that drops outdated lookups after scrolling
+    pub vis: (usize, usize),
+    vis_gen: u64,
 
     pub search: Entity<InputState>,
     pub add_url: Entity<InputState>,
@@ -495,6 +498,8 @@ impl MuzicApp {
             renaming: false,
             pl_sort: PlSort::Custom,
             matching: None,
+            vis: (usize::MAX, 0),
+            vis_gen: 0,
             search,
             add_url,
             add_pw,
@@ -704,7 +709,8 @@ impl MuzicApp {
             Page::Library(_) => self.reload_library(),
             Page::Playlist(id) => {
                 self.reload_library();
-                self.match_playlist(id, cx);
+                self.vis = (usize::MAX, 0);
+                let _ = id;
             }
             Page::Sources | Page::MySource | Page::Settings | Page::About => {}
         }
@@ -1135,27 +1141,30 @@ impl MuzicApp {
         .detach();
     }
 
-    /// Playlist from an M3U or CSV file (#13).
+    /// One playlist per chosen M3U or CSV file (#13), e.g. Exportify's Spotify exports.
     pub fn import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("Import").into()) });
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some(t!("Import").into()) });
         let core = self.core.clone();
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            let name = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| t!("Import").to_string());
-            this.update(cx, |this, cx| {
-                this.importing = true;
-                cx.notify();
-            })
-            .ok();
-            let res = run(async move {
-                let text = std::fs::read(&path).map_err(|e| muzic_core::Error::Store(e.to_string()))?;
-                let items = muzic_core::listfile::parse(&String::from_utf8_lossy(&text));
-                let (songs, failed) = songs_of_items(&core, &items).await?;
-                Ok::<_, muzic_core::Error>((muzic_core::Imported { name, thumb: None, url: String::new(), songs, truncated: false }, failed))
-            })
-            .await;
-            this.update_in(cx, |this, window, cx| this.finish_import(res, window, cx)).ok();
+            for path in paths {
+                // Exportify names files like "Liked_Songs.csv"
+                let name = path.file_stem().map(|n| n.to_string_lossy().replace('_', " ")).unwrap_or_else(|| t!("Import").to_string());
+                this.update(cx, |this, cx| {
+                    this.importing = true;
+                    cx.notify();
+                })
+                .ok();
+                let core = core.clone();
+                let res = run(async move {
+                    let text = std::fs::read(&path).map_err(|e| muzic_core::Error::Store(e.to_string()))?;
+                    let items = muzic_core::listfile::parse(&String::from_utf8_lossy(&text));
+                    let (songs, failed) = songs_of_items(&core, &items).await?;
+                    Ok::<_, muzic_core::Error>((muzic_core::Imported { name, thumb: None, url: String::new(), songs, truncated: false }, failed))
+                })
+                .await;
+                this.update_in(cx, |this, window, cx| this.finish_import(res, window, cx)).ok();
+            }
         })
         .detach();
     }
@@ -1189,29 +1198,49 @@ impl MuzicApp {
         cx.notify();
     }
 
-    /// Looks up songs without a cover in the sources; saves where they were found and the source's cover.
-    fn match_playlist(&mut self, id: i64, cx: &mut Context<Self>) {
-        let todo: Vec<Song> = self.playlist_songs.iter().filter(|s| s.thumb.is_none()).cloned().collect();
-        if todo.is_empty() || self.matching.is_some() || self.core.active().is_empty() {
+    /// The rows `first..last` of the shown playlist are on screen: looks up their cover and locations in the sources
+    /// (answers stay in the database cache for 48 hours). Waits until scrolling stops; other rows cost nothing.
+    pub fn show_rows(&mut self, songs: Rc<Vec<Song>>, first: usize, last: usize, cx: &mut Context<Self>) {
+        if self.vis == (first, last) {
             return;
         }
-        self.matching = Some(id);
-        let core = self.core.clone();
+        self.vis = (first, last);
+        self.vis_gen += 1;
+        cx.notify();
+        let Page::Playlist(id) = self.page else { return };
+        let end = last.min(songs.len());
+        let todo: Vec<Song> = songs.get(first.min(end)..end).unwrap_or_default().iter().filter(|s| s.thumb.is_none() && s.alts.is_empty()).cloned().collect();
+        if todo.is_empty() || self.core.active().is_empty() {
+            return;
+        }
+        let (core, generation) = (self.core.clone(), self.vis_gen);
         cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            if this.update(cx, |this, _| this.vis_gen != generation || this.page != Page::Playlist(id)).unwrap_or(true) {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                this.matching = Some(id);
+                cx.notify();
+            })
+            .ok();
             let found = run(async move {
                 let mut songs = todo;
-                core.resolve_alts(&mut songs, std::time::Duration::from_secs(60)).await;
-                let found: Vec<Song> = songs.into_iter().filter(|s| s.thumb.is_some() || !s.alts.is_empty()).collect();
-                let _ = core.store().update_playlist_songs(id, &found);
-                found
+                core.resolve_alts(&mut songs, Duration::from_secs(60)).await;
+                songs.into_iter().filter(|s| s.thumb.is_some() || !s.alts.is_empty()).collect::<Vec<Song>>()
             })
             .await;
             this.update(cx, |this, cx| {
                 this.matching = None;
-                if !found.is_empty() && this.page == Page::Playlist(id) {
-                    this.reload_library();
-                    cx.notify();
+                // Only on screen: the playlist in the database stays as imported, the cache keeps the answers
+                if this.page == Page::Playlist(id) {
+                    for f in found {
+                        if let Some(s) = this.playlist_songs.iter_mut().find(|s| s.key == f.key) {
+                            *s = f;
+                        }
+                    }
                 }
+                cx.notify();
             })
             .ok();
         })
@@ -1992,6 +2021,9 @@ fn shuffle<T>(v: &mut [T]) {
     }
 }
 
+/// Height of a song row with cover on a playlist page; the visible rows are worked out from it.
+pub const PLAYLIST_ROW: f32 = 58.;
+
 pub fn songs_of(items: &[Item]) -> Rc<Vec<Song>> {
     Rc::new(
         items
@@ -2004,15 +2036,22 @@ pub fn songs_of(items: &[Item]) -> Rc<Vec<Song>> {
     )
 }
 
-/// Songs for the items of a list file, found with the sources' `lookup`.
-/// Returns the songs found and how many were not.
+/// Songs for the items of a list file: items with a link become songs as they are (the list already says everything),
+/// the others are found with the sources' `lookup`. Returns the songs and how many could not be made.
 async fn songs_of_items(core: &Muzic, items: &[muzic_core::listfile::ImportItem]) -> Result<(Vec<Song>, usize), muzic_core::Error> {
     if items.is_empty() {
         return Err(muzic_core::Error::Invalid("No songs found in it".into()));
     }
-    let found = core.match_items(items).await;
-    let failed = found.iter().filter(|s| s.is_none()).count();
-    let songs: Vec<Song> = found.into_iter().flatten().collect();
+    let direct: Vec<Option<Song>> = items.iter().map(|i| i.song()).collect();
+    let rest: Vec<muzic_core::listfile::ImportItem> = items.iter().zip(&direct).filter(|(_, d)| d.is_none()).map(|(i, _)| i.clone()).collect();
+    let mut found = if rest.is_empty() { Vec::new() } else { core.match_items(&rest).await }.into_iter();
+    let (mut songs, mut failed) = (Vec::new(), 0);
+    for d in direct {
+        match d.or_else(|| found.next().flatten()) {
+            Some(s) => songs.push(s),
+            None => failed += 1,
+        }
+    }
     if songs.is_empty() {
         return Err(muzic_core::Error::Invalid("None of the songs were found in the sources".into()));
     }

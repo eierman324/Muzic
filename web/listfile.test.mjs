@@ -1,7 +1,7 @@
 // node --test web/listfile.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseList } from "./listfile.js";
+import { parseList, itemSong } from "./listfile.js";
 
 test("m3u", () => {
   const items = parseList("#EXTM3U\n#EXTINF:214,Rick Astley - Never Gonna Give You Up\nmusic/rick.mp3\nC:\\Music\\Queen - Bohemian Rhapsody.flac\n");
@@ -16,4 +16,13 @@ test("csv", () => {
   assert.ok(Math.abs(a.dur - 213.573) < 0.01);
   const [b] = parseList('Titel;Interpret;Dauer\n"Song; mit Semikolon";Band;3:35\n');
   assert.deepEqual(b, { title: "Song; mit Semikolon", artist: "Band", dur: 215 });
+});
+
+test("Exportify: the track URI is the link, the song comes without a lookup", () => {
+  const [it] = parseList('Track URI,Track Name,Artist Name(s),Duration (ms)\nspotify:track:7xLbQTeLpeqlxxTPLSiM20,"aç bleiben","Pashanim;RB030",123640\n');
+  assert.equal(it.link, "https://open.spotify.com/track/7xLbQTeLpeqlxxTPLSiM20");
+  assert.equal(it.artist, "Pashanim");
+  const s = itemSong(it, (d) => `${Math.round(d)}s`);
+  assert.deepEqual([s.type, s.title, s.artists[0].name, s.duration, s.alts.length], ["song", "aç bleiben", "Pashanim", "124s", 0]);
+  assert.equal(itemSong({ title: "No link", artist: "x" }), null);
 });

@@ -21,6 +21,12 @@ pub struct Store {
 const SCHEMA: &str = "
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
+-- Where other sources have a song (+ cover): refetched after CACHE_TTL; not part of the library, not synced
+CREATE TABLE IF NOT EXISTS lookup_cache (
+    key TEXT PRIMARY KEY,
+    hit TEXT NOT NULL,
+    at  INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS kv (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -58,6 +64,9 @@ CREATE TABLE IF NOT EXISTS playlist_songs (
 );
 ";
 
+/// How long a looked-up song location and cover stay valid (48 hours).
+pub const CACHE_TTL: i64 = 48 * 3600;
+
 /// Maximum number of entries the history keeps.
 const HISTORY_MAX: i64 = 2000;
 
@@ -67,6 +76,7 @@ pub fn now() -> i64 {
 
 fn migrate(conn: &Connection) -> Result<(), Error> {
     conn.execute_batch(SCHEMA)?;
+    conn.execute("DELETE FROM lookup_cache WHERE at <= ?1", [now() - CACHE_TTL])?;
     let has_uid = conn.prepare("SELECT 1 FROM pragma_table_info('playlists') WHERE name = 'uid'")?.exists([])?;
     if !has_uid {
         conn.execute_batch("ALTER TABLE playlists ADD COLUMN uid TEXT")?;
@@ -196,6 +206,26 @@ impl Store {
     fn write(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.rev.fetch_add(1, Ordering::Relaxed);
         self.conn()
+    }
+
+    // ---------- Lookup cache (48 h) ----------
+
+    /// The cached JSON for `key` if it is younger than `CACHE_TTL`.
+    pub fn cache_get(&self, key: &str) -> Option<String> {
+        self.conn()
+            .prepare_cached("SELECT hit FROM lookup_cache WHERE key = ?1 AND at > ?2")
+            .and_then(|mut q| q.query_row(params![key, now() - CACHE_TTL], |r| r.get(0)).optional())
+            .ok()
+            .flatten()
+    }
+
+    pub fn cache_put(&self, rows: &[(String, String)]) {
+        let mut conn = self.conn();
+        let Ok(tx) = conn.transaction() else { return };
+        for (k, v) in rows {
+            let _ = tx.execute("INSERT INTO lookup_cache(key, hit, at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET hit = excluded.hit, at = excluded.at", params![k, v, now()]);
+        }
+        let _ = tx.commit();
     }
 
     // ---------- Key/value ----------
@@ -569,5 +599,17 @@ mod tests {
         assert_eq!(s.playlist_songs(id).unwrap().len(), 2);
         s.delete_playlist(id).unwrap();
         assert!(s.playlists().unwrap().is_empty() && s.playlist_songs(id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn lookup_cache_expires_after_48_hours() {
+        let s = Store::open_in_memory().unwrap();
+        s.cache_put(&[("fresh".into(), "null".into()), ("old".into(), "null".into())]);
+        s.conn().execute("UPDATE lookup_cache SET at = ?1 WHERE key = 'old'", [now() - CACHE_TTL - 1]).unwrap();
+        assert_eq!(s.cache_get("fresh").as_deref(), Some("null"));
+        assert_eq!(s.cache_get("old"), None);
+        // The next start removes it
+        migrate(&s.conn()).unwrap();
+        assert_eq!(s.conn().query_row("SELECT COUNT(*) FROM lookup_cache", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
     }
 }
