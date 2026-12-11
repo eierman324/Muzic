@@ -55,7 +55,7 @@ pub fn find_cloudflared() -> Option<PathBuf> {
 
 impl QuickTunnel {
     /// Starts a Quick Tunnel to `http://127.0.0.1:<port>` and waits
-    /// until Cloudflare has assigned the public address.
+    /// until Cloudflare has assigned the public address and the tunnel is connected.
     pub async fn start(port: u16) -> Result<QuickTunnel, Error> {
         let exe = find_cloudflared().ok_or_else(|| Error::Tunnel("cloudflared not found".into()))?;
         let mut cmd = Command::new(exe);
@@ -72,7 +72,6 @@ impl QuickTunnel {
         // cloudflared writes the address to its log (stderr). Read both outputs
         // so no buffer fills up, and look for the address.
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-        let re = Regex::new(r"https://[a-z0-9-]+\.trycloudflare\.com").unwrap();
         if let Some(err) = child.stderr.take() {
             let tx = tx.clone();
             tokio::spawn(async move {
@@ -91,35 +90,51 @@ impl QuickTunnel {
             });
         }
 
-        let found = tokio::time::timeout(Duration::from_secs(45), async {
-            let mut tail: Vec<String> = Vec::new();
-            while let Some(line) = rx.recv().await {
-                if let Some(m) = re.find(&line) {
-                    return Ok(m.as_str().to_string());
-                }
-                tail.push(line);
-                if tail.len() > 5 {
-                    tail.remove(0);
-                }
-            }
-            Err(tail.join("\n"))
-        })
-        .await;
+        // 90 s: with only UDP blocked, cloudflared needs about a minute to fall back to TCP
+        let found = wait_connected(&mut rx, Duration::from_secs(90)).await;
 
         // Keep discarding the remaining output
         tokio::spawn(async move { while rx.recv().await.is_some() {} });
 
         match found {
-            Ok(Ok(url)) => Ok(QuickTunnel { child, url }),
-            Ok(Err(log)) => {
+            Ok(url) => Ok(QuickTunnel { child, url }),
+            Err(why) => {
                 let _ = child.start_kill();
-                Err(Error::Tunnel(format!("cloudflared exited without an address: {log}")))
-            }
-            Err(_) => {
-                let _ = child.start_kill();
-                Err(Error::Tunnel("timed out while setting up the tunnel".into()))
+                Err(Error::Tunnel(why))
             }
         }
+    }
+}
+
+/// Reads the log until it has shown both the public address and a connection to Cloudflare.
+/// The address alone is not enough: it is assigned even when the connection is blocked.
+// shortcut: only checked at start, watch cloudflared's /ready if tunnels drop while running
+async fn wait_connected(rx: &mut mpsc::UnboundedReceiver<String>, limit: Duration) -> Result<String, String> {
+    let re = Regex::new(r"https://[a-z0-9-]+\.trycloudflare\.com").unwrap();
+    let mut url = None;
+    let mut connected = false;
+    let mut tail: Vec<String> = Vec::new();
+    let read = tokio::time::timeout(limit, async {
+        while let Some(line) = rx.recv().await {
+            url = url.take().or_else(|| re.find(&line).map(|m| m.as_str().to_string()));
+            connected |= line.contains("Registered tunnel connection");
+            if connected && url.is_some() {
+                return true;
+            }
+            tail.push(line);
+            if tail.len() > 5 {
+                tail.remove(0);
+            }
+        }
+        false
+    })
+    .await;
+
+    match (read, url) {
+        (Ok(true), Some(url)) => Ok(url),
+        (Ok(_), _) => Err(format!("cloudflared exited early: {}", tail.join("\n"))),
+        (Err(_), Some(_)) => Err("no connection to Cloudflare. A VPN or firewall may be blocking port 7844".into()),
+        (Err(_), None) => Err("timed out while setting up the tunnel".into()),
     }
 }
 
@@ -140,5 +155,22 @@ impl Tunnel for QuickTunnel {
 impl Drop for QuickTunnel {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn address_without_connection_is_an_error() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let limit = Duration::from_millis(50);
+        tx.send("INF |  https://a-b.trycloudflare.com  |".to_string()).unwrap();
+        assert!(wait_connected(&mut rx, limit).await.unwrap_err().contains("7844"));
+
+        tx.send("INF |  https://a-b.trycloudflare.com  |".to_string()).unwrap();
+        tx.send("INF Registered tunnel connection connIndex=0".to_string()).unwrap();
+        assert_eq!(wait_connected(&mut rx, limit).await.unwrap(), "https://a-b.trycloudflare.com");
     }
 }
