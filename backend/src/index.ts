@@ -8,6 +8,7 @@ import pkg from "../package.json";
 import { accounts, SOURCE_FRESH } from "./accounts";
 import { cleanup } from "./cleanup";
 import { backendName, database, databaseOf, type Env, mailConfig, setting } from "./env";
+import { identify } from "./identify";
 
 
 // Requests per minute and client address.
@@ -46,12 +47,13 @@ app.get("/", (c) =>
     muzicBackend: 1,
     name: backendName(c),
     version: pkg.version,
-    features: database(c) ? ["accounts", "sync"] : [],
+    features: [...(database(c) ? ["accounts", "sync"] : []), ...(setting(c, "ACOUSTID_API_KEY") ? ["identify"] : [])],
     contact: setting(c, "BACKEND_CONTACT") ?? null,
   }),
 );
 
 app.route("/v1", accounts);
+app.route("/v1", identify);
 
 /**
  * Fixed address of a source hosted on a user's device: redirects (307, keeps method and body) to

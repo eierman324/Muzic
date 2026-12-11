@@ -9,6 +9,8 @@ export type Env = {
   MAIL_FROM?: string;
   /** Origin of the fixed source addresses (`/user/…`), e.g. https://source.muzic.stream; default: this backend */
   SOURCE_INDEX_URL?: string;
+  /** AcoustID application key for song recognition (identify.ts) */
+  ACOUSTID_API_KEY?: string;
   /** Cloudflare D1 binding */
   DB?: D1Database;
   /** SQLite database, set by server.ts (Bun, Docker) and the tests */
@@ -23,7 +25,7 @@ export function setting(c: C, key: Key): string | undefined {
   return envSetting(c.env as Env | undefined, key);
 }
 
-type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "SOURCE_INDEX_URL";
+type Key = "BACKEND_NAME" | "BACKEND_CONTACT" | "RESEND_API_KEY" | "MAIL_FROM" | "SOURCE_INDEX_URL" | "ACOUSTID_API_KEY";
 export const envSetting = (env: Env | undefined, key: Key): string | undefined => env?.[key] || (globalThis as any).process?.env?.[key] || undefined;
 
 export const backendName = (c: C) => setting(c, "BACKEND_NAME") ?? "MuzicStream Backend";

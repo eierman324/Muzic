@@ -51,6 +51,10 @@ macro_rules! t {
 }
 
 const DE: &[(&str, &str)] = &[
+    // Opened audio files
+    ("Recognizing …", "Wird erkannt …"),
+    ("Not recognized by AcoustID", "Von AcoustID nicht erkannt"),
+    ("Song recognition needs a backend (see Settings)", "Die Liederkennung braucht ein Backend (siehe Einstellungen)"),
     // Updates
     ("Updates", "Updates"),
     ("Check for updates when MuzicStream starts", "Beim Start nach Updates suchen"),

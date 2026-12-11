@@ -24,6 +24,8 @@ enabled = false
 [triggers]
 crons = ["17 3 * * *"]
 
+# Song recognition: add the secret ACOUSTID_API_KEY (wrangler secret put, or Settings > Variables and Secrets); deploys keep it.
+
 # MuzicStream Hub at hub.muzic.stream (GitHub Action backend.yml: wrangler deploy --env muzicstream).
 # Fixed addresses of sources hosted on devices: source.muzic.stream/user/<user>/<source>/, forwarded here by cloudflare/gateway.
 [env.muzicstream]

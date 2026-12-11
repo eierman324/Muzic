@@ -1,6 +1,6 @@
 {
   "name": "muzic-backend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -33,6 +33,9 @@
       },
       "MAIL_FROM": {
         "description": "Optional: sender address for login codes, on a domain verified at Resend, e.g. noreply@example.org."
+      },
+      "ACOUSTID_API_KEY": {
+        "description": "Optional: AcoustID application key (https://acoustid.org/new-application) for song recognition of opened audio files."
       }
     }
   }

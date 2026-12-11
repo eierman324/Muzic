@@ -1,5 +1,6 @@
 //! Client for a MuzicStream backend (docs/BACKEND-API.md) – port of `web/backend.js`.
-//! The backend keeps accounts and syncs the library (`sync.rs`); music comes only from the sources.
+//! The backend keeps accounts, syncs the library (`sync.rs`) and recognizes audio files;
+//! music comes only from the sources.
 
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -67,6 +68,31 @@ impl Backend {
             return Err(fail(format!("HTTP {}", r.status().as_u16())));
         }
         r.json().await.map(Some).map_err(|e| fail(e.to_string()))
+    }
+
+    /// Title and artist of an audio fingerprint (`POST /v1/identify`); `None` if unknown.
+    /// A failure does not count as the backend being down: sync goes on.
+    pub async fn identify(&self, fingerprint: &str, duration: f64) -> Result<Option<(String, String)>, Error> {
+        #[derive(Deserialize)]
+        struct Match {
+            title: String,
+            #[serde(default)]
+            artist: String,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            r#match: Option<Match>,
+            error: Option<String>,
+        }
+        let fail = |m: String| Error::Invalid(format!("Backend: {m}"));
+        let body = serde_json::json!({ "fingerprint": fingerprint, "duration": duration.round() });
+        let r = self.http.post(format!("{}v1/identify", self.url())).json(&body).timeout(Duration::from_secs(25)).send().await.map_err(|e| fail(e.without_url().to_string()))?;
+        let status = r.status();
+        let answer: Option<Answer> = r.json().await.ok();
+        match answer {
+            Some(a) if status.is_success() => Ok(a.r#match.map(|m| (m.title, m.artist))),
+            a => Err(fail(a.and_then(|a| a.error).unwrap_or_else(|| format!("HTTP {}", status.as_u16())))),
+        }
     }
 
     /// Manifest (`GET /`) of the backend at `url`, for the settings.

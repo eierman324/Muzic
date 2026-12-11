@@ -14,6 +14,8 @@ Or by hand: `bun install` (or `npm install`), then `npx wrangler deploy`. Name a
 
 Accounts: the deploy creates a D1 database (binding `DB`). Login codes are sent through [Resend](https://resend.com): verify your domain there, then `npx wrangler secret put RESEND_API_KEY` and set `MAIL_FROM` (e.g. `noreply@example.org`). Without a key the codes only appear in the Worker's log. Once a day (cron trigger) the backend removes expired codes and sessions and deletes accounts unused for two years, after a notice by mail 30 days before. As operator you need a privacy policy that covers this; [ours](https://muzic.stream/datenschutz.html) can serve as a model.
 
+Song recognition (opening audio files in the desktop app): get an application key at [AcoustID](https://acoustid.org/new-application) (free for non-commercial use), then `npx wrangler secret put ACOUSTID_API_KEY`, or the environment variable of the same name with Docker.
+
 ## Docker
 
 ```yaml

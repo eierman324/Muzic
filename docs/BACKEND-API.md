@@ -2,7 +2,7 @@
 
 # MuzicStream Backend API – Version 1 (draft)
 
-A **backend** gives the players accounts and sync of the library. It plays no music and finds no songs: search, metadata, lyrics and playback come from the [sources](SOURCE-API.md). The official instance is **MuzicStream Hub** at `https://hub.muzic.stream`; anyone can run their own (see [`backend/`](../backend/)).
+A **backend** gives the players accounts and sync of the library, and recognizes opened audio files. It plays no music: search, metadata, lyrics and playback come from the [sources](SOURCE-API.md). The official instance is **MuzicStream Hub** at `https://hub.muzic.stream`; anyone can run their own (see [`backend/`](../backend/)).
 
 Songs use the format of [SONG-FORMAT.md](SONG-FORMAT.md).
 
@@ -16,7 +16,13 @@ All answers are JSON, CORS is open. Errors: `{"error": "…"}` with status 400 (
 { "muzicBackend": 1, "name": "MuzicStream Hub", "version": "0.2.0", "features": ["accounts", "sync"], "contact": "https://…" }
 ```
 
-`features` lists what the backend offers: `accounts` and `sync` only with a database (see below). `contact` may be `null`.
+`features` lists what the backend offers: `accounts` and `sync` only with a database, `identify` only with an AcoustID key (see below). `contact` may be `null`.
+
+## Song recognition
+
+Only when `features` contains `identify`.
+
+**`POST /v1/identify`** `{"fingerprint": "AQAD…", "duration": 215}` → `{"match": {"title": "…", "artist": "…"}}` or `{"match": null}`. `fingerprint` is the compressed [Chromaprint](https://acoustid.org/chromaprint) of the first two minutes, `duration` the length of the whole file in seconds. The backend asks [AcoustID](https://acoustid.org) with its own key and stores nothing. Without a key: 501.
 
 ## Accounts
 
