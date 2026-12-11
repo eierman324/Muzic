@@ -40,6 +40,14 @@ pub fn normalize_link(link: &str) -> Option<String> {
             };
             path = format!("/{}", segs.join("/"));
         }
+        // Deezer links are only recognized with www
+        "deezer.com" => host = "www.deezer.com".into(),
+        // `i` is the song inside an album link
+        "music.apple.com" => {
+            if let Some((_, i)) = u.query_pairs().find(|(k, _)| k == "i") {
+                query = format!("?i={i}");
+            }
+        }
         "youtu.be" => {
             let v = path.trim_start_matches('/');
             if v.is_empty() {
@@ -117,6 +125,8 @@ mod tests {
             ("https://youtu.be/dQw4w9WgXcQ?t=1", "https://music.youtube.com/watch?v=dQw4w9WgXcQ"),
             ("https://m.audius.co/artist/song/", "https://audius.co/artist/song"),
             ("https://commons.wikimedia.org/wiki/File:A_B.ogg", "https://commons.wikimedia.org/wiki/File:A_B.ogg"),
+            ("https://deezer.com/track/3135553?utm_source=x", "https://www.deezer.com/track/3135553"),
+            ("https://music.apple.com/de/album/one-more-time/697194953?i=697195462&uo=4", "https://music.apple.com/de/album/one-more-time/697194953?i=697195462"),
         ];
         for (input, want) in cases {
             assert_eq!(normalize_link(input).as_deref(), Some(want), "{input}");

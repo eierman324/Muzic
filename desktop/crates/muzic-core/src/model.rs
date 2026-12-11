@@ -481,7 +481,7 @@ mod tests {
         s.play = false;
         let song = Song::from_raw(&s, &raw).unwrap();
         assert!(song.alts.is_empty());
-        assert_eq!(song.link, "https://deezer.com/track/1");
+        assert_eq!(song.link, "https://www.deezer.com/track/1");
         let old: SourceConfig = serde_json::from_str(r#"{"id":"s1","url":"https://x/","name":"X","enabled":true}"#).unwrap();
         assert!(old.play);
     }

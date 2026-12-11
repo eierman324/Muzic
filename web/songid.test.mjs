@@ -8,6 +8,8 @@ const cases = [
   ["https://youtu.be/dQw4w9WgXcQ?t=1", "https://music.youtube.com/watch?v=dQw4w9WgXcQ"],
   ["https://m.audius.co/artist/song/", "https://audius.co/artist/song"],
   ["https://commons.wikimedia.org/wiki/File:A_B.ogg", "https://commons.wikimedia.org/wiki/File:A_B.ogg"],
+  ["https://deezer.com/track/3135553?utm_source=x", "https://www.deezer.com/track/3135553"],
+  ["https://music.apple.com/de/album/one-more-time/697194953?i=697195462&uo=4", "https://music.apple.com/de/album/one-more-time/697194953?i=697195462"],
 ];
 for (const [input, want] of cases) assert.equal(normalizeLink(input), want, input);
 assert.equal(normalizeLink("ftp://x/y"), null);

@@ -18,9 +18,9 @@ Every song has exactly one **link** and one **ID** derived from it.
 
 **Normalizing the link** (before the ID is made):
 
-- `http:` becomes `https:`; host in lower case, without `www.` and `m.`
+- `http:` becomes `https:`; host in lower case, without `www.` and `m.` (except Deezer, which keeps `www.deezer.com`)
 - No fragment (`#…`) and no trailing `/` on the path
-- Query parameters are dropped, except `v` on `youtube.com` / `music.youtube.com`
+- Query parameters are dropped, except `v` on `youtube.com` / `music.youtube.com` and `i` (the song inside an album) on `music.apple.com`
 - Spotify: `/intl-xx/` is removed from the path (`open.spotify.com/intl-de/track/X?si=…` → `open.spotify.com/track/X`)
 - `youtu.be/<v>` and `www.youtube.com/watch?v=<v>` become `music.youtube.com/watch?v=<v>`
 
@@ -30,6 +30,8 @@ Every song has exactly one **link** and one **ID** derived from it.
 https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC
 → b3Blbi5zcG90aWZ5LmNvbS90cmFjay80dUxVNmhNQ2pNSTc1TTFBMnRLVVFD
 ```
+
+A player stores the song's `isrc` next to the ID as soon as it knows it: from the track itself, or from a match another source reports for it.
 
 The ID can be turned back into the link: decode it and put `https://` in front.
 
