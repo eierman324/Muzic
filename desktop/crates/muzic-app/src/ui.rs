@@ -71,7 +71,7 @@ impl Render for DraggedSource {
     }
 }
 
-fn cover(url: Option<&str>, size: f32, radius: f32, cx: &App) -> Div {
+pub fn cover(url: Option<&str>, size: f32, radius: f32, cx: &App) -> Div {
     let base = div().size(px(size)).flex_shrink_0().rounded(px(radius)).bg(cx.theme().muted).overflow_hidden();
     match url {
         // GPUI only clips children rectangularly: the rounding has to be on the image itself
@@ -473,6 +473,7 @@ impl MuzicApp {
         // Sources and the helpers they download bring their own THIRD-PARTY.txt.
         const PARTS: &[(&str, &str, &str)] = &[
             ("GPUI", "Apache-2.0", "UI framework by Zed Industries"),
+            ("rusty-chromaprint", "MIT / Apache-2.0", "Audio fingerprints for AcoustID"),
             ("gpui-component", "Apache-2.0", "UI components by Longbridge"),
             ("Lucide", "ISC", "Icons"),
             ("libmpv", "GPL-2.0+", "Playback, loaded dynamically and replaceable (Linux, macOS: from the system)"),
@@ -1805,7 +1806,7 @@ impl MuzicApp {
             // Tabs sit on the right, so they stay usable while the lyrics load and the column is still closed
             .child(h_flex().justify_end().gap_2().child(tab("np-tab-q", "Up next", !self.np_lyrics, false, cx)).child(tab("np-tab-l", "Lyrics", self.np_lyrics, true, cx)))
             .child(if self.np_lyrics {
-                v_flex().flex_1().min_h_0().opacity(eased).child(self.render_lyrics(window, cx)).into_any_element()
+                v_flex().flex_1().min_h_0().opacity(eased).child(lyrics_view(&self.lyrics, self.pos_ms(), &self.lyrics_scroll, &self.lyrics_glide, window, cx)).into_any_element()
             } else {
                 div()
                     .id("np-next-list")
@@ -1849,115 +1850,128 @@ impl MuzicApp {
     }
 }
 
-impl MuzicApp {
-    /// Lyrics beside “Now playing” (#31): the current line (and word) lights up, a click seeks there.
-    fn render_lyrics(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let msg = |text: String| div().flex_1().pt_10().text_lg().text_color(gpui_kit::white().opacity(0.6)).child(text).into_any_element();
-        let l = match &self.lyrics {
-            Load::Ready(Some(l)) => l,
-            Load::Ready(None) => return msg(t!("No lyrics available").into()),
-            Load::Failed(e) => return msg(crate::i18n::tr(e).to_string()),
-            Load::Idle | Load::Loading => return msg(t!("Loading lyrics …").into()),
-        };
-        let foot = h_flex()
-            .gap_2()
-            .pt_6()
-            .text_xs()
-            .text_color(gpui_kit::white().opacity(0.5))
-            .child(t!("Lyrics: {}", l.provider))
-            .when(l.candidates > 1, |el| {
-                el.child("·").child(
-                    div()
-                        .id("lyr-next")
-                        .cursor_pointer()
-                        .underline()
-                        .hover(|s| s.text_color(gpui_kit::white()))
-                        .child(t!("Wrong lyrics? Show other ones"))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.next_lyrics(cx))),
-                )
-            });
-        let mut col = v_flex().id("np-lyrics").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.lyrics_scroll);
-        if l.sync == "none" || l.lines.is_empty() {
-            for (i, line) in l.plain.as_deref().unwrap_or("").lines().enumerate() {
-                col = col.child(div().id(("lyr-p", i)).min_h(px(12.)).text_xl().font_semibold().text_color(gpui_kit::white().opacity(0.85)).child(line.to_string()));
-            }
-            return col.child(foot).into_any_element();
-        }
-        let ms = self.pos_ms();
-        let active = l.lines.iter().rposition(|x| x.t <= ms + 150.0);
-        self.glide_lyrics(active, window);
-        // Opacities fade smoothly, worked out from the position alone: upcoming 38 %, current 100 %, past 55 %
-        let fade = |x: f64, len: f64| {
-            let f = (x / len.max(1.0)).clamp(0.0, 1.0) as f32;
-            f * f * (3. - 2. * f)
-        };
-        let m = ms + 150.0;
-        for (i, line) in l.lines.iter().enumerate() {
-            let on = Some(i) == active;
-            let next = l.lines.get(i + 1).map_or(f64::INFINITY, |n| n.t);
-            let op = if m < line.t {
-                0.38
-            } else if m < next {
-                0.38 + 0.62 * fade(m - line.t, 350.0)
-            } else {
-                1. - 0.45 * fade(m - next, 350.0)
-            };
-            let t = line.t;
-            let mut p = h_flex()
-                .id(("lyr", i))
-                .flex_wrap()
-                .py_2()
-                .cursor_pointer()
-                .text_size(px(38.))
-                .line_height(px(48.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(gpui_kit::white().opacity(op))
-                .hover(|s| s.text_color(gpui_kit::white().opacity(0.75)))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, _| this.seek_ms(t)));
-            if !line.words.is_empty() {
-                // Word sync: each word lights up as a whole, fading in for as long as it is sung
-                for (k, w) in line.words.iter().enumerate() {
-                    let until = line.words.get(k + 1).map(|x| x.t).or(w.end).unwrap_or(w.t + 300.0);
-                    let wop = 0.38 + 0.62 * fade(ms - w.t, until - w.t);
-                    p = p.child(div().whitespace_nowrap().when(on, |el| el.text_color(gpui_kit::white().opacity(wop))).child(w.text.clone()));
-                }
-            } else {
-                // One child per word, so long lines wrap instead of being cut off
-                let text = if line.text.trim().is_empty() { "♪" } else { line.text.as_str() };
-                for word in text.split_inclusive(' ') {
-                    p = p.child(div().whitespace_nowrap().child(word.to_string()));
-                }
-            }
-            col = col.child(p);
-        }
-        col.child(foot).into_any_element()
+/// What the lyrics need from the player around them.
+pub trait LyricsHost: Sized + 'static {
+    fn seek_ms(&mut self, ms: f64);
+    fn next_lyrics(&mut self, cx: &mut Context<Self>);
+}
+
+impl LyricsHost for MuzicApp {
+    fn seek_ms(&mut self, ms: f64) {
+        MuzicApp::seek_ms(self, ms)
+    }
+    fn next_lyrics(&mut self, cx: &mut Context<Self>) {
+        MuzicApp::next_lyrics(self, cx)
     }
 }
 
-impl MuzicApp {
-    /// Glides the lyrics so the current line sits in the upper third; pauses for a moment after the user scrolls.
-    fn glide_lyrics(&self, active: Option<usize>, window: &mut Window) {
-        let (last, user_at, frame) = self.lyrics_glide.get();
-        let now = std::time::Instant::now();
-        let dt = (now - frame).as_secs_f32().min(0.1);
-        let mut y = self.lyrics_scroll.offset().y.as_f32();
-        let user_at = if (y - last).abs() > 1. { Some(now) } else { user_at };
-        let resting = user_at.is_some_and(|t| now - t < std::time::Duration::from_secs(3));
-        if let (Some(item), false) = (active.and_then(|a| self.lyrics_scroll.bounds_for_item(a)), resting) {
-            let view = self.lyrics_scroll.bounds();
-            // Child bounds are unscrolled, so this is independent of the current offset
-            let target = (view.top() - item.top()).as_f32() + view.size.height.as_f32() * 0.3;
-            let target = target.clamp(-self.lyrics_scroll.max_offset().y.as_f32(), 0.);
-            y += (target - y) * (1. - (-dt * 7.).exp());
-            if (target - y).abs() < 0.5 {
-                y = target;
-            } else {
-                window.request_animation_frame();
-            }
-            self.lyrics_scroll.set_offset(point(px(0.), px(y)));
+/// Lyrics auto-scroll: offset last set, when the user last scrolled, last frame.
+type Glide = std::cell::Cell<(f32, Option<std::time::Instant>, std::time::Instant)>;
+
+/// Lyrics beside “Now playing” (#31): the current line (and word) lights up, a click seeks there.
+pub fn lyrics_view<V: LyricsHost>(lyrics: &Load<Option<muzic_core::api::Lyrics>>, ms: f64, scroll: &ScrollHandle, glide: &Glide, window: &mut Window, cx: &mut Context<V>) -> AnyElement {
+    let msg = |text: String| div().flex_1().pt_10().text_lg().text_color(gpui_kit::white().opacity(0.6)).child(text).into_any_element();
+    let l = match lyrics {
+        Load::Ready(Some(l)) => l,
+        Load::Ready(None) => return msg(t!("No lyrics available").into()),
+        Load::Failed(e) => return msg(crate::i18n::tr(e).to_string()),
+        Load::Idle | Load::Loading => return msg(t!("Loading lyrics …").into()),
+    };
+    let foot = h_flex()
+        .gap_2()
+        .pt_6()
+        .text_xs()
+        .text_color(gpui_kit::white().opacity(0.5))
+        .child(t!("Lyrics: {}", l.provider))
+        .when(l.candidates > 1, |el| {
+            el.child("·").child(
+                div()
+                    .id("lyr-next")
+                    .cursor_pointer()
+                    .underline()
+                    .hover(|s| s.text_color(gpui_kit::white()))
+                    .child(t!("Wrong lyrics? Show other ones"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.next_lyrics(cx))),
+            )
+        });
+    let mut col = v_flex().id("np-lyrics").flex_1().min_h_0().overflow_y_scroll().track_scroll(scroll);
+    if l.sync == "none" || l.lines.is_empty() {
+        for (i, line) in l.plain.as_deref().unwrap_or("").lines().enumerate() {
+            col = col.child(div().id(("lyr-p", i)).min_h(px(12.)).text_xl().font_semibold().text_color(gpui_kit::white().opacity(0.85)).child(line.to_string()));
         }
-        self.lyrics_glide.set((y, user_at, now));
+        return col.child(foot).into_any_element();
     }
+    let active = l.lines.iter().rposition(|x| x.t <= ms + 150.0);
+    glide_lyrics(scroll, glide, active, window);
+    // Opacities fade smoothly, worked out from the position alone: upcoming 38 %, current 100 %, past 55 %
+    let fade = |x: f64, len: f64| {
+        let f = (x / len.max(1.0)).clamp(0.0, 1.0) as f32;
+        f * f * (3. - 2. * f)
+    };
+    let m = ms + 150.0;
+    for (i, line) in l.lines.iter().enumerate() {
+        let on = Some(i) == active;
+        let next = l.lines.get(i + 1).map_or(f64::INFINITY, |n| n.t);
+        let op = if m < line.t {
+            0.38
+        } else if m < next {
+            0.38 + 0.62 * fade(m - line.t, 350.0)
+        } else {
+            1. - 0.45 * fade(m - next, 350.0)
+        };
+        let t = line.t;
+        let mut p = h_flex()
+            .id(("lyr", i))
+            .flex_wrap()
+            .py_2()
+            .cursor_pointer()
+            .text_size(px(38.))
+            .line_height(px(48.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(gpui_kit::white().opacity(op))
+            .hover(|s| s.text_color(gpui_kit::white().opacity(0.75)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, _| this.seek_ms(t)));
+        if !line.words.is_empty() {
+            // Word sync: each word lights up as a whole, fading in for as long as it is sung
+            for (k, w) in line.words.iter().enumerate() {
+                let until = line.words.get(k + 1).map(|x| x.t).or(w.end).unwrap_or(w.t + 300.0);
+                let wop = 0.38 + 0.62 * fade(ms - w.t, until - w.t);
+                p = p.child(div().whitespace_nowrap().when(on, |el| el.text_color(gpui_kit::white().opacity(wop))).child(w.text.clone()));
+            }
+        } else {
+            // One child per word, so long lines wrap instead of being cut off
+            let text = if line.text.trim().is_empty() { "♪" } else { line.text.as_str() };
+            for word in text.split_inclusive(' ') {
+                p = p.child(div().whitespace_nowrap().child(word.to_string()));
+            }
+        }
+        col = col.child(p);
+    }
+    col.child(foot).into_any_element()
+}
+
+/// Glides the lyrics so the current line sits in the upper third; pauses for a moment after the user scrolls.
+fn glide_lyrics(scroll: &ScrollHandle, glide: &Glide, active: Option<usize>, window: &mut Window) {
+    let (last, user_at, frame) = glide.get();
+    let now = std::time::Instant::now();
+    let dt = (now - frame).as_secs_f32().min(0.1);
+    let mut y = scroll.offset().y.as_f32();
+    let user_at = if (y - last).abs() > 1. { Some(now) } else { user_at };
+    let resting = user_at.is_some_and(|t| now - t < std::time::Duration::from_secs(3));
+    if let (Some(item), false) = (active.and_then(|a| scroll.bounds_for_item(a)), resting) {
+        let view = scroll.bounds();
+        // Child bounds are unscrolled, so this is independent of the current offset
+        let target = (view.top() - item.top()).as_f32() + view.size.height.as_f32() * 0.3;
+        let target = target.clamp(-scroll.max_offset().y.as_f32(), 0.);
+        y += (target - y) * (1. - (-dt * 7.).exp());
+        if (target - y).abs() < 0.5 {
+            y = target;
+        } else {
+            window.request_animation_frame();
+        }
+        scroll.set_offset(point(px(0.), px(y)));
+    }
+    glide.set((y, user_at, now));
 }
 
 impl MuzicApp {

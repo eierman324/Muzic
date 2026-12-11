@@ -1,7 +1,10 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod filewin;
 mod i18n;
+mod identify;
+mod instance;
 mod repo;
 mod rt;
 mod state;
@@ -24,10 +27,26 @@ fn main() {
         }
     };
 
-    gpui_kit::application()
-        .with_assets(gpui_kit::assets::AllAssets)
-        .with_http_client(rt::Http::new())
-        .run(move |cx| {
+    // Audio files to play, each in its own window: from the command line, later from further processes
+    let (tx, rx) = async_channel::unbounded::<std::path::PathBuf>();
+    let files = instance::files_from_args();
+    if let Some(dir) = muzic_core::Store::default_dir()
+        && instance::hand_over(&dir, &files, tx.clone())
+    {
+        return;
+    }
+    for f in files {
+        let _ = tx.send_blocking(f);
+    }
+
+    let app = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets).with_http_client(rt::Http::new());
+    // macOS passes opened files as URLs to the running app
+    app.on_open_urls(move |urls| {
+        for path in urls.iter().filter_map(|u| reqwest::Url::parse(u).ok()?.to_file_path().ok()) {
+            let _ = tx.send_blocking(path);
+        }
+    });
+    app.run(move |cx| {
             gpui_kit::init(cx);
             Theme::change(ThemeMode::Dark, None, cx);
             // Near-black frame, slightly lighter content area, MuzicStream red as accent
@@ -83,9 +102,26 @@ fn main() {
                 titlebar: Some(TitlebarOptions { title: Some("MuzicStream".into()), ..TitleBar::title_bar_options() }),
                 ..TitleBar::window_options()
             };
-            let core = core.clone();
-            gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| MuzicApp::new(core, window, cx)))
+            let main_core = core.clone();
+            let main = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| MuzicApp::new(main_core, window, cx)))
                 .expect("could not open the window");
             cx.activate(true);
+            // Closing the main window ends the app, file windows included (it owns tray, sources and sync)
+            let main = main.0.window_id();
+            cx.on_window_closed(move |cx, id| {
+                if id == main {
+                    cx.quit();
+                }
+            })
+            .detach();
+
+            let core = core.clone();
+            cx.spawn(async move |cx| {
+                while let Ok(path) = rx.recv().await {
+                    let core = core.clone();
+                    cx.update(|cx| filewin::open(core, path, cx));
+                }
+            })
+            .detach();
         });
 }

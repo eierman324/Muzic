@@ -14,6 +14,8 @@ Oder von Hand: `bun install` (oder `npm install`), dann `npx wrangler deploy`. N
 
 Konten: Beim Deploy entsteht eine D1-Datenbank (Binding `DB`). Die Anmeldecodes gehen über [Resend](https://resend.com) raus: dort die eigene Domain verifizieren, dann `npx wrangler secret put RESEND_API_KEY` und `MAIL_FROM` setzen (z. B. `noreply@example.org`). Ohne Key stehen die Codes nur im Log des Workers. Einmal am Tag (Cron-Trigger) räumt das Backend abgelaufene Codes und Sitzungen weg und löscht Konten, die zwei Jahre nicht genutzt wurden, nach einer Mail 30 Tage vorher. Als Betreiber brauchst du eine Datenschutzerklärung, die das abdeckt; [unsere](https://muzic.stream/datenschutz.html) kann als Vorlage dienen.
 
+Liederkennung (geöffnete Audiodateien in der Desktop-App): einen Anwendungsschlüssel bei [AcoustID](https://acoustid.org/new-application) holen (kostenlos für nicht-kommerzielle Nutzung), dann `npx wrangler secret put ACOUSTID_API_KEY` bzw. bei Docker die gleichnamige Umgebungsvariable setzen.
+
 ## Docker
 
 ```yaml

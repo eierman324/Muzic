@@ -109,6 +109,15 @@ pub fn with_boost(af: &str, on: bool) -> String {
 /// Writes `url` to `path` as FLAC (lossless) with the audio filters `af` and tempo `speed`
 /// applied, as fast as it can decode. Blocks until done; run it off the UI thread.
 pub fn render(url: &str, path: &std::path::Path, af: &str, speed: f64) -> Result<(), Error> {
+    encode(url, path, &[("of", "flac"), ("oac", "flac"), ("af", af), ("speed", &format!("{speed}"))])
+}
+
+/// Writes `url` to `path` as raw mono 16-bit little-endian samples at `rate` Hz. Blocks like [`render`].
+pub fn decode_pcm(url: &str, path: &std::path::Path, rate: u32) -> Result<(), Error> {
+    encode(url, path, &[("of", "s16le"), ("oac", "pcm_s16le"), ("audio-channels", "mono"), ("audio-samplerate", &rate.to_string())])
+}
+
+fn encode(url: &str, path: &std::path::Path, options: &[(&str, &str)]) -> Result<(), Error> {
     let api = Api::load().map_err(Error::Load)?;
     // SAFETY: mpv_create has no preconditions.
     let handle = unsafe { (api.create)() };
@@ -117,8 +126,7 @@ pub fn render(url: &str, path: &std::path::Path, af: &str, speed: f64) -> Result
     }
     let mpv = Mpv { api, handle };
     let out = path.to_string_lossy();
-    let speed = format!("{speed}");
-    for (k, v) in [
+    for &(k, v) in [
         ("config", "no"),
         ("load-scripts", "no"),
         ("ytdl", "no"),
@@ -126,11 +134,10 @@ pub fn render(url: &str, path: &std::path::Path, af: &str, speed: f64) -> Result
         ("vid", "no"),
         ("audio-display", "no"),
         ("o", &*out),
-        ("of", "flac"),
-        ("oac", "flac"),
-        ("af", af),
-        ("speed", &speed),
-    ] {
+    ]
+    .iter()
+    .chain(options)
+    {
         mpv.option(k, v)?;
     }
     // SAFETY: valid handle, not initialized yet.

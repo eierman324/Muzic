@@ -1409,6 +1409,7 @@ impl MuzicApp {
                         if let Some(m) = &mut this.media {
                             m.set_track(&song.title, &song.subtitle(), song.album.as_ref().map(|a| a.name.as_str()), song.thumb.as_deref(), song.dur);
                         }
+                        crate::filewin::solo(&player);
                         if let Err(e) = player.set_live(stream.exclusive).and_then(|_| player.load(&stream.url, start_at, false)) {
                             window.push_notification(t!("Playback failed: {}", e), cx);
                         }
@@ -1553,6 +1554,9 @@ impl MuzicApp {
         }
         if self.pl.loading || self.pl.src.is_some() {
             if let Some(p) = &self.player {
+                if self.pl.paused {
+                    crate::filewin::solo(p);
+                }
                 let _ = p.toggle_pause();
             }
         } else {

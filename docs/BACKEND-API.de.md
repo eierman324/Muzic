@@ -2,7 +2,7 @@
 
 # MuzicStream Backend-API – Version 1 (Entwurf)
 
-Ein **Backend** liefert den Playern Konten und Sync der Bibliothek. Es spielt keine Musik ab und sucht keine Songs: Suche, Metadaten, Songtexte und Wiedergabe kommen von den [Quellen](SOURCE-API.de.md). Die offizielle Instanz ist **MuzicStream Hub** unter `https://hub.muzic.stream`; jeder kann ein eigenes betreiben (siehe [`backend/`](../backend/README.de.md)).
+Ein **Backend** gibt den Playern Konten und die Synchronisierung der Bibliothek und erkennt geöffnete Audiodateien. Es spielt keine Musik: Suche, Metadaten, Lyrics und Wiedergabe kommen von den [Quellen](SOURCE-API.de.md). Die offizielle Instanz ist **MuzicStream Hub** unter `https://hub.muzic.stream`; jeder kann ein eigenes betreiben (siehe [`backend/`](../backend/README.de.md)).
 
 Songs haben das Format aus [SONG-FORMAT.de.md](SONG-FORMAT.de.md).
 
@@ -17,6 +17,12 @@ Alle Antworten sind JSON, CORS ist offen. Fehler: `{"error": "…"}` mit Status 
 ```
 
 `features` nennt, was das Backend anbietet: `accounts` und `sync` nur mit Datenbank (siehe unten). `contact` kann `null` sein.
+
+## Liederkennung
+
+Nur wenn `features` `identify` enthält.
+
+**`POST /v1/identify`** `{"fingerprint": "AQAD…", "duration": 215}` → `{"match": {"title": "…", "artist": "…"}}` oder `{"match": null}`. `fingerprint` ist der komprimierte [Chromaprint](https://acoustid.org/chromaprint) der ersten zwei Minuten, `duration` die Länge der ganzen Datei in Sekunden. Das Backend fragt [AcoustID](https://acoustid.org) mit seinem eigenen Schlüssel und speichert nichts. Ohne Schlüssel: 501.
 
 ## Konten
 

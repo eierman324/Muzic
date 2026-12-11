@@ -525,10 +525,14 @@ Section Install
     File /a "/oname={{this}}" "{{@key}}"
   {{/each}}
 
-  ; Create file associations
+  ; MuzicStream: offer the app under "Open with" for audio files, leave the default player alone
+  WriteRegStr SHCTX "Software\Classes\MuzicStream.Audio" "" "Audio"
+  WriteRegStr SHCTX "Software\Classes\MuzicStream.Audio\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr SHCTX "Software\Classes\MuzicStream.Audio\shell\open" "FriendlyAppName" "${PRODUCTNAME}"
+  WriteRegStr SHCTX "Software\Classes\MuzicStream.Audio\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
   {{#each file_associations as |association| ~}}
     {{#each association.extensions as |ext| ~}}
-       !insertmacro APP_ASSOCIATE "{{ext}}" "{{or association.name ext}}" "{{association-description association.description ext}}" "$INSTDIR\${MAINBINARYNAME}.exe,0" "Open with ${PRODUCTNAME}" "$INSTDIR\${MAINBINARYNAME}.exe $\"%1$\""
+      WriteRegStr SHCTX "Software\Classes\.{{ext}}\OpenWithProgids" "MuzicStream.Audio" ""
     {{/each}}
   {{/each}}
 
@@ -642,9 +646,10 @@ Section Uninstall
   {{/each}}
 
   ; Delete app associations
+  DeleteRegKey SHCTX "Software\Classes\MuzicStream.Audio"
   {{#each file_associations as |association| ~}}
-    {{#each association.ext as |ext| ~}}
-      !insertmacro APP_UNASSOCIATE "{{ext}}" "{{or association.name ext}}"
+    {{#each association.extensions as |ext| ~}}
+      DeleteRegValue SHCTX "Software\Classes\.{{ext}}\OpenWithProgids" "MuzicStream.Audio"
     {{/each}}
   {{/each}}
 

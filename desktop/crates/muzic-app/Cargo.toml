@@ -33,6 +33,8 @@ sha2 = "0.10"
 sys-locale = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 qrcode = { version = "0.15.0", default-features = false }
+rusty-chromaprint = "0.3.0"
+base64 = "0.23.1"
 
 # Installer: `cargo packager --release` in desktop/crates/muzic-app.
 # Fetch the runtime files first: scripts/fetch-vendor.ps1 or scripts/fetch-vendor.sh.
@@ -63,3 +65,29 @@ depends = ["libmpv2 | libmpv1"]
 
 [package.metadata.packager.macos]
 minimumSystemVersion = "11.0"
+
+# Audio files MuzicStream can open (each in its own window); it does not become the default player
+[[package.metadata.packager.file-associations]]
+extensions = ["mp3"]
+mime-type = "audio/mpeg"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["flac"]
+mime-type = "audio/flac"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["m4a", "aac"]
+mime-type = "audio/mp4"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["ogg", "opus"]
+mime-type = "audio/ogg"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["wav"]
+mime-type = "audio/x-wav"
+role = "viewer"
