@@ -4633,7 +4633,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "muzic-app"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4658,7 +4658,7 @@ dependencies = [
 
 [[package]]
 name = "muzic-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "directories",
  "futures",
@@ -4676,7 +4676,7 @@ dependencies = [
 
 [[package]]
 name = "muzic-host"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "getrandom 0.3.4",
  "regex",
@@ -4690,7 +4690,7 @@ dependencies = [
 
 [[package]]
 name = "muzic-os"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "souvlaki",
  "tray-icon",
@@ -4698,7 +4698,7 @@ dependencies = [
 
 [[package]]
 name = "muzic-player"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "libloading 0.8.9",
  "thiserror 2.0.21",
