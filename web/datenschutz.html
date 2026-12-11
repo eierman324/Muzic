@@ -44,7 +44,7 @@
         <li><a href="#s3">3. Cloudflare</a></li>
         <li><a href="#s4">4. Speicherung in deinem Browser</a></li>
         <li><a href="#s5">5. Vorgeschlagene Quellen</a></li>
-        <li><a href="#s6">6. MuzicStream Hub (Konto und Synchronisierung)</a></li>
+        <li><a href="#s6">6. MuzicStream Hub (Konto, Synchronisierung und Liederkennung)</a></li>
         <li><a href="#s7">7. Konto und Synchronisierung</a></li>
         <li><a href="#s8">8. Quellen von Dritten</a></li>
         <li><a href="#s9">9. Desktop-App</a></li>
@@ -56,7 +56,7 @@
       </nav>
       <div class="legal-content">
     <h1>Datenschutzerklärung</h1>
-    <p class="updated">Zuletzt aktualisiert: 11. Dezember 2026, 15:19 Uhr</p>
+    <p class="updated">Zuletzt aktualisiert: 11. Dezember 2026, 15:48 Uhr</p>
 
     <div class="box">
       <p><strong>Kurz gesagt:</strong> MuzicStream setzt keine eigenen Cookies, zeigt keine Werbung und nutzt keine Analyse- oder Tracking-Dienste. Deine Quellen, Favoriten und dein Verlauf bleiben in deinem Browser, außer du legst freiwillig ein Konto an, um sie zwischen deinen Geräten zu synchronisieren (Abschnitt 7). Suche, Songdaten, Songtexte und den Import von Links liefern allein deine Quellen. Unser Server „MuzicStream Hub“ dient für Konten, Synchronisierung und die festen Adressen selbst gehosteter Quellen; ohne Konto fragt MuzicStream ihn nur auf der Seite „Einstellungen“ ab oder wenn du eine solche Adresse nutzt (Abschnitt 6). Beim Aufruf der Website fallen nur technisch nötige Zugriffsdaten bei unserem Hoster GitHub an, für die Namensauflösung der Domain außerdem bei Cloudflare. Wenn du Quellen hinzufügst, verbindet sich dein Browser direkt mit deren Betreibern. Für die drei Quellen, die MuzicStream vorschlägt, sind wir das selbst (Abschnitt 5).</p>
@@ -81,7 +81,7 @@
     <ul>
       <li><strong>DNS:</strong> Cloudflare verwaltet die Namensauflösung der Domain muzic.stream, also ihre Zuordnung zum Server bei GitHub. Die Anfragen an die Website selbst laufen <strong>nicht</strong> über Cloudflare. Bei der Namensauflösung erhält Cloudflare die Anfrage deines DNS-Resolvers (meist der deines Internetanbieters), in der Regel nicht deine eigene IP-Adresse.</li>
       <li><strong>Vorgeschlagene Quellen:</strong> Die drei Quellen, die MuzicStream vorschlägt, laufen auf Cloudflare (Cloudflare Workers). Was dabei verarbeitet wird, steht in Abschnitt 5.</li>
-      <li><strong>MuzicStream Hub:</strong> Unser Server für Konten und Synchronisierung läuft ebenfalls als Cloudflare Worker, die Kontodaten liegen in einer Datenbank bei Cloudflare (Cloudflare D1). Einzelheiten in den Abschnitten 6 und 7.</li>
+      <li><strong>MuzicStream Hub:</strong> Unser Server für Konten, Synchronisierung und die Liederkennung der Desktop-App läuft ebenfalls als Cloudflare Worker, die Kontodaten liegen in einer Datenbank bei Cloudflare (Cloudflare D1). Einzelheiten in den Abschnitten 6 und 7.</li>
       <li><strong>Alte Adressen:</strong> Übergangsweise leitet ein Cloudflare Worker die früheren Adressen unter eierman.cc auf muzic.stream weiter. Wer eine alte Adresse aufruft, wird dabei von Cloudflare verarbeitet (IP-Adresse, technische Verbindungsdaten). Damit deine Quellen, Favoriten und Playlists erhalten bleiben, liest die Weiterleitungsseite sie in deinem Browser aus und übergibt sie im Adressteil hinter „#“ an muzic.stream. Dieser Teil der Adresse wird nicht an Server übertragen.</li>
     </ul>
     <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt im zuverlässigen Betrieb der Domain und der Quellen. Cloudflare ist unter dem EU-U.S. Data Privacy Framework zertifiziert; mit Cloudflare besteht ein Vertrag zur Auftragsverarbeitung (Data Processing Addendum). Weitere Informationen: <a href="https://www.cloudflare.com/de-de/privacypolicy/" target="_blank" rel="noopener">Datenschutzerklärung von Cloudflare</a>.</p>
@@ -110,7 +110,7 @@
     <p>Es gelten die <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/de" target="_blank" rel="noopener">Datenschutzrichtlinie der Wikimedia Foundation</a> und die <a href="https://audius.co/documents/PrivacyPolicy.pdf" target="_blank" rel="noopener">Datenschutzerklärung von Audius</a>. Für den Abruf über die Audius-API gelten außerdem die <a href="https://audius.co/documents/ApiTerms.pdf" target="_blank" rel="noopener">API-Bedingungen von Audius</a>.</p>
     <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (die Quelle liefert dir die Musik, die du abrufst) bzw. Art. 6 Abs. 1 lit. f DSGVO für die sichere Bereitstellung.</p>
 
-    <h2 id="s6">6. MuzicStream Hub (Konto und Synchronisierung)</h2>
+    <h2 id="s6">6. MuzicStream Hub (Konto, Synchronisierung und Liederkennung)</h2>
     <p>Unser Server „MuzicStream Hub“ (<code>hub.muzic.stream</code>), für den wir verantwortlich sind (Abschnitt 1), dient für Konten, die Synchronisierung deiner Bibliothek und die festen Adressen selbst gehosteter Quellen (Abschnitt 7) sowie für die Liederkennung der Desktop-App (siehe unten). Suche, Songdaten, Songtexte und Importe laufen nicht über den Hub, sondern über deine Quellen (Abschnitte 5 und 8). Ohne Konto fragt dein Browser bzw. die App den Hub nur auf der Seite „Einstellungen“ ab, um zu prüfen, ob er erreichbar ist und Konten anbietet, wenn du eine Quelle mit fester Adresse nutzt und wenn du in der Desktop-App eine Audiodatei öffnest. Du kannst den Hub in den Einstellungen unter „Backend“ ausschalten (Feld leeren) oder eine andere Adresse eintragen; dann gilt für diesen Server Abschnitt 8 sinngemäß, verantwortlich ist dessen Betreiber.</p>
     <p><strong>Was dabei verarbeitet wird:</strong> Bei jeder Anfrage erhält der Hub deine IP-Adresse und technische Verbindungsdaten, bei Konto und Synchronisierung außerdem die Daten aus Abschnitt 7. Der Hub läuft als Cloudflare Worker (Abschnitt 3). Deine IP-Adresse nutzt er nur im Arbeitsspeicher, um zu viele Anfragen von einer Adresse zu begrenzen; er speichert sie nicht. Protokolle der Anfragen sind ausgeschaltet.</p>
     <p><strong>Liederkennung:</strong> Öffnest du in der Desktop-App eine Audiodatei von deinem Computer, berechnet die App daraus einen akustischen Fingerabdruck und schickt ihn mit der Länge der Datei an den Hub. Der Hub leitet beides an den Dienst <a href="https://acoustid.org" target="_blank" rel="noopener">AcoustID</a> weiter und gibt dir Titel und Künstler zurück. AcoustID erhält dabei weder die Datei noch ihren Namen noch deine IP-Adresse. Der Hub speichert nichts davon. Mit Titel und Künstler (ohne Treffer: aus dem Dateinamen) sucht die App Cover und Songtexte in deinen Quellen (Abschnitte 5 und 8). Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.</p>
@@ -138,7 +138,7 @@
     <p>Cover-Bilder und Künstlerbilder werden von den Adressen geladen, die eine Quelle angibt (z. B. von den Servern des Dienstes, dessen Katalog eine Quelle nutzt). Auch deren Anbieter erhalten dabei deine IP-Adresse.</p>
 
     <h2 id="s9">9. Desktop-App</h2>
-    <p>Die Desktop-App für Windows, macOS und Linux (Download auf der Seite <a href="index.html#/download">Desktop-App</a>, die Dateien liegen auf GitHub) läuft auf deinem Computer. Sie hat keine Werbung und keine Analyse- oder Tracking-Dienste. Deine Quellen, Bibliothek, Playlists und Einstellungen speichert sie lokal auf deinem Computer. Wie die Website nutzt sie den MuzicStream Hub (Abschnitt 6) für dein Konto, wenn du dich anmeldest (Abschnitt 7). Für die Datenverarbeitung durch die folgenden Anbieter sind diese selbst verantwortlich. Die App verbindet sich mit ihnen nur in diesen Fällen:</p>
+    <p>Die Desktop-App für Windows, macOS und Linux (Download auf der Seite <a href="index.html#/download">Desktop-App</a>, die Dateien liegen auf GitHub) läuft auf deinem Computer. Sie hat keine Werbung und keine Analyse- oder Tracking-Dienste. Deine Quellen, Bibliothek, Playlists und Einstellungen speichert sie lokal auf deinem Computer. Wie die Website nutzt sie den MuzicStream Hub (Abschnitt 6) für dein Konto, wenn du dich anmeldest (Abschnitt 7). Öffnest du mit ihr eine Audiodatei, nutzt sie ihn außerdem für die Liederkennung (Abschnitt 6). Für die Datenverarbeitung durch die folgenden Anbieter sind diese selbst verantwortlich. Die App verbindet sich mit ihnen nur in diesen Fällen:</p>
     <ul>
       <li><strong>GitHub</strong> (GitHub, Inc., USA): Beim Start lädt die App die Liste der Quellen, die du selbst hosten kannst, von api.github.com. Wenn du eine davon startest, lädt sie das Programm der Quelle samt Lizenztexten von github.com. Ist die Update-Prüfung eingeschaltet (Standard; abschaltbar im Windows-Installer und in der App unter „Einstellungen“), fragt die App beim Start dort außerdem die neueste Versionsnummer ab und weist auf eine neuere Version hin. Erst wenn du auf „Aktualisieren“ klickst, lädt sie das Installationsprogramm von github.com, prüft es anhand der von GitHub angegebenen SHA-256-Prüfsumme und installiert es. Bei der portablen Version und wo es kein passendes Installationsprogramm gibt, zeigt sie nur einen Link zum Herunterladen.</li>
       <li><strong>Cloudflare</strong> (Abschnitt 3): Nur wenn du unter „Quellen hosten“ eine Quelle für andere freigibst, baut die App mit cloudflared einen Tunnel (Cloudflare Quick Tunnel, Adresse *.trycloudflare.com) auf. Alle Anfragen an deine Quelle laufen dann über Cloudflare, das dabei die IP-Adressen der Zuhörer und die übertragenen Daten verarbeitet. Für diese Quelle bist du selbst verantwortlich. Bist du dabei angemeldet, meldet die App die Tunnel-Adresse an den Hub, damit die Quelle eine feste Adresse bekommt (Abschnitte 6 und 7).</li>
@@ -176,7 +176,7 @@
         <li><a href="#en-s3">3. Cloudflare</a></li>
         <li><a href="#en-s4">4. Storage in your browser</a></li>
         <li><a href="#en-s5">5. Suggested sources</a></li>
-        <li><a href="#en-s6">6. MuzicStream Hub (account and sync)</a></li>
+        <li><a href="#en-s6">6. MuzicStream Hub (account, sync and song recognition)</a></li>
         <li><a href="#en-s7">7. Account and sync</a></li>
         <li><a href="#en-s8">8. Third-party sources</a></li>
         <li><a href="#en-s9">9. Desktop app</a></li>
@@ -188,7 +188,7 @@
       </nav>
       <div class="legal-content">
     <h1>Privacy policy</h1>
-    <p class="updated">Last updated: December 11, 2026, 15:19 (CET)</p>
+    <p class="updated">Last updated: December 11, 2026, 15:48 (CET)</p>
     <p><em>This is a translation for convenience. Only the German version is legally binding.</em></p>
 
     <div class="box">
@@ -243,7 +243,7 @@
     <p>The <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener">Wikimedia Foundation privacy policy</a> and the <a href="https://audius.co/documents/PrivacyPolicy.pdf" target="_blank" rel="noopener">Audius privacy policy</a> apply. Requests through the Audius API are also subject to the <a href="https://audius.co/documents/ApiTerms.pdf" target="_blank" rel="noopener">Audius API terms</a>.</p>
     <p>The legal basis is Art. 6 (1) (b) GDPR (the source delivers the music you request) or Art. 6 (1) (f) GDPR for secure provision.</p>
 
-    <h2 id="en-s6">6. MuzicStream Hub (account and sync)</h2>
+    <h2 id="en-s6">6. MuzicStream Hub (account, sync and song recognition)</h2>
     <p>Our server “MuzicStream Hub” (<code>hub.muzic.stream</code>), for which we are responsible (section 1), is used for accounts, syncing your library and the fixed addresses of self-hosted sources (section 7), and for song recognition in the desktop app (see below). Search, song data, lyrics and imports do not go through the Hub but through your sources (sections 5 and 8). Without an account, your browser or the app only contacts the Hub on the “Settings” page, to check whether it is reachable and offers accounts, when you use a source with a fixed address and when you open an audio file in the desktop app. You can switch the Hub off in the settings under “Backend” (empty the field) or enter another address; for that server, section 8 applies accordingly and its operator is responsible.</p>
     <p><strong>What is processed:</strong> With every request, the Hub receives your IP address and technical connection data, and for account and sync also the data listed in section 7. The Hub runs as a Cloudflare Worker (section 3). It uses your IP address only in memory to limit too many requests from one address; it does not store it. Request logs are switched off.</p>
     <p><strong>Song recognition:</strong> When you open an audio file from your computer in the desktop app, the app computes an acoustic fingerprint of it and sends it with the length of the file to the Hub. The Hub forwards both to the service <a href="https://acoustid.org" target="_blank" rel="noopener">AcoustID</a> and returns title and artist. AcoustID receives neither the file nor its name nor your IP address. The Hub stores none of it. With title and artist (without a match: taken from the file name) the app looks for cover and lyrics in your sources (sections 5 and 8). The legal basis is Art. 6(1)(b) GDPR.</p>
