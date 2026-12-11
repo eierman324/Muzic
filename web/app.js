@@ -8,7 +8,7 @@ import { sameTrack } from "./match.js";
 import { exportLibrary, importLibrary, upgrade } from "./library.js";
 import { t as tr, lang, setLang, translateDom } from "./i18n.js";
 import * as B from "./backend.js";
-import { parseList } from "./listfile.js";
+import { parseList, itemSong } from "./listfile.js";
 import * as Lyrics from "./lyrics.js";
 import * as Fx from "./fx.js";
 import * as Sync from "./sync.js";
@@ -333,26 +333,46 @@ function sourceErrors(errors) {
 
 // ---------- Availability (greyed-out songs) ----------
 // Checks songs from library/history against the active sources and greys out unavailable ones.
+let availObserver;
 async function markAvailability(root = view) {
   const els = [...root.querySelectorAll("[data-r]")].filter((el) => REG[+el.dataset.r]?.type === "song");
-  const apply = () =>
-    els.forEach((el) => {
-      const v = S.availability(REG[+el.dataset.r]);
+  const apply = (list) =>
+    list.forEach((el) => {
+      const t = REG[+el.dataset.r];
+      const v = S.availability(t);
       el.classList.toggle("na", v === false);
       if (v === false) el.title = tr("Not available in any active source");
+      // A cover found by the lookup
+      const mini = el.querySelector(".mini");
+      if (t.thumb && mini && mini.tagName !== "IMG") mini.outerHTML = img(t.thumb, "mini", t.title);
     });
-  apply();
-  const items = [...new Set(els.map((el) => REG[+el.dataset.r]))].filter((t) => S.availability(t) === null);
-  if (!items.length) return;
-  await S.resolveAlts(items, { timeout: 15000 });
-  apply();
-  // Also persist newly found matches
-  for (const t of items) {
-    const fav = findFav(t);
-    if (fav && t.alts.length > fav.alts.length) fav.alts = t.alts.slice(0, 8);
-    if (fav && t.ytId) fav.ytId ||= t.ytId;
-  }
-  saveLib();
+  apply(els);
+  // Only rows on screen are looked up (a playlist can have thousands of songs); the answers stay in the 48 h cache
+  availObserver?.disconnect();
+  const onScreen = new Set();
+  let timer;
+  availObserver = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) e.isIntersecting ? onScreen.add(e.target) : onScreen.delete(e.target);
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const rows = [...onScreen].filter((el) => el.isConnected);
+        const items = [...new Set(rows.map((el) => REG[+el.dataset.r]))].filter((t) => S.availability(t) === null || (!t.thumb && !t.alts?.length));
+        if (!items.length) return;
+        await S.resolveAlts(items, { timeout: 15000 });
+        apply(rows);
+        // Also persist newly found matches
+        for (const t of items) {
+          const fav = findFav(t);
+          if (fav && t.alts.length > fav.alts.length) fav.alts = t.alts.slice(0, 8);
+          if (fav && t.ytId) fav.ytId ||= t.ytId;
+        }
+        saveLib();
+      }, 300);
+    },
+    { rootMargin: "200px" },
+  );
+  els.forEach((el) => availObserver.observe(el));
 }
 
 // ---------- Pages ----------
@@ -767,9 +787,17 @@ async function importText(text, name) {
 async function importFile(file, name) {
   toast(tr("Importing …"));
   try {
-    const r = await matchAll(parseList(await file.text()));
-    if (!r.songs.length) return toast(tr("None of the songs were found in your sources"));
-    finishImport(name || file.name.replace(/\.[^.]*$/, ""), r.songs, r.missing);
+    const items = parseList(await file.text());
+    if (!items.length) throw new Error(tr("No songs found in it"));
+    // Items with a link are songs as they are (the list says everything); the others are found with the sources' `lookup`
+    const direct = items.map((it) => itemSong(it, S.fmtDur));
+    const rest = items.filter((_, i) => !direct[i]);
+    const found = rest.length ? await S.matchItems(rest) : [];
+    let k = 0;
+    const songs = direct.map((d) => d || found[k++]).filter(Boolean);
+    if (!songs.length) return toast(tr("None of the songs were found in your sources"));
+    // Exportify names files like "Liked_Songs.csv"
+    finishImport(name || file.name.replace(/\.[^.]*$/, "").replace(/_/g, " "), songs, items.length - songs.length);
   } catch (e) {
     toast(tr("Import failed: {e}", { e: e.message }));
   }
@@ -825,30 +853,21 @@ async function downloadSong(t, withFx) {
   }
 }
 
-function openImport() {
-  const d = openModal(`<h2>${tr("Import playlist")}</h2>
-    <p>${tr("Link to a playlist, album or song, or several song links, one per line. Sources with the import feature read them, and MuzicStream finds the songs in your sources.")}</p>
-    <form method="dialog" class="mform">
-      <textarea id="impText" rows="3" placeholder="https://…" aria-label="${tr("Link or copied songs")}"></textarea>
-      <input id="impName" placeholder="${tr("Name (optional)")}" aria-label="${tr("Name (optional)")}" autocomplete="off">
-      <div class="mbtns">
-        <label class="cta ghost">${icon("up")}${tr("From file (M3U, CSV)")}<input type="file" id="impFile" accept=".m3u,.m3u8,.csv,.txt" hidden></label>
-        <span style="flex:1"></span>
-        <button class="cta" value="ok">${icon("dl")}${tr("Import")}</button>
-      </div>
-    </form>`);
-  const name = () => d.querySelector("#impName").value.trim();
-  d.querySelector("#impText").focus();
-  d.querySelector("#impFile").addEventListener("change", (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const n = name();
+/** Dialog of a source's own file import: its hint, where to get the file, and the file chooser. */
+function openSourceImport(id) {
+  const imp = S.byId(id)?.importFile;
+  if (!imp) return;
+  const d = openModal(`<h2>${esc(imp.label)}</h2>
+    <p>${esc(imp.hint || tr("Choose the exported CSV files; each becomes a playlist."))}</p>
+    <div class="mbtns">
+      ${imp.help ? `<a class="cta ghost" href="${esc(imp.help)}" target="_blank" rel="noopener">${icon("up")}${tr("Get the file")}</a>` : ""}
+      <span style="flex:1"></span>
+      <label class="cta">${icon("up")}${tr("Choose CSV files")}<input type="file" id="srcImpFile" accept=".csv,.txt" multiple hidden></label>
+    </div>`);
+  d.querySelector("#srcImpFile").addEventListener("change", (e) => {
+    const files = [...e.target.files];
     d.close();
-    importFile(f, n);
-  });
-  d.querySelector("form").addEventListener("submit", () => {
-    const v = d.querySelector("#impText").value.trim();
-    if (v) importText(v, name());
+    (async () => { for (const f of files) await importFile(f, ""); })();
   });
 }
 
@@ -877,11 +896,13 @@ function openPlPlus(anchor) {
       const b = e.target.closest("button");
       if (!b) return;
       m.hidden = true;
-      b.dataset.k === "new" ? openNewPlaylist() : openImport();
+      b.dataset.k === "new" ? openNewPlaylist() : openSourceImport(b.dataset.k);
     });
     document.addEventListener("click", (e) => !e.target.closest("#plplusmenu,[data-act=plplus]") && (m.hidden = true));
   }
-  m.innerHTML = `<button role="menuitem" data-k="new">${icon("add")}${tr("New playlist")}</button><button role="menuitem" data-k="import">${icon("dl")}${tr("Import playlist …")}</button>`;
+  m.innerHTML = `<button role="menuitem" data-k="new">${icon("add")}${tr("New playlist")}</button>` +
+    // Active sources that bring their own file import
+    S.active().filter((s) => s.importFile).map((s) => `<button role="menuitem" data-k="${esc(s.id)}">${icon("up")}${esc(s.importFile.label)}</button>`).join("");
   m.hidden = false;
   const r = anchor.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";

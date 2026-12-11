@@ -67,6 +67,33 @@ pub struct SourceConfig {
     /// `false`: provides only data; its songs are played through the other sources (`lookup`).
     #[serde(default = "yes")]
     pub play: bool,
+    /// The source reads list files (CSV) of another service; the "+" menu offers it (docs/SOURCE-API.md, `importFile`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_file: Option<ImportFile>,
+}
+
+/// A file import a source brings along: menu text, where to get the file, a hint for the dialog.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportFile {
+    pub label: String,
+    /// Page where the user gets the file (opened in the browser).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+impl ImportFile {
+    /// Limits what a source may put into the player's menu.
+    pub fn clean(&self) -> Option<ImportFile> {
+        let cut = |s: &str, n: usize| s.trim().chars().take(n).collect::<String>();
+        let label = cut(&self.label, 60);
+        (!label.is_empty()).then(|| ImportFile {
+            label,
+            help: self.help.as_deref().map(str::trim).filter(|u| u.starts_with("https://")).map(str::to_string),
+            hint: self.hint.as_deref().map(|h| cut(h, 240)).filter(|h| !h.is_empty()),
+        })
+    }
 }
 
 fn yes() -> bool {
@@ -470,6 +497,7 @@ mod tests {
             features: vec![],
             formats: vec![],
             play: true,
+            import_file: None,
         }
     }
 

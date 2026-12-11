@@ -53,6 +53,9 @@ pub struct Manifest {
     /// `false`: the source only provides data and plays nothing itself.
     #[serde(default)]
     pub play: Option<bool>,
+    /// File import the source brings along (CSV of another service).
+    #[serde(default, rename = "importFile")]
+    pub import_file: Option<crate::model::ImportFile>,
 }
 
 impl Manifest {
@@ -217,6 +220,9 @@ pub struct LookupQuery {
     /// The song's normalized link, for sources whose catalog is the one behind it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// Also return the song's cover (a source may spend a request on it).
+    #[serde(rename = "wantCover", skip_serializing_if = "std::ops::Not::not")]
+    pub want_cover: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]

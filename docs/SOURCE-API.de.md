@@ -50,6 +50,7 @@ Pflicht. Ohne Passwort abrufbar. Damit erkennt der Player die Quelle.
 | `auth` | ja | `"none"` oder `"password"` (siehe Abschnitt 6) |
 | `features` | ja | Welche optionalen Endpunkte die Quelle anbietet. `search` ist Pflicht für Quellen, die abspielen. |
 | `play` | nein | `false`: Die Quelle liefert nur Daten (einen Katalog, Songtexte, eine Startseite) und spielt selbst nichts ab, siehe Abschnitt 4. Standard `true`. |
+| `importFile` | nein | `{ "label", "help"?, "hint"? }`: Die Playlists der Quelle gibt es als CSV-Dateien eines anderen Dienstes. Der Player nimmt `label` (z. B. „Import von X“) ins „+“-Menü der Playlists auf, solange die Quelle aktiv ist. `help` (https) ist die Seite, auf der man die Dateien bekommt, `hint` ein kurzer Hinweis für den Dialog. Die Songs entstehen allein aus der CSV; Cover und Fundstellen werden nur für die Songs auf dem Bildschirm per `lookup` geholt. |
 | `formats` | nein | Typische Audioformate (Info für den Nutzer) |
 | `contact` | SOLL | Impressum / Kontakt des Betreibers |
 
@@ -161,7 +162,7 @@ Prüft für mehrere Songs auf einmal, ob die Quelle sie hat. Der Player nutzt da
 ```json
 { "tracks": [ { "title": "Around the World", "artists": ["Daft Punk"], "duration": 429, "isrc": "…", "ytId": "…", "link": "https://open.spotify.com/track/…" } ] }
 ```
-`link` ist der normalisierte Link des Songs (docs/SONG-FORMAT.de.md). Eine Quelle, deren Katalog der hinter diesem Link ist, kann allein daraus antworten und die übrigen Felder zurückgeben.
+`link` ist der normalisierte Link des Songs (docs/SONG-FORMAT.de.md). Eine Quelle, deren Katalog der hinter diesem Link ist, kann allein daraus antworten und die übrigen Felder zurückgeben. `"wantCover": true` fragt zusätzlich nach dem `cover` des Songs: Der Player setzt es für Songs auf dem Bildschirm, die noch keins haben, die Quelle darf dafür also eine Anfrage aufwenden.
 
 Höchstens 25 Einträge pro Anfrage. Antwort in gleicher Reihenfolge, `null` für „nicht vorhanden“:
 ```json

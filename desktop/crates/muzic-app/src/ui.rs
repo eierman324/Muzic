@@ -624,6 +624,7 @@ impl MuzicApp {
         let id = format!("{}-{}", key.0, key.1);
         let short = matches!(key.0, "home" | "search") && songs.len() > SHORT + 2 && !self.expanded.contains(&id);
         let mut list = v_flex();
+        let own_list = matches!(key.0, "pl" | "pl-custom");
         for (ix, song) in songs.iter().enumerate().take(if short { SHORT } else { usize::MAX }) {
             list = list.child(self.render_song_row(song, ix, songs.clone(), current.as_deref() == Some(song.key.as_str()), key, covers, cx));
         }
@@ -646,6 +647,25 @@ impl MuzicApp {
                     })),
             );
         }
+        if own_list {
+            // Reports which rows are on screen: only their metadata is fetched (a playlist can have thousands of songs)
+            let (app, all) = (cx.entity().downgrade(), songs.clone());
+            let marker = canvas(
+                move |bounds, window, cx| {
+                    let row = px(PLAYLIST_ROW);
+                    let first = ((px(0.) - bounds.origin.y) / row).floor().max(0.) as usize;
+                    let last = ((window.viewport_size().height - bounds.origin.y) / row).ceil().max(0.) as usize;
+                    let (first, last) = (first.saturating_sub(5), (last + 5).min(all.len()));
+                    let all = all.clone();
+                    let app = app.clone();
+                    cx.defer(move |cx| {
+                        app.update(cx, |this, cx| this.show_rows(all, first, last, cx)).ok();
+                    });
+                },
+                |_, _, _, _| {},
+            );
+            return div().relative().child(list).child(marker.absolute().top_0().left_0().size_full()).into_any_element();
+        }
         list.into_any_element()
     }
 
@@ -656,7 +676,9 @@ impl MuzicApp {
         let fav_song = song.clone();
         let q_song = song.clone();
         let menu = self.playlist_menu(song, ix, true, cx);
-        let available = self.core.availability(song) != Some(false);
+        // The lookup cache is only asked for rows near the screen
+        let near = !matches!(key.0, "pl" | "pl-custom") || (ix + 20 >= self.vis.0 && ix <= self.vis.1 + 20);
+        let available = !near || self.core.availability(song) != Some(false);
         let badges: Vec<String> = song.alts.iter().filter_map(|a| self.core.by_id(&a.src)).map(|s| s.short_name()).collect();
         const G: &str = "song-row";
         // Number; a play icon on hover, waves for the current song
@@ -676,7 +698,7 @@ impl MuzicApp {
         h_flex()
             .id((SharedString::from(format!("{}-{}", key.0, key.1)), ix))
             .group(G)
-            .h(px(if covers { 58. } else { 52. }))
+            .h(px(if covers { PLAYLIST_ROW } else { 52. }))
             .gap_4()
             .px_3()
             .rounded(px(10.))
@@ -990,15 +1012,21 @@ impl MuzicApp {
         let tabs = if tab == LibraryTab::Playlists { h_flex() } else { self.saved_tabs(tab, cx) }
             .when(tab == LibraryTab::Playlists, |el| {
                 let app = cx.entity().downgrade();
+                // Active sources that bring their own file import
+                let imports: Vec<(String, String)> = self.core.active().into_iter().filter_map(|s| s.import_file.map(|i| (s.id, i.label))).collect();
                 el.child(div().flex_1()).child(
                     Button::new("pl-plus").primary().rounded(px(999.)).icon(Lucide::Plus).tooltip(t!("New playlist or import")).dropdown_menu(move |menu, _, _| {
-                        let (a, b) = (app.clone(), app.clone());
-                        menu.item(PopupMenuItem::new(t!("New playlist")).icon(Lucide::Plus).on_click(move |_, w, cx| {
+                        let a = app.clone();
+                        let mut menu = menu.item(PopupMenuItem::new(t!("New playlist")).icon(Lucide::Plus).on_click(move |_, w, cx| {
                             a.update(cx, |this, cx| this.open_new_playlist(w, cx)).ok();
-                        }))
-                        .item(PopupMenuItem::new(t!("Import playlist …")).icon(Lucide::Download).on_click(move |_, w, cx| {
-                            b.update(cx, |this, cx| this.open_import(w, cx)).ok();
-                        }))
+                        }));
+                        for (id, label) in imports.clone() {
+                            let a = app.clone();
+                            menu = menu.item(PopupMenuItem::new(label).icon(Lucide::FileUp).on_click(move |_, w, cx| {
+                                a.update(cx, |this, cx| this.open_source_import(&id, w, cx)).ok();
+                            }));
+                        }
+                        menu
                     }),
                 )
             });
@@ -1131,40 +1159,27 @@ impl MuzicApp {
         });
     }
 
-    /// Dialog: import a playlist from a link or a file (#13).
-    pub fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (link, name, app) = (self.import_url.clone(), self.new_playlist.clone(), cx.entity().downgrade());
-        let first = std::cell::Cell::new(true);
-        window.open_dialog(cx, move |dialog, window, cx| {
-            if first.replace(false) {
-                link.focus_handle(cx).focus(window, cx);
-            }
-            let (a, b) = (app.clone(), app.clone());
+    /// Dialog of a source's own file import: its hint, where to get the file, and the file chooser.
+    pub fn open_source_import(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(imp) = self.core.by_id(id).and_then(|s| s.import_file) else { return };
+        let app = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let a = app.clone();
+            let help = imp.help.clone();
+            let hint = imp.hint.clone().unwrap_or_else(|| t!("Choose the exported CSV files; each becomes a playlist.").to_string());
             dialog
-                .title(t!("Import playlist"))
-                .w(px(560.))
-                .child(
-                    v_flex()
-                        .gap_3()
-                        .child(div().text_sm().text_color(MUTED).child(t!(
-                            "Paste a link to a playlist, album or song; sources with the import feature read it. MuzicStream finds the songs in your sources."
-                        )))
-                        .child(Input::new(&link))
-                        .child(div().text_sm().font_semibold().child(t!("Name (optional)")))
-                        .child(Input::new(&name)),
-                )
+                .title(imp.label.clone())
+                .w(px(520.))
+                .child(div().text_sm().text_color(MUTED).child(hint))
                 .footer(
                     h_flex()
                         .w_full()
                         .gap_2()
-                        .child(Button::new("dlg-file").ghost().icon(Lucide::FileUp).label(t!("From file (M3U, CSV)")).on_click(move |_, w, cx| {
+                        .when_some(help, |el, url| el.child(Button::new("src-imp-help").ghost().icon(Lucide::ExternalLink).label(t!("Get the file")).on_click(move |_, _, cx| cx.open_url(&url))))
+                        .child(div().flex_1())
+                        .child(Button::new("src-imp-file").primary().icon(Lucide::FileUp).label(t!("Choose CSV files")).on_click(move |_, w, cx| {
                             w.close_dialog(cx);
                             a.update(cx, |this, cx| this.import_file(w, cx)).ok();
-                        }))
-                        .child(div().flex_1())
-                        .child(Button::new("dlg-import").primary().icon(Lucide::Download).label(t!("Import")).on_click(move |_, w, cx| {
-                            w.close_dialog(cx);
-                            b.update(cx, |this, cx| this.import_link(w, cx)).ok();
                         })),
                 )
         });
