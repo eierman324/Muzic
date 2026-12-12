@@ -98,6 +98,7 @@ const DE: &[(&str, &str)] = &[
     ("Tray icon", "Tray-Symbol"),
     ("Version {} · MIT license · github.com/eierman324/MuzicStream", "Version {} · MIT-Lizenz · github.com/eierman324/MuzicStream"),
     ("Language", "Sprache"),
+    ("Join the Discord", "Dem Discord beitreten"),
     ("Open source software used", "Verwendete Open-Source-Software"),
     // Pages
     ("For you", "Für dich"),

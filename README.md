@@ -2,6 +2,8 @@
 
 # MuzicStream
 
+Community: [Discord](https://discord.muzic.stream) · Website: https://muzic.stream
+
 An ad-free music player in the browser that **brings no music of its own**. The songs come from **sources** that everyone adds themselves – their own or other people's. Each source is hosted by its operator, who is responsible for its content.
 
 To get started, MuzicStream suggests three public sources of its own ([`commons`](sources/commons/), [`musopen`](sources/musopen/), [`audius`](sources/audius/)): Wikimedia Commons and Musopen (public domain/CC0) and Audius (rights stay with the artists). They are only added with a click and are ordinary sources after that. The list lives in [`web/suggested-sources.json`](web/suggested-sources.json).

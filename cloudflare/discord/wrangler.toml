@@ -1,0 +1,7 @@
+# discord.muzic.stream: temporary (302) redirect to the community Discord invite. Deployed by hand:
+#   npx wrangler deploy        (in this folder)
+name = "muzic-discord"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "discord.muzic.stream", custom_domain = true }]

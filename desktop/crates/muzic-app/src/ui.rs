@@ -492,6 +492,7 @@ impl MuzicApp {
             .max_w(px(760.))
             .child(page_title(t!("About MuzicStream")))
             .child(div().text_color(muted).child(t!("Version {} · MIT license · github.com/eierman324/MuzicStream", env!("CARGO_PKG_VERSION"))))
+            .child(h_flex().child(Button::new("about-discord").ghost().icon(Lucide::ExternalLink).label(t!("Join the Discord")).on_click(|_, _, cx| cx.open_url("https://discord.muzic.stream"))))
             .child(section_title(t!("Open source software used")).pt_4())
             .when_some(third_party_file(), |el, path| {
                 let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
