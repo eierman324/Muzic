@@ -566,6 +566,7 @@ impl MuzicApp {
             .child(div().font_semibold().child(t!("Source lists")))
             .child(div().text_sm().text_color(theme.warning).child(t!("Only add lists you trust: their sources run as programs on this computer.")))
             .child(div().text_sm().text_color(muted).child(t!("Changes apply after restarting the app.")))
+            .child(h_flex().child(Button::new("repo-list-find").ghost().icon(Lucide::ExternalLink).label(t!("Find source lists on GitHub")).on_click(|_, _, cx| cx.open_url("https://github.com/topics/muzicstream-source-lists"))))
             .child(row(t!("Built-in (MuzicStream repo)").into()).child(div().text_xs().text_color(muted).child(t!("fixed"))));
         for (ix, url) in self.repo.settings.lists.iter().enumerate() {
             let u = url.clone();

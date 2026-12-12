@@ -244,6 +244,7 @@ const DE: &[(&str, &str)] = &[
     ("Could not load the sources, check the internet connection and restart the app. ({})", "Die Quellen konnten nicht geladen werden. Prüfe die Internetverbindung und starte die App neu. ({})"),
     ("Starting …", "Startet …"),
     ("Source lists", "Quellen-Listen"),
+    ("Find source lists on GitHub", "Quellen-Listen auf GitHub finden"),
     ("Only add lists you trust: their sources run as programs on this computer.", "Füge nur Listen hinzu, denen du vertraust: Ihre Quellen laufen als Programme auf diesem Computer."),
     ("Changes apply after restarting the app.", "Änderungen gelten nach einem Neustart der App."),
     ("Built-in (MuzicStream repo)", "Eingebaut (MuzicStream-Repo)"),

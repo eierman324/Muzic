@@ -25,6 +25,15 @@ Zum Start schlägt MuzicStream drei eigene, öffentliche Quellen vor ([`commons`
 | [`desktop/`](desktop/) | Die Desktop-App (Rust), startet die Quellen aus `sources/` auch mit einem Klick |
 | [`backend/`](backend/README.de.md) | Das Backend (TypeScript): Konten und Sync der Bibliothek. API: [`docs/BACKEND-API.de.md`](docs/BACKEND-API.de.md). |
 
+## Quellen finden
+
+Andere veröffentlichen ihre auf GitHub:
+
+- [Quellen-Listen](https://github.com/topics/muzicstream-source-lists) (Topic `muzicstream-source-lists`): in der Desktop-App unter „Quellen hosten“ hinzufügen.
+- [Quellen](https://github.com/topics/muzicstream-sources) (Topic `muzicstream-sources`)
+
+Für Quellen von Dritten sind deren Autoren verantwortlich; nutze nur solche, denen du vertraust.
+
 ## Eigene Quelle mit einem Klick
 
 Diese Quellen laufen als Cloudflare Worker im kostenlosen Plan, ohne eigenen Server:
