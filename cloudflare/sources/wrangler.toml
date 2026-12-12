@@ -1,0 +1,7 @@
+# sources.muzic.stream: page to pick between source lists and sources. Deployed by hand:
+#   npx wrangler deploy        (in this folder)
+name = "muzic-sources-page"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "sources.muzic.stream", custom_domain = true }]
