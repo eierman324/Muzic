@@ -25,6 +25,15 @@ To get started, MuzicStream suggests three public sources of its own ([`commons`
 | [`desktop/`](desktop/) | The desktop app (Rust); it can also start the sources from `sources/` with one click |
 | [`backend/`](backend/) | The backend (TypeScript): accounts and sync of the library. API: [`docs/BACKEND-API.md`](docs/BACKEND-API.md). |
 
+## Find sources
+
+Others publish theirs on GitHub:
+
+- [Source lists](https://github.com/topics/muzicstream-source-lists) (topic `muzicstream-source-lists`): add them in the desktop app under "Host sources".
+- [Sources](https://github.com/topics/muzicstream-sources) (topic `muzicstream-sources`)
+
+Third-party sources are the responsibility of their authors; only use ones you trust.
+
 ## Your own source with one click
 
 These sources run as Cloudflare Workers on the free plan, without a server of your own:
